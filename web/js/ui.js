@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './brand.js';
 // Helper tampilan: escaping, format, ikon, toast, modal, blok status.
 
 export const $ = (s, root = document) => root.querySelector(s);
@@ -64,7 +65,7 @@ const ICONS = {
 export const I = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 
 export const MARK = '<span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span>';
-export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" aria-label="ReturJaga, ke antrean retur">${MARK}<b>ReturJaga</b></a>`;
+export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" aria-label="${PRODUCT_NAME}, ke antrean retur">${MARK}<b>${PRODUCT_NAME}</b></a>`;
 
 export const STATUS = {
   checking: ['Sedang dicek', 'b-blue'],
@@ -92,7 +93,7 @@ export function stateBlock({ icon = 'info', tone = '', title, text = '', actions
 
 export function errorText(err) {
   if (!err) return { title: 'Terjadi kesalahan', text: 'Coba lagi sebentar lagi.' };
-  if (err.code === 'network') return { title: 'Koneksi terputus', text: 'ReturJaga tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.' };
+  if (err.code === 'network') return { title: 'Koneksi terputus', text: `${PRODUCT_NAME} tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.` };
   if (err.code === 'rate_limited') return { title: 'Terlalu banyak permintaan', text: 'Tunggu beberapa detik, lalu coba lagi.' };
   if (err.status >= 500) return { title: 'Server sedang bermasalah', text: 'Datamu tetap aman. Coba lagi dalam beberapa detik.' };
   return { title: 'Terjadi kesalahan', text: err.message || 'Coba lagi sebentar lagi.' };

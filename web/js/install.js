@@ -1,5 +1,6 @@
 // Pasang sebagai aplikasi (PWA). Tanpa mode offline: antrean selalu diambil dari server.
 import { modal } from './ui.js';
+import { PRODUCT_NAME } from './brand.js';
 
 let deferred = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
@@ -21,7 +22,7 @@ export const install = {
       return r.outcome === 'accepted';
     }
     await modal({
-      title: 'Pasang ReturJaga di HP',
+      title: `Pasang ${PRODUCT_NAME} di HP`,
       body: `<ol class="howto">
         <li><b>Chrome di Android:</b> buka menu titik tiga, lalu pilih <b>Instal aplikasi</b>.</li>
         <li><b>Safari di iPhone:</b> ketuk tombol Bagikan, lalu pilih <b>Tambah ke Layar Utama</b>.</li>

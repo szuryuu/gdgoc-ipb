@@ -1,6 +1,7 @@
 import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue } from '../ui.js';
 import { setCases } from '../store.js';
 import { install } from '../install.js';
+import { PRODUCT_NAME } from '../brand.js';
 
 const PROCESSING = ['checking', 'check_failed', 'waiting_buyer', 'appeal_in_progress'];
 const byDeadline = (a, b) => (Date.parse(a.deadline_at || '9999') - Date.parse(b.deadline_at || '9999'));
@@ -57,7 +58,7 @@ function hero(c) {
 function installCard() {
   if (install.dismissed) return '';
   return `<div class="inst" id="inst"><span class="ic">${I('phone')}</span>
-    <div><b>Pasang ReturJaga di HP</b><small>Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.</small></div>
+    <div><b>Pasang ${PRODUCT_NAME} di HP</b><small>Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.</small></div>
     <div class="acts"><button class="btn pri" id="instGo">Pasang</button><button class="btn" id="instNo">Nanti</button></div></div>`;
 }
 

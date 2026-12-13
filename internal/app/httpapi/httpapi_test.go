@@ -17,6 +17,7 @@ import (
 	"returjaga/internal/app/httpapi"
 	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/brand"
 	"returjaga/internal/mock/api"
 	"returjaga/internal/mock/state"
 	"returjaga/internal/testdb"
@@ -196,7 +197,7 @@ func TestIndexModeAndStatic(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(body, `<meta name="returjaga-api" content="http">`) || strings.Contains(body, `content="fixture"`) {
 		t.Fatalf("mode http: meta tidak diganti (%d)", rec.Code)
 	}
-	if !strings.Contains(body, "<title>ReturJaga</title>") || strings.Contains(body, "fonts.googleapis.com") {
+	if !strings.Contains(body, "<title>"+brand.ProductName+"</title>") || strings.Contains(body, "fonts.googleapis.com") {
 		t.Errorf("index.html tidak sesuai harapan")
 	}
 

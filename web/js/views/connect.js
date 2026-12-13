@@ -1,11 +1,12 @@
 import { $, esc, I, brand, modal, toast, errorText } from '../ui.js';
 import { setSession, setCases, needsDecision, mostUrgent } from '../store.js';
+import { PRODUCT_NAME } from '../brand.js';
 
 const CAN = ['Melihat daftar dan detail retur', 'Mengirim jawaban retur, hanya setelah kamu menekan setuju', 'Mengunggah bukti saat kamu mengajukan banding'];
 const CANNOT = ['Mengubah harga, stok, atau produk', 'Menarik atau memindahkan saldo', 'Membalas chat pembeli'];
 
 const STATUS_MSG = {
-  denied: { title: 'Izin belum diberikan', text: 'Kamu menolak izin di halaman Shopee, jadi ReturJaga belum bisa membaca retur tokomu. Kamu bisa mencoba lagi kapan saja.' },
+  denied: { title: 'Izin belum diberikan', text: `Kamu menolak izin di halaman Shopee, jadi ${PRODUCT_NAME} belum bisa membaca retur tokomu. Kamu bisa mencoba lagi kapan saja.` },
   expired: { title: 'Halaman izin kedaluwarsa', text: 'Halaman izin di Shopee terlalu lama dibiarkan terbuka. Coba hubungkan lagi.' }
 };
 
@@ -15,14 +16,14 @@ export async function render(ctx, app) {
   const connected = s.shop.connected;
   const onboarding = !connected || status === 'ok';
 
-  const perm = `<div class="perm"><div class="ok"><h4>Yang bisa dilakukan ReturJaga</h4><ul>${CAN.map(t => `<li>${I('check')}<span>${esc(t)}</span></li>`).join('')}</ul></div>
+  const perm = `<div class="perm"><div class="ok"><h4>Yang bisa dilakukan ${PRODUCT_NAME}</h4><ul>${CAN.map(t => `<li>${I('check')}<span>${esc(t)}</span></li>`).join('')}</ul></div>
     <div class="nope"><h4>Yang tidak bisa</h4><ul>${CANNOT.map(t => `<li>${I('x')}<span>${esc(t)}</span></li>`).join('')}</ul></div></div>`;
 
   const msg = STATUS_MSG[status];
   app.innerHTML = `<div class="cx">
     <div class="top">${brand(connected ? '#/antrean' : '#/hubungkan')}<span class="step">${onboarding ? 'Langkah 2 dari 3' : 'Pengaturan toko'}</span></div>
     <h1>${connected && status !== 'ok' ? 'Toko terhubung' : 'Hubungkan tokomu'}</h1>
-    <p>ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.</p>
+    <p>${PRODUCT_NAME} membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.</p>
     <div id="cMsg">${msg ? `<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(msg.title)}.</b> ${esc(msg.text)}</div></div>` : ''}</div>
     <div class="mk"><div class="hd"><span class="lo" aria-hidden="true">Logo</span>
       <div><b>Shopee</b><small id="mkSt">${connected ? `${esc(s.shop.name)} terhubung` : 'Belum terhubung'}</small><small class="sim">Server tiruan, mengikuti format Shopee Returns API</small></div>
@@ -56,7 +57,7 @@ export async function render(ctx, app) {
   if (off) off.addEventListener('click', async () => {
     const ok = await modal({
       title: `Putus koneksi ${s.shop.name}?`, tone: 'danger',
-      body: '<p>ReturJaga berhenti membaca retur baru dan tidak bisa mengirim jawaban apa pun. Retur yang sedang diproses tetap berjalan di marketplace, tapi tenggatnya tidak lagi dipantau.</p>',
+      body: `<p>${PRODUCT_NAME} berhenti membaca retur baru dan tidak bisa mengirim jawaban apa pun. Retur yang sedang diproses tetap berjalan di marketplace, tapi tenggatnya tidak lagi dipantau.</p>`,
       actions: [{ label: 'Batal', value: false }, { label: 'Putus koneksi', kind: 'danger', value: true }]
     });
     if (!ok) return;

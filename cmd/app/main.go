@@ -11,6 +11,7 @@ import (
 	"returjaga/internal/app/httpapi"
 	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/brand"
 	"returjaga/internal/platform"
 	"returjaga/web"
 )
@@ -64,7 +65,7 @@ func main() {
 	if err != nil {
 		fatal("httpapi", "err", err)
 	}
-	log.Info("web", "api_mode", cfg.WebAPIMode)
+	log.Info("web", "app", brand.ProductName, "api_mode", cfg.WebAPIMode)
 	if err := platform.Serve(ctx, log, ":8080", h); err != nil {
 		fatal("serve", "err", err)
 	}

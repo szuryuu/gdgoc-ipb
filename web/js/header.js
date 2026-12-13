@@ -2,6 +2,7 @@ import { $, esc, I, brand, timeLeft, modal, toast } from './ui.js';
 import { store, needsDecision, mostUrgent, setSession } from './store.js';
 import { api } from './api.js';
 import { install } from './install.js';
+import { PRODUCT_NAME } from './brand.js';
 
 export function mountHeader() {
   $('#hdr').innerHTML = `<div class="in">
@@ -37,7 +38,7 @@ export function mountHeader() {
   $('#popOut').addEventListener('click', async () => {
     close();
     const ok = await modal({
-      title: 'Keluar dari ReturJaga?',
+      title: `Keluar dari ${PRODUCT_NAME}?`,
       body: '<p>Retur yang sedang diproses tetap berjalan di marketplace. Notifikasi Telegram tetap dikirim selama tokomu terhubung.</p>',
       actions: [{ label: 'Batal', value: false }, { label: 'Keluar', kind: 'pri', value: true }]
     });

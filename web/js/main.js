@@ -11,6 +11,7 @@ import * as connectView from './views/connect.js';
 import * as telegramView from './views/telegram.js';
 import * as notFoundView from './views/notfound.js';
 import * as conditionsView from './views/conditions.js';
+import { PRODUCT_NAME } from './brand.js';
 
 // layout: app = header + footer, focus = tanpa header (onboarding), auth = halaman masuk
 const ROUTES = [
@@ -107,7 +108,7 @@ export async function route() {
 
   const view = r ? r.view : notFoundView;
   setLayout(r ? r.layout : (store.session ? 'app' : 'focus'));
-  document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · ReturJaga`;
+  document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · ${PRODUCT_NAME}`;
   updateHeader(path);
 
   const ctx = {

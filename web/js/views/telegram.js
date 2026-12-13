@@ -1,5 +1,6 @@
 import { $, esc, I, brand, countdown, errorText, toast } from '../ui.js';
 import { setSession } from '../store.js';
+import { PRODUCT_NAME } from '../brand.js';
 
 export async function render(ctx, app) {
   const onboarding = ctx.query.awal === '1';
@@ -9,7 +10,7 @@ export async function render(ctx, app) {
   const frame = inner => `<div class="cx">
     <div class="top">${brand('#/antrean')}<span class="step">${onboarding ? 'Langkah 3 dari 3' : 'Pengaturan notifikasi'}</span></div>
     <h1>Notifikasi Telegram</h1>
-    <p>ReturJaga mengirim pesan ke Telegram-mu saat ada retur baru dan saat tenggat tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.</p>
+    <p>${PRODUCT_NAME} mengirim pesan ke Telegram-mu saat ada retur baru dan saat tenggat tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.</p>
     ${inner}
     <div class="tgprev" aria-label="Contoh pesan notifikasi"><div class="k">Contoh pesan</div>
       <div class="bubble"><b>Retur baru: Lampu meja LED</b><br>Pembeli bilang kap lampunya retak. Saran: terima retur.<br>Sisa 1 jam 35 menit untuk menjawab.<br><span class="lnk">Buka kasus R-03</span></div></div>
@@ -35,7 +36,7 @@ export async function render(ctx, app) {
     }
     if (!ctx.isCurrent()) return;
     app.innerHTML = frame(`<div class="mk"><div class="tgbox">
-      <ol class="steps-num"><li>Buka bot <b>@ReturJagaBot</b> di Telegram.</li><li>Kirim kode ini, atau tekan tombol di bawah supaya terkirim otomatis.</li></ol>
+      <ol class="steps-num"><li>Buka bot <b>@${PRODUCT_NAME}Bot</b> di Telegram.</li><li>Kirim kode ini, atau tekan tombol di bawah supaya terkirim otomatis.</li></ol>
       <div class="code mono" aria-label="Kode ${esc(link.code.split('').join(' '))}">${esc(link.code)}</div>
       <div class="acts"><a class="btn pri" href="${esc(link.deep_link)}" target="_blank" rel="noopener">${I('external')}Buka Telegram</a>
         ${ctx.api.dev ? '<button class="btn" id="devTg">Simulasi: kode diterima bot</button>' : ''}</div>
