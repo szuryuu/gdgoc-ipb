@@ -75,14 +75,14 @@ type Store struct {
 }
 
 type seedCase struct {
-	ReturnSN      string `json:"return_sn"`
-	OrderSN       string `json:"order_sn"`
-	Reason        string `json:"reason"`
-	TextReason    string `json:"text_reason"`
-	Status        string `json:"status"`
-	BuyerUsername string `json:"buyer_username"`
-	RefundAmount  int64  `json:"refund_amount"`
-	Image         string `json:"image"`
+	ReturnSN      string     `json:"return_sn"`
+	OrderSN       string     `json:"order_sn"`
+	Reason        string     `json:"reason"`
+	TextReason    string     `json:"text_reason"`
+	Status        string     `json:"status"`
+	BuyerUsername string     `json:"buyer_username"`
+	RefundAmount  int64      `json:"refund_amount"`
+	Image         string     `json:"image"`
 	Evidence      []Evidence `json:"evidence"`
 	Item          struct {
 		Name  string `json:"name"`

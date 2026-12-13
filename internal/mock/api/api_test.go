@@ -209,7 +209,7 @@ func TestMediaAndHealthz(t *testing.T) {
 func TestReturnDetail(t *testing.T) {
 	h := handler(store(t))
 	var got struct {
-		Error string `json:"error"`
+		Error    string `json:"error"`
 		Response struct {
 			state.ReturnDetail
 		} `json:"response"`
@@ -255,7 +255,7 @@ func TestReturnDetail(t *testing.T) {
 			rec := call(h, detailPath, tc.q)
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d (%s)", rec.Code, tc.status, rec.Body)
-		}
+			}
 			var env struct {
 				Error string `json:"error"`
 			}
