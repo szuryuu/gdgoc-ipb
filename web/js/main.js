@@ -71,7 +71,10 @@ async function sessionExpired() {
 
 function showNet(on) {
   const n = $('#net');
-  if (n) n.hidden = !on;
+  if (!n) return;
+  n.hidden = !on;
+  // Header lengket berhenti di bawah NetBanner: --net-h dipakai oleh .bar (top) dan scroll-padding-top.
+  document.documentElement.style.setProperty('--net-h', on ? n.offsetHeight + 'px' : '0px');
 }
 
 async function loadSession() {
@@ -157,6 +160,18 @@ function tick() {
 async function boot() {
   mountHeader();
   subscribe(() => updateHeader(parseHash().path));
+  // Pemisah header muncul hanya saat halaman sudah digulir (sentinel, tanpa listener scroll).
+  const tw = $('#topwatch');
+  if (tw && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([e]) => $('#hdr').classList.toggle('scrolled', !e.isIntersecting)).observe(tw);
+  }
+  // Tinggi NetBanner bisa berubah (teks melipat), ikuti supaya header dan target gulir tidak tertutup.
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      const n = $('#net');
+      if (n && !n.hidden) document.documentElement.style.setProperty('--net-h', n.offsetHeight + 'px');
+    }).observe($('#net'));
+  }
   $('#netRetry').addEventListener('click', () => { showNet(false); route(); });
   addEventListener('offline', () => showNet(true));
   addEventListener('online', () => { showNet(false); toast('Koneksi kembali.', 'info'); });
