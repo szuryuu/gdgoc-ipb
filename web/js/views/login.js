@@ -1,4 +1,4 @@
-import { $, esc, I, brand } from '../ui.js';
+import { $, esc, I, brand, mascot } from '../ui.js';
 import { GOOGLE_G } from '../google-g.js';
 import { setSession } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
@@ -14,7 +14,9 @@ export async function render(ctx, app) {
   const err = q.error ? (ERRORS[q.error] || { title: 'Masuk gagal', text: 'Ada yang tidak beres. Coba lagi dalam beberapa saat.' }) : null;
   const info = q.sesi === 'habis' ? 'Masuk lagi untuk melanjutkan.' : '';
 
-  app.innerHTML = `<div class="auth-1"><div class="lg">
+  app.innerHTML = `<div class="auth-1"><div class="auth-row">
+    <div class="lg-mascot">${mascot('right', 160, true)}</div>
+    <div class="lg">
     <div class="lg-brand">${brand('#/masuk')}</div>
     <h1>Masuk</h1><p>Pakai akun Google yang kamu gunakan untuk mengurus toko.</p>
     <div id="loginMsg">${err ? banner('err', err.title, err.text) : info ? banner('info', 'Sesi berakhir', info) : ''}</div>
@@ -23,7 +25,7 @@ export async function render(ctx, app) {
     <button class="btn" id="demoIn" type="button"><span class="lbl">Coba dengan toko contoh</span></button>
     <p class="hint">Tanpa akun. Berisi retur contoh yang bisa langsung kamu putuskan.</p>
     <p class="legal">Dengan masuk, kamu menyetujui <a href="#/masuk">Ketentuan layanan</a> dan <a href="#/masuk">Kebijakan privasi</a> ${PRODUCT_NAME}. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.</p>
-  </div></div>`;
+  </div></div></div>`;
 
   const gIn = $('#gIn'), demo = $('#demoIn');
   const busy = (b, label) => { b.setAttribute('aria-busy', 'true'); b.disabled = true; b.querySelector('.lbl').textContent = label; };

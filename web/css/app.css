@@ -449,6 +449,13 @@ body[data-layout=auth] .foot-sim{display:none}
 .lg .legal a{color:var(--n800)}
 @media(max-width:640px){.auth-1{padding:43px 14px}.lg h1{font-size:var(--text-xl)}}
 
+/* maskot dekoratif (web/assets/mascot/): radius kartu, ukuran dari atribut width/height */
+img.mascot{display:block;border-radius:var(--radius-md)}
+.mascot-box{display:flex;justify-content:center;margin:18px auto 8px}
+.mascot-stack{margin:auto;width:100%;display:flex;flex-direction:column;align-items:center}
+.auth-row{display:flex;align-items:center;justify-content:center;gap:var(--space-12)}
+.lg-mascot{flex:none}
+@media(max-width:640px){.auth-row{flex-direction:column;gap:var(--space-6)}}
 /* ---------- hubungkan toko, Telegram ---------- */
 .cx{width:100%;max-width:664px;margin:0 auto;padding:43px 29px 58px;flex:1;display:flex;flex-direction:column}
 .cx .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:43px}

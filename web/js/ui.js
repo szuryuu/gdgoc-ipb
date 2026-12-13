@@ -69,6 +69,10 @@ export const I = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" ari
 export const MARK = '<span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span>';
 export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" aria-label="${PRODUCT_NAME}, ke antrean retur">${MARK}<b>${PRODUCT_NAME}</b></a>`;
 
+// Maskot dekoratif (web/assets/mascot/). name: "left" | "right"; size = lebar & tinggi tampil dalam px.
+export const mascot = (name, size, eager = false) =>
+  `<img class="mascot" src="assets/mascot/mascot-${name}.webp" srcset="assets/mascot/mascot-${name}-320.webp 320w, assets/mascot/mascot-${name}.webp 640w" sizes="${size}px" width="${size}" height="${size}" alt=""${eager ? '' : ' loading="lazy"'}>`;
+
 export const STATUS = {
   checking: ['Sedang dicek', 'b-blue'],
   check_failed: ['Pemeriksaan gagal', 'b-red'],

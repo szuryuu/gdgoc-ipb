@@ -1,4 +1,4 @@
-import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue } from '../ui.js';
+import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, mascot } from '../ui.js';
 import { setCases } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
@@ -104,9 +104,9 @@ export async function render(ctx, app) {
     if (rest.length) h += `<div class="grp">Perlu keputusanmu (${rest.length})</div><div class="rows">${rest.map(row).join('')}</div>`;
   } else if (checking) {
     // Belum ada yang perlu diputuskan, tapi bukan berarti beres: sebagian masih diperiksa.
-    h += `<div class="calm wait">${I('timer')}<div><b>Belum ada yang perlu kamu putuskan.</b> <span>${checking} retur sedang dicek.</span></div></div>`;
+    h += `<div class="mascot-box">${mascot('left', 176)}</div><div class="calm wait">${I('timer')}<div><b>Belum ada yang perlu kamu putuskan.</b> <span>${checking} retur sedang dicek.</span></div></div>`;
   } else {
-    h += `<div class="calm">${I('check')}<div><b>Semua retur sudah kamu jawab.</b><span>Retur baru akan muncul di sini dan dikirim ke Telegram-mu.</span></div></div>`;
+    h += `<div class="mascot-box">${mascot('left', 176)}</div><div class="calm">${I('check')}<div><b>Semua retur sudah kamu jawab.</b><span>Retur baru akan muncul di sini dan dikirim ke Telegram-mu.</span></div></div>`;
   }
   if (proc.length) h += `<div class="grp">Sedang diproses (${proc.length})</div><div class="rows">${proc.map(row).join('')}</div>`;
   if (done.length) h += `<div class="grp">Selesai (${done.length})</div><div class="rows">${done.map(row).join('')}</div>`;

@@ -1,4 +1,4 @@
-import { $, esc, I, brand, countdown, errorText, toast } from '../ui.js';
+import { $, esc, I, brand, countdown, errorText, toast, mascot } from '../ui.js';
 import { setSession } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
 
@@ -11,6 +11,7 @@ export async function render(ctx, app) {
     <div class="top">${brand('#/antrean')}<span class="step">${onboarding ? 'Langkah 3 dari 3' : 'Pengaturan notifikasi'}</span></div>
     <h1>Notifikasi Telegram</h1>
     <p>${PRODUCT_NAME} mengirim pesan ke Telegram-mu saat ada retur baru dan saat tenggat tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.</p>
+    ${onboarding ? `<div class="mascot-box">${mascot('left', 160)}</div>` : ''}
     ${inner}
     <div class="tgprev" aria-label="Contoh pesan notifikasi"><div class="k">Contoh pesan</div>
       <div class="bubble"><b>Retur baru: Lampu meja LED</b><br>Pembeli bilang kap lampunya retak. Saran: terima retur.<br>Sisa 1 j 35 m untuk menjawab.<br><span class="lnk">Buka kasus di ${PRODUCT_NAME}</span></div></div>
