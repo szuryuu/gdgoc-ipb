@@ -2,6 +2,7 @@ import { $, esc, I, brand, timeLeft, modal, toast } from './ui.js';
 import { store, needsDecision, urgentCases, setSession } from './store.js';
 import { api } from './api.js';
 import { install } from './install.js';
+import { startOnboarding } from './onboarding.js';
 import { PRODUCT_NAME } from './brand.js';
 
 export function mountHeader() {
@@ -28,6 +29,7 @@ export function mountHeader() {
           <div class="who"><b id="popName"></b><small id="popMail"></small></div>
           <a href="#/hubungkan" role="menuitem">${I('store')}Toko terhubung<span class="sub" id="popShop"></span></a>
           <a href="#/telegram" role="menuitem">${I('bell')}Notifikasi Telegram<span class="sub" id="popTg"></span></a>
+          <button type="button" id="popGuide" role="menuitem">${I('eye')}Lihat panduan</button>
           <button type="button" id="popInst" role="menuitem">${I('phone')}Pasang di HP</button>
           <button type="button" id="popOut" role="menuitem">${I('logout')}Keluar</button>
         </div>
@@ -48,6 +50,7 @@ export function mountHeader() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !bp.hidden) { closeBell(); bb.focus(); } });
   bp.addEventListener('click', e => { if (e.target.closest('a')) closeBell(); });
 
+  $('#popGuide').addEventListener('click', () => { close(); startOnboarding({ reset: true }); });
   $('#popInst').addEventListener('click', () => { close(); install.prompt(); });
   $('#popOut').addEventListener('click', async () => {
     close();
