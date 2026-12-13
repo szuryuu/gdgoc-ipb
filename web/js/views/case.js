@@ -37,13 +37,18 @@ function head(c) {
 
 function fig(ev, which, c) {
   if (!ev) {
+    if (which !== 'seller') {
+      return `<figure><div class="lbl">Foto dari pembeli</div>
+        <div class="shot empty">${I('info')}<b>Tidak ada foto dari pembeli</b><span>Pembeli tidak melampirkan bukti untuk retur ini.</span></div>
+        <figcaption>Tanpa bukti dari pembeli, ${PRODUCT_NAME} hanya bisa memakai bukti dari sisimu.</figcaption></figure>`;
+    }
     return `<figure><div class="lbl">Video packing kamu</div>
       <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video yang tersambung ke pesanan <span class="mono">${esc(c.order_sn)}</span>.</span>
       <a class="btn sm" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
       <figcaption>Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</figcaption></figure>`;
   }
   const media = ev.media
-    ? `<img src="${esc(ev.media)}" alt="${esc(ev.caption)}"><span class="tc">contoh</span>`
+    ? `<img src="${esc(ev.media)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`
     : `<div class="shot-ph">${I(which === 'seller' ? 'video' : 'info')}<span>${esc(ev.sub)}</span></div>`;
   return `<figure><div class="lbl">${esc(ev.label)} <span>${esc(ev.meta || '')}</span></div>
     <div class="shot${ev.referenced ? ' ref' : ''}">${media}</div>
@@ -52,10 +57,20 @@ function fig(ev, which, c) {
 
 function desk(c) {
   const e = c.evidence;
+  if (!e) {
+    // analisis belum ada: perbandingan tidak ditampilkan sebelum datanya ada
+    const text = c.status === 'checking'
+      ? 'Bukti pembeli akan tampil di sini begitu datanya terambil dari marketplace.'
+      : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
+    return `<div class="desk">${stateBlock({ icon: 'eye', title: 'Bukti sedang dicek', text })}</div>`;
+  }
+  const vs = c.comparison
+    ? `<div class="vs tone-${esc(c.comparison.tone)}"><span class="ln"></span><b>${esc(c.comparison.label)}</b><span class="ln"></span></div>`
+    : `<div class="vs"><span class="ln"></span><span class="ln"></span></div>`;
   const strip = e.frames && e.frames.length
     ? `<div class="strip" aria-label="Potongan video packing">${e.frames.map(f => `<i class="${f.referenced ? 'r' : ''}"><em>${esc(f.t)}</em></i>`).join('')}</div>` : '';
   return `<div class="desk"><div class="pair">${fig(e.buyer, 'buyer', c)}
-    <div class="vs tone-${esc(c.comparison.tone)}"><span class="ln"></span><b>${esc(c.comparison.label)}</b><span class="ln"></span></div>
+    ${vs}
     ${fig(e.seller, 'seller', c)}</div>${strip}${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
 }
 
@@ -198,7 +213,7 @@ export async function render(ctx, app) {
       const ap = c.appeal || {};
       right = `<div class="verdict"><div class="k">Status</div><h2>Banding sedang ditinjau</h2>
         <p>Bukti sudah terkirim. Keputusan biasanya keluar dalam 5–7 hari kerja, dan kamu dapat notifikasi begitu ada kabar.</p>
-        <div class="facts"><div><b>${esc(ap.files || 0)} file</b>bukti terkirim</div><div><b>${esc(fmtDate(ap.expected_at, false))}</b>perkiraan keputusan keluar</div></div></div>
+        ${ap.files ? `<div class="facts"><div><b>${esc(ap.files)} file</b>bukti terkirim</div><div><b>${esc(fmtDate(ap.expected_at, false))}</b>perkiraan keputusan keluar</div></div>` : ''}</div>
         ${dev ? `<div class="devbar"><span>Simulasi keputusan marketplace</span><button class="btn sm" id="devWon">Banding dikabulkan</button><button class="btn sm" id="devLost">Banding ditolak</button></div>` : ''}
         ${findings(c)}${historyList(c)}`;
     } else if (c.status === 'done') {

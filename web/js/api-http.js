@@ -59,7 +59,15 @@ export const httpApi = {
     }
   },
 
-  watchCase(id, on) {
+  async watchCase(id, on) {
+    // SSE belum dibuat sampai slice 3 (route menjawab 501). Periksa dulu dengan fetch biasa:
+    // EventSource yang kena 501 dicatat browser sebagai galat konsol, fetch tidak.
+    try {
+      const probe = await fetch(`/api/cases/${encodeURIComponent(id)}/events`, { credentials: 'same-origin', headers: { Accept: 'text/event-stream' } });
+      if (probe.status !== 200) return () => {};
+    } catch (e) {
+      return () => {};
+    }
     const es = new EventSource(`/api/cases/${encodeURIComponent(id)}/events`, { withCredentials: true });
     const parse = fn => e => { try { fn(JSON.parse(e.data)); } catch (x) { /* abaikan event rusak */ } };
     es.addEventListener('step', parse(on.step || (() => {})));
