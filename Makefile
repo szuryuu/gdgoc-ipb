@@ -2,7 +2,7 @@
 -include .env
 export
 
-.PHONY: env dev down build test lint tokens secrets sqlc migrate seed reset-demo
+.PHONY: env dev down build test test-web lint tokens secrets sqlc migrate seed reset-demo
 
 env: ## buat .env dengan rahasia lokal acak (tidak menimpa)
 	./scripts/init-env.sh
@@ -21,6 +21,9 @@ build:
 test: env
 	docker compose up -d --wait postgres
 	REQUIRE_DB=1 go test ./...
+
+test-web: ## uji logika linimasa Proses dan bahasa seller (tanpa server)
+	node --test web/test
 
 lint:
 	go vet ./...

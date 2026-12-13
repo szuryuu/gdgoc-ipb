@@ -254,20 +254,24 @@ h3.sec{font-size:20px;font-weight:600;margin:32px 0 12px}
 @media(max-width:1000px){.gate{grid-template-columns:minmax(0,1fr)}}
 .gate h4{margin:0 0 6px;font-size:16px;font-weight:600;display:flex;gap:8px;align-items:center;outline:none}
 .gate h4 svg{color:var(--yelT)}.gate.err h4 svg{color:var(--redT)}.gate.muted h4 svg{color:var(--muted)}
-.gate pre{margin:0;font-family:var(--font-mono);font-size:14px;line-height:1.5;white-space:pre-wrap;color:var(--n800)}
+.gate .plan{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;line-height:1.5;color:var(--ink)}
+.gate .plan li{display:grid;grid-template-columns:6px minmax(0,1fr);gap:8px}
+.gate .plan li::before{content:"";width:6px;height:6px;border-radius:999px;background:var(--muted);margin-top:8px}
 .gate .k{font-size:12px;color:var(--muted)}
 .gate .eff{font-size:14px}
 .gate .gtext{margin:0;font-size:14px;color:var(--n800);max-width:70ch}
 .gate .irr{display:flex;gap:6px;align-items:center;color:var(--redT);font-size:14px;font-weight:600;margin-top:6px}
-.gate .lockln{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+.gate .lockln{display:flex;gap:12px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
+.gate .lockln>span{display:inline-flex;gap:4px;align-items:center}
 .gate .lockln svg{width:14px;height:14px}
-.gate .lockln .mono{font-size:12px;color:var(--n800)}
+.gate .lockln .ttl{font-weight:600;color:var(--n800)}
+.gate .lockln .linkbtn{margin:0;font-size:12px}
 .gate .sk{height:14px}
 .gmore{display:none}
 @media(max-width:640px){
   .gmore{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:0;margin-top:4px;color:var(--blueT);font-weight:600;font-size:14px}
   .gmore svg{width:16px;height:16px}
-  .gate:not(.open) .k,.gate:not(.open) pre,.gate:not(.open) .lockln,.gate:not(.open) .eff,.gate:not(.open) .gtext{display:none}
+  .gate:not(.open) .k,.gate:not(.open) .plan,.gate:not(.open) .lockln,.gate:not(.open) .eff,.gate:not(.open) .gtext{display:none}
   .gate.open .gmore svg{transform:rotate(180deg)}
   .gate{gap:8px;padding:12px 16px}
   .gate .acts .btn{flex:1}

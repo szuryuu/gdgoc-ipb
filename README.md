@@ -72,6 +72,7 @@ Buka <http://localhost:8080>, tekan **Coba dengan toko contoh**. Port hanya teri
 | Perintah | Fungsi |
 |---|---|
 | `make test` | menyalakan Postgres lalu `go test ./...` (tes DB wajib jalan) |
+| `make test-web` | uji logika linimasa Proses dan bahasa seller (`node --test web/test`, butuh Node 22+) |
 | `make lint` | `go vet`, cek `gofmt`, cek `tokens.css` sesuai `tokens.json` |
 | `make build` | `bin/app` dan `bin/mock` |
 | `make tokens` | hasilkan `web/css/tokens.css` dari `design/tokens.json` |

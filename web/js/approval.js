@@ -2,18 +2,10 @@
 // Tidak ada aksi ke marketplace tanpa melewati panel ini: tombol hijau mengirim payload_hash
 // yang dikunci server; kalau isinya berubah atau lewat 30 menit, server menolak.
 import { $, esc, rp, I, countdown, fmtDate, errorText, toast } from './ui.js';
+import { planLines } from './plain.js';
 
-const ARG_LABEL = { return_sn: 'return_sn', reason: 'alasan', amount: 'nominal', files: 'berkas' };
-
-function formatCalls(calls) {
-  return calls.map(c => {
-    const args = Object.entries(c.args || {}).map(([k, v]) => {
-      const val = k === 'amount' ? rp(v) : Array.isArray(v) ? v.join(', ') : v;
-      return `  ${ARG_LABEL[k] || k} ${val}`;
-    });
-    return [c.endpoint, ...args].join('\n');
-  }).join('\n');
-}
+// Satu kalimat seller per aksi (tanpa nama method, return_sn, nama berkas, atau kode hash).
+const plan = (a, fallback) => `<ul class="plan">${planLines(a, fallback).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 
 export function createDock(ctx, hooks) {
   const dock = $('#dock');
@@ -101,6 +93,13 @@ export function createDock(ctx, hooks) {
       <span id="amtMsg" class="${invalid ? 'err' : 'muted'}">${esc(msg)}</span></div>`;
   }
 
+  // Nominal cadangan bila server tidak mengisi amount: terima retur = nilai barang, terima tawaran balik = permintaan pembeli.
+  function fallbackAmount() {
+    if (st.option === 'accept') return st.c.item.price;
+    if (st.option === 'accept_offer') return st.c.offer && st.c.offer.counter ? st.c.offer.counter.amount : null;
+    return st.amount;
+  }
+
   function draw() {
     if (!st) return;
     const p = st.phase;
@@ -109,14 +108,14 @@ export function createDock(ctx, hooks) {
 
     if (p === 'loading') {
       h = `${I('alert')}<span id="gTitle">Menyiapkan yang akan dikirim…</span>`;
-      body = `<div class="k">Yang dikirim ke marketplace</div><div class="sk sk-line"></div><div class="sk sk-line" style="width:60%"></div>`;
+      body = `<div class="k">Yang akan dikirim</div><div class="sk sk-line"></div><div class="sk sk-line" style="width:60%"></div>`;
       side = `<div class="k">Setelah ini</div><div class="sk sk-line"></div>${amountField()}`;
       acts = `<button class="btn go" disabled>Menyiapkan…</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'ready' || p === 'sending' || p === 'invalid') {
       const sending = p === 'sending';
       h = `${I('alert')}<span id="gTitle">${esc(a ? a.title : 'Periksa nominal tawaran')}</span>`;
-      body = `<div class="k">Yang dikirim ke marketplace</div><pre id="gRun">${esc(a ? formatCalls(a.calls) : '')}</pre>
-        ${a ? `<div class="lockln">${I('lock')}<span>Terkunci ke isi ini, kode <span class="mono" title="Kode isi penuh: ${esc(a.payload_hash)}">${esc(a.payload_hash.slice(0, 8))}</span>, berlaku <span id="gTtl" class="mono"></span></span></div>` : ''}`;
+      body = `<div class="k">Yang akan dikirim</div>${a ? plan(a, fallbackAmount()) : ''}
+        ${a ? `<div class="lockln"><span>${I('lock')}<span>Berlaku</span><span id="gTtl" class="ttl"></span></span></div>` : ''}`;
       side = `<div class="k">Setelah ini</div><div class="eff">${esc(a ? a.effect : '')}</div>${amountField()}
         ${a && a.irreversible ? `<div class="irr">${I('circleAlert')}Tidak bisa ditarik kembali</div>` : ''}`;
       const goLabel = sending ? 'Mengirim…' : goText();
@@ -130,7 +129,7 @@ export function createDock(ctx, hooks) {
         : errorText(st.error);
       h = `${I('circleAlert')}<span id="gTitle" role="alert">${esc(t.title)}</span>`;
       body = `<p class="gtext">${esc(t.text)} Tidak ada yang berubah di marketplace, dan percobaan ini tercatat di riwayat keputusan.</p>`;
-      side = `<div class="k">Yang akan dikirim ulang</div><pre>${esc(a ? formatCalls(a.calls) : '')}</pre>`;
+      side = `<div class="k">Yang akan dikirim ulang</div>${a ? plan(a, fallbackAmount()) : ''}`;
       acts = `<button class="btn pri" id="gRetry">${I('refresh')}Coba lagi</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'expired') {
       tone = 'gate muted';
@@ -153,7 +152,7 @@ export function createDock(ctx, hooks) {
 
     const wasOpen = box.classList.contains('open');
     box.className = tone;
-    const more = ['ready', 'sending', 'invalid', 'loading'].includes(p) ? `<button type="button" class="gmore" id="gMore" aria-expanded="false">Lihat yang dikirim ${I('down')}</button>` : '';
+    const more = ['ready', 'sending', 'invalid', 'loading'].includes(p) ? `<button type="button" class="gmore" id="gMore" aria-expanded="false">Lihat yang akan dikirim ${I('down')}</button>` : '';
     box.innerHTML = `<div><h4>${h}</h4>${more}${body}</div><div>${side}</div><div class="acts">${acts}</div>`;
     if (wasOpen && more) { box.classList.add('open'); const m = $('#gMore'); if (m) { m.setAttribute('aria-expanded', 'true'); m.firstChild.textContent = 'Sembunyikan '; } }
     show();
@@ -171,7 +170,7 @@ export function createDock(ctx, hooks) {
 
   function bind() {
     const on = (id, fn) => { const el = $('#' + id); if (el) el.addEventListener('click', fn); };
-    on('gMore', () => { const o = box.classList.toggle('open'); const m = $('#gMore'); if (m) { m.setAttribute('aria-expanded', String(o)); m.firstChild.textContent = o ? 'Sembunyikan ' : 'Lihat yang dikirim '; } });
+    on('gMore', () => { const o = box.classList.toggle('open'); const m = $('#gMore'); if (m) { m.setAttribute('aria-expanded', String(o)); m.firstChild.textContent = o ? 'Sembunyikan ' : 'Lihat yang akan dikirim '; } });
     on('gGo', send);
     on('gNo', cancel);
     on('gRetry', send);
@@ -231,4 +230,4 @@ export function createDock(ctx, hooks) {
   };
 }
 
-export { formatCalls, fmtDate };
+export { fmtDate };

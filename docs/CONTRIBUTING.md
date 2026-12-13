@@ -7,6 +7,7 @@ Dua orang, satu repo. Aturan ini ada supaya riwayat git bisa dibaca dan `main` s
 ```bash
 make lint    # go vet, gofmt, tokens.css sesuai tokens.json, app.css tanpa warna heks
 make test    # menyalakan Postgres lalu go test ./... (tes DB wajib jalan)
+make test-web # uji logika linimasa Proses dan bahasa seller (node --test web/test)
 make secrets # setelah git add: pindai rahasia di isi index
 ```
 

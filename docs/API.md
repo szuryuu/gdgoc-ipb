@@ -364,6 +364,8 @@ Respons **ApprovalRequest**:
 | `dispute`      | G2      | `returns.dispute`, `returns.upload_proof` |
 | `accept_offer` | G3      | `returns.accept_offer`                    |
 
+Antarmuka menampilkan `calls` sebagai satu kalimat bahasa seller per panggilan (mis. "Terima retur. Dana Rp89.000 dikembalikan ke pembeli."), bukan sebagai nama method. `amount` berisi nominal yang dikirim; untuk `accept` boleh `null` dan antarmuka memakai nilai barang, untuk `dispute` selalu `null`. Isi `calls` dan `payload_hash` tidak berubah oleh tampilan ini.
+
 ### `POST /api/approvals/{id}/approve`
 
 Body: `{ "payload_hash": "<64 hex>" }`. `payload_hash` adalah SHA-256 penuh (64 karakter hex) dari isi aksi yang dikanonikkan. Antarmuka hanya **menampilkan** 8 karakter pertama, tapi selalu mengirim nilai penuh. Server menerbitkan token, adapter memverifikasi, lalu memanggil marketplace.
