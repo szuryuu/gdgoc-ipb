@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -357,19 +358,16 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		return
 	}
 	// Aplikasi mengambil berkas dari marketplace sendiri (return_sn + nama), tidak pernah memakai URL dari klien.
-	body, err := s.ReturnsFor(shop.MarketplaceShopID.String).GetEvidenceFile(ctx, c.ReturnSn, name)
+	file, err := s.ReturnsFor(shop.MarketplaceShopID.String).GetEvidenceFile(ctx, c.ReturnSn, name)
 	if err != nil {
 		s.Log.Warn("bukti tidak bisa diambil dari marketplace", "case", c.ID, "name", name, "err", err)
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Berkas bukti tidak bisa diambil.", true)
 		return
 	}
-	defer body.Close()
-	buf, err := io.ReadAll(io.LimitReader(body, maxEvidenceMedia+1))
-	if err != nil {
-		writeError(w, http.StatusBadGateway, "marketplace_error", "Berkas bukti tidak bisa diambil.", true)
-		return
-	}
-	if len(buf) > maxEvidenceMedia {
+	defer file.Body.Close()
+	// Content-Length dari marketplace memutuskan lebih dulu: tolak sebelum satu byte pun diteruskan.
+	if file.Size > maxEvidenceMedia {
+		s.Log.Warn("bukti melewati batas ukuran", "case", c.ID, "name", name, "size", file.Size)
 		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "Berkas bukti terlalu besar.", false)
 		return
 	}
@@ -379,6 +377,18 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	h.Set("X-Content-Type-Options", "nosniff")
 	// SVG dari luar bisa memuat skrip; kunci seperti thumb.
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	if file.Size >= 0 {
+		h.Set("Content-Length", strconv.FormatInt(file.Size, 10))
+	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buf)
+	// Isi disalurkan langsung (streaming), tidak ditampung di memori. Bila marketplace tidak memberi
+	// (atau berbohong tentang) Content-Length, aliran diputus begitu batas terlampaui: status 200 sudah
+	// terkirim, jadi tidak bisa diganti 413 — klien menerima isi terpotong, tidak pernah isi utuh.
+	n, err := io.Copy(w, io.LimitReader(file.Body, maxEvidenceMedia+1))
+	if err != nil {
+		s.Log.Warn("aliran bukti terputus", "case", c.ID, "name", name, "err", err)
+	}
+	if n > maxEvidenceMedia {
+		s.Log.Warn("bukti melewati batas ukuran di tengah aliran, aliran diputus", "case", c.ID, "name", name)
+	}
 }

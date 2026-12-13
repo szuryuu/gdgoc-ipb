@@ -85,9 +85,25 @@ type envelope struct {
 	Response json.RawMessage `json:"response"`
 }
 
+// File adalah isi respons 200 dari GetFile. Size -1 bila marketplace tidak memberi Content-Length;
+// pemanggil wajib menutup Body.
+type File struct {
+	Body io.ReadCloser
+	Size int64
+}
+
+func contentLength(resp *http.Response) int64 {
+	if v := resp.Header.Get("Content-Length"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+			return n
+		}
+	}
+	return -1
+}
+
 // GetFile memanggil path dengan tanda tangan dan mengembalikan isi respons 200 sebagai berkas (bukan JSON).
-// Pemanggil wajib menutup hasilnya; kegagalan dijadikan *Error seperti Get.
-func (c *Client) GetFile(ctx context.Context, path string, q url.Values) (io.ReadCloser, error) {
+// Pemanggil wajib menutup Body; kegagalan dijadikan *Error seperti Get.
+func (c *Client) GetFile(ctx context.Context, path string, q url.Values) (*File, error) {
 	now := time.Now
 	if c.Now != nil {
 		now = c.Now
@@ -107,7 +123,7 @@ func (c *Client) GetFile(ctx context.Context, path string, q url.Values) (io.Rea
 		_ = json.Unmarshal(body, &env)
 		return nil, &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message}
 	}
-	return resp.Body, nil
+	return &File{Body: resp.Body, Size: contentLength(resp)}, nil
 }
 
 // Get memanggil path dengan tanda tangan dan mengisi out dari field "response".

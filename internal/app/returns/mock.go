@@ -2,7 +2,6 @@ package returns
 
 import (
 	"context"
-	"io"
 	"net/url"
 	"strconv"
 
@@ -52,6 +51,10 @@ func (c *MockClient) GetReturnDetail(ctx context.Context, returnSN string) (Retu
 	return out, nil
 }
 
-func (c *MockClient) GetEvidenceFile(ctx context.Context, returnSN, name string) (io.ReadCloser, error) {
-	return c.mp.GetFile(ctx, "/api/v2/returns/get_evidence_file", url.Values{"return_sn": {returnSN}, "name": {name}})
+func (c *MockClient) GetEvidenceFile(ctx context.Context, returnSN, name string) (*EvidenceBody, error) {
+	f, err := c.mp.GetFile(ctx, "/api/v2/returns/get_evidence_file", url.Values{"return_sn": {returnSN}, "name": {name}})
+	if err != nil {
+		return nil, err
+	}
+	return &EvidenceBody{Body: f.Body, Size: f.Size}, nil
 }

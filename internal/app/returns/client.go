@@ -65,6 +65,13 @@ type Proof struct {
 	Files []string
 }
 
+// EvidenceBody adalah isi satu berkas bukti dari marketplace. Size -1 bila marketplace tidak memberi
+// Content-Length; pemanggil wajib menutup Body.
+type EvidenceBody struct {
+	Body io.ReadCloser
+	Size int64
+}
+
 // Client mengikuti tabel tool returns.* di PRD §9.2.
 //
 // Method tulis (Confirm, Offer, Dispute, UploadProof, AcceptOffer) memverifikasi Grant ke tabel approvals lewat
@@ -73,8 +80,8 @@ type Proof struct {
 type Client interface {
 	GetReturnList(ctx context.Context, p ListParams) ([]Return, error)
 	GetReturnDetail(ctx context.Context, returnSN string) (ReturnDetail, error)
-	// GetEvidenceFile mengambil isi satu berkas bukti; pemanggil wajib menutup hasilnya.
-	GetEvidenceFile(ctx context.Context, returnSN, name string) (io.ReadCloser, error)
+	// GetEvidenceFile mengambil isi satu berkas bukti; pemanggil wajib menutup Body hasilnya.
+	GetEvidenceFile(ctx context.Context, returnSN, name string) (*EvidenceBody, error)
 	GetReverseTrackingInfo(ctx context.Context, returnSN string) (Tracking, error)
 
 	Confirm(ctx context.Context, returnSN string, g approval.Grant) error                  // G1
@@ -93,7 +100,7 @@ func (unimplemented) GetReturnList(context.Context, ListParams) ([]Return, error
 func (unimplemented) GetReturnDetail(context.Context, string) (ReturnDetail, error) {
 	return ReturnDetail{}, ErrNotImplemented
 }
-func (unimplemented) GetEvidenceFile(context.Context, string, string) (io.ReadCloser, error) {
+func (unimplemented) GetEvidenceFile(context.Context, string, string) (*EvidenceBody, error) {
 	return nil, ErrNotImplemented
 }
 func (unimplemented) GetReverseTrackingInfo(context.Context, string) (Tracking, error) {

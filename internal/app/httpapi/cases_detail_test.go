@@ -154,18 +154,24 @@ func TestCaseMedia(t *testing.T) {
 	errorShape(t, e.do("GET", "/api/cases/R-01/media/a.bin", cookies, false), 415, "unsupported_media")
 }
 
-// Berkaitan dengan batas ukuran: berkas bukti di atas 100 MB ditolak sebelum dikirim ke klien.
-type bigFileClient struct{ returns.Client }
-
-func (bigFileClient) GetEvidenceFile(context.Context, string, string) (io.ReadCloser, error) {
-	return io.NopCloser(bytes.NewReader(make([]byte, 100<<20+1))), nil
+// stubEvidenceClient mengembalikan berkas bukti pura-pura dengan ukuran (Content-Length) tertentu;
+// Size -1 berarti marketplace tidak memberi Content-Length.
+type stubEvidenceClient struct {
+	returns.Client
+	body io.ReadCloser
+	size int64
 }
 
-func TestCaseMediaSizeLimit(t *testing.T) {
+func (s stubEvidenceClient) GetEvidenceFile(context.Context, string, string) (*returns.EvidenceBody, error) {
+	return &returns.EvidenceBody{Body: s.body, Size: s.size}, nil
+}
+
+func mediaEnv(t *testing.T, client returns.Client) (*env, []*http.Cookie) {
+	t.Helper()
 	pool := testdb.New(t)
 	h, err := httpapi.New(httpapi.Deps{
 		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x",
-		ReturnsFor: func(string) returns.Client { return bigFileClient{} },
+		ReturnsFor: func(string) returns.Client { return client },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +182,37 @@ func TestCaseMediaSizeLimit(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"besar.svg","type":"image"}]' WHERE id = 'R-01'`); err != nil {
 		t.Fatal(err)
 	}
-	errorShape(t, e.do("GET", "/api/cases/R-01/media/besar.svg", cookies, false), 413, "file_too_large")
+	return e, cookies
+}
+
+// boomReader gagalkan tes bila dibaca: dengan Content-Length yang melewati batas,
+// aplikasi wajib menolak (413) tanpa membaca satu byte pun dari marketplace.
+type boomReader struct{ t *testing.T }
+
+func (b boomReader) Read([]byte) (int, error) {
+	b.t.Fatal("isi tidak boleh dibaca kalau Content-Length sudah melewati batas")
+	return 0, io.EOF
+}
+func (boomReader) Close() error { return nil }
+
+func TestCaseMediaSizeLimitFromContentLength(t *testing.T) {
+	e, cookies := mediaEnv(t, stubEvidenceClient{body: boomReader{t: t}, size: 100<<20 + 1})
+	rec := e.do("GET", "/api/cases/R-01/media/besar.svg", cookies, false)
+	errorShape(t, rec, 413, "file_too_large")
+}
+
+// Tanpa Content-Length dari marketplace, isi tetap disalurkan streaming dan aliran diputus
+// tepat di batas + 1 byte — tidak pernah ditampung utuh di memori, tidak pernah melewati batas.
+func TestCaseMediaSizeLimitWithoutContentLength(t *testing.T) {
+	body := io.NopCloser(bytes.NewReader(make([]byte, 100<<20+1)))
+	e, cookies := mediaEnv(t, stubEvidenceClient{body: body, size: -1})
+	rec := e.do("GET", "/api/cases/R-01/media/besar.svg", cookies, false)
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, want 200 (status tidak bisa diganti setelah aliran mulai)", rec.Code)
+	}
+	if n := rec.Body.Len(); n != 100<<20+1 {
+		t.Errorf("aliran diputus pada %d byte, want %d", n, 100<<20+1)
+	}
 }
 
 // Content-Type diputuskan dari daftar yang diizinkan, bukan diteruskan dari marketplace.
@@ -207,6 +243,9 @@ func TestCaseMediaContentTypeFromAllowlist(t *testing.T) {
 	rec := e.do("GET", "/api/cases/R-01/media/bottle.svg", cookies, false)
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/svg+xml" || rec.Body.String() != "<svg>isi</svg>" {
 		t.Fatalf("%d %q %.30q", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+	}
+	if cl := rec.Header().Get("Content-Length"); cl != "14" {
+		t.Errorf("Content-Length = %q, want 14 (ukuran dari marketplace diteruskan)", cl)
 	}
 }
 
