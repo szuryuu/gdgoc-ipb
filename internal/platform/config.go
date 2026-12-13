@@ -1,0 +1,81 @@
+// Package platform berisi hal lintas-layanan: konfigurasi dari env, logger, koneksi DB, dan server HTTP.
+package platform
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config dibaca dari variabel lingkungan; daftar lengkapnya ada di .env.example.
+type Config struct {
+	DatabaseURL string
+
+	GeminiAPIKey string
+	GeminiModel  string
+
+	MarketplaceBaseURL    string
+	MarketplacePartnerID  string
+	MarketplacePartnerKey string
+	MarketplaceShopID     string
+
+	WebhookSecret      string
+	SessionSecret      string
+	ApprovalTokenTTL   time.Duration
+	AppBaseURL         string
+	GoogleClientID     string
+	GoogleClientSecret string
+
+	TelegramBotToken string
+	MediaDir         string
+
+	// WebAPIMode menentukan isi <meta name="returjaga-api"> pada index.html: "http" (backend) atau "fixture" (data contoh).
+	WebAPIMode string
+}
+
+// SecureCookies: cookie sesi hanya dikirim lewat HTTPS bila aplikasi diakses lewat HTTPS.
+func (c Config) SecureCookies() bool { return strings.HasPrefix(c.AppBaseURL, "https://") }
+
+// Load tidak mewajibkan variabel apa pun; tiap layanan memeriksa sendiri yang ia butuhkan.
+func Load() (Config, error) {
+	ttl, err := strconv.Atoi(env("APPROVAL_TOKEN_TTL_MINUTES", "30"))
+	if err != nil || ttl <= 0 {
+		return Config{}, fmt.Errorf("APPROVAL_TOKEN_TTL_MINUTES harus bilangan bulat positif")
+	}
+	mode := env("WEB_API_MODE", "http")
+	if mode != "http" && mode != "fixture" {
+		return Config{}, fmt.Errorf("WEB_API_MODE harus http atau fixture, bukan %q", mode)
+	}
+	return Config{
+		DatabaseURL: env("DATABASE_URL", ""),
+
+		GeminiAPIKey: env("GEMINI_API_KEY", ""),
+		GeminiModel:  env("GEMINI_MODEL", ""),
+
+		MarketplaceBaseURL:    env("MARKETPLACE_BASE_URL", "http://localhost:8081"),
+		MarketplacePartnerID:  env("MARKETPLACE_PARTNER_ID", ""),
+		MarketplacePartnerKey: env("MARKETPLACE_PARTNER_KEY", ""),
+		MarketplaceShopID:     env("MARKETPLACE_SHOP_ID", ""),
+
+		WebhookSecret:      env("WEBHOOK_SECRET", ""),
+		SessionSecret:      env("SESSION_SECRET", ""),
+		ApprovalTokenTTL:   time.Duration(ttl) * time.Minute,
+		AppBaseURL:         env("APP_BASE_URL", "http://localhost:8080"),
+		GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret: env("GOOGLE_CLIENT_SECRET", ""),
+
+		TelegramBotToken: env("TELEGRAM_BOT_TOKEN", ""),
+		MediaDir:         env("MEDIA_DIR", "var/media"),
+
+		WebAPIMode: mode,
+	}, nil
+}
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
