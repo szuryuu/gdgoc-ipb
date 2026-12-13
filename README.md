@@ -112,7 +112,10 @@ Aset pihak ketiga yang ikut didistribusikan, dengan lisensinya masing-masing:
 | Font [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) | SIL OFL 1.1 | `web/fonts/OFL-PlusJakartaSans.txt` dan `design/assets/fonts/OFL-PlusJakartaSans.txt` |
 | Font [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 | `web/fonts/OFL-JetBrainsMono.txt` |
 | Font [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) (hanya poster dan pitch deck) | SIL OFL 1.1 | `design/assets/fonts/OFL-PixelifySans.txt` |
+| Maskot kucing (di `web/assets/mascot/`; sumber: `design/assets/mascots/`) | Dibuat dengan bantuan model gambar AI (Gemini) | — |
 
 Plus Jakarta Sans di `web/fonts/` adalah dua instance statis (400 dan 600) dari berkas variabel di `design/assets/fonts/`.
 
 Pustaka Go: [pgx](https://github.com/jackc/pgx), [goose](https://github.com/pressly/goose), dan [sqlc](https://github.com/sqlc-dev/sqlc) (tool lokal). Semua data contoh fiktif; video packing akan direkam sendiri oleh tim.
+
+Maskot dibuat dengan bantuan model gambar AI (Gemini). Penggunaan AI ini wajib dicantumkan dalam deklarasi penggunaan AI lomba Tech League.

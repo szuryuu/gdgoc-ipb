@@ -54,7 +54,7 @@ Sumber kebenaran UI adalah `web/` (aplikasi yang berjalan), bukan FigCraft. `des
 
 - Commit boleh, hanya kalau diminta. **Jangan pernah push** atau menjalankan perintah git yang mengubah riwayat, kecuali diminta secara eksplisit.
 - Pesan commit: Conventional Commits, bahasa Inggris, subject ≤ 72 karakter.
-- Jangan commit gambar raster. Jangan commit apa pun di `var/`.
+- Jangan commit gambar raster, kecuali aset aplikasi di `web/assets/` (mis. maskot dan ikon PWA), dengan ukuran per file ≤ 150 KB. Gambar raster lain tetap tidak boleh; sumber maskot di `design/assets/mascots/` sengaja di-ignore git. Jangan commit apa pun di `var/`.
 - Jangan pernah `gh pr review --approve` atau `gh pr merge`; persetujuan dan merge oleh pemilik repo.
 
 ## Cara kerja per tugas
