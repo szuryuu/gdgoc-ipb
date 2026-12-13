@@ -105,6 +105,7 @@ const STEPS = [
   {
     title: 'Keputusan tetap di tanganmu',
     needsCase: true,
+    dock: true,
     body: 'Periksa ringkasannya, lalu setujui atau batalkan. Persetujuan berlaku 30 menit.',
     target: () => until(() => {
       const d = $('#dock');
@@ -136,9 +137,10 @@ const STEPS = [
 
 // ---- keadaan ----
 let running = false, busy = false;
-let overlay = null, maskEl = null, cardEl = null, liveEl = null;
+let overlay = null, maskEl = null, cardEl = null, liveEl = null, scrimEl = null;
 let plan = [], i = 0, currentEls = [];
-let prevFocus = null, onKey = null, onResize = null, onScroll = null, raf = 0;
+let prevFocus = null, onKey = null, onResize = null, onScroll = null, onTouchMove = null, raf = 0;
+let startScrollY = 0, startHash = '';
 
 function headerOffset() {
   let h = 0;
@@ -174,6 +176,18 @@ function setPos(x, y) {
   cardEl.style.top = y + 'px';
   cardEl.style.right = '';
   cardEl.style.bottom = '';
+}
+
+// Tutup panel lonceng, menu akun, dan dropdown lain; onboarding memakai fokus penuh.
+function closePopovers() {
+  $$('[role="menu"]').forEach(m => { m.hidden = true; });
+  $$('[aria-haspopup="menu"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+
+// Panel persetujuan tampil hanya di langkah Keputusan; dropdown ditutup di tiap langkah.
+function syncChrome(st) {
+  closePopovers();
+  document.documentElement.classList.toggle('ob-dock', !!st.dock);
 }
 
 function placeCard(rects) {
@@ -230,7 +244,22 @@ function reposition() {
   placeCard(rects);
 }
 
+// Kunci gulir pengguna; onboarding sendiri tetap bisa menggulir secara terprogram (window.scrollTo).
+function lockScroll() {
+  const de = document.documentElement;
+  const sbw = innerWidth - de.clientWidth;   // kompensasi scrollbar yang hilang
+  if (sbw > 0) de.style.paddingRight = sbw + 'px';
+  de.classList.add('ob-open');
+}
+function unlockScroll() {
+  const de = document.documentElement;
+  de.classList.remove('ob-open');
+  de.style.paddingRight = '';
+}
+
 // Gulir target ke tampilan dengan memperhitungkan header lengket (dan lembar bawah di HP).
+// Selalu behavior instant: posisi final langsung dipakai menghitung lubang, dan tidak ada
+// animasi gulir untuk yang memilih prefers-reduced-motion.
 function reveal(els) {
   if (!els.length) return;
   if (els.every(el => getComputedStyle(el).position === 'fixed')) return;   // panel menempel (mis. persetujuan)
@@ -272,10 +301,10 @@ function finish() {
 async function drawCard(st) {
   const media = st.mascot;
   cardEl.classList.toggle('ob-big', !!media);
-  cardEl.innerHTML = `${media ? `<div class="ob-media">${mascot(st.mascot, MASCOT_SIZE, true)}</div>` : ''}
+  cardEl.innerHTML = `<div class="ob-scroll">${media ? `<div class="ob-media">${mascot(st.mascot, MASCOT_SIZE, true)}</div>` : ''}
     <p class="ob-step" id="obStep"></p>
     <h2 id="obTitle"></h2>
-    <p class="ob-body" id="obBody"></p>
+    <p class="ob-body" id="obBody"></p></div>
     <div class="ob-acts">
       <button type="button" class="btn sm" id="obSkip">Lewati</button>
       <span class="ob-nav">
@@ -303,6 +332,7 @@ async function show() {
     if (!running) return;
     if (ok === false) { plan.splice(i, 1); return show(); }
   }
+  syncChrome(st);
   let els = [];
   if (st.target) {
     const res = await st.target();
@@ -324,9 +354,14 @@ function teardown() {
   document.removeEventListener('keydown', onKey);
   removeEventListener('resize', onResize);
   removeEventListener('scroll', onScroll);
+  if (scrimEl) scrimEl.removeEventListener('touchmove', onTouchMove);
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
   if (overlay) overlay.remove();
   overlay = null;
+  unlockScroll();
+  document.documentElement.classList.remove('ob-dock');
+  // Kembalikan posisi gulir; kalau onboarding berpindah halaman, halaman barunya mulai dari atas.
+  window.scrollTo(0, location.hash === startHash ? startScrollY : 0);
   if (prevFocus && prevFocus.focus) prevFocus.focus();
 }
 
@@ -351,6 +386,10 @@ export async function startOnboarding({ reset = false } = {}) {
   i = 0;
   currentEls = [];
   prevFocus = document.activeElement;
+  startScrollY = window.scrollY;
+  startHash = location.hash;
+  closePopovers();
+  lockScroll();
   // Kalau tidak ada yang menunggu keputusan, langkah kasus (4–6) tidak pernah tampil:
   // buang sejak awal supaya penanda langkah benar dari langkah pertama.
   if (!(await hasCaseToDecide())) plan = plan.filter(s => !s.needsCase);
@@ -368,6 +407,7 @@ export async function startOnboarding({ reset = false } = {}) {
   maskEl = overlay.querySelector('#obMask');
   cardEl = $('.ob-card', overlay);
   liveEl = $('#obLive', overlay);
+  scrimEl = $('.ob-scrim', overlay);
 
   onKey = e => {
     if (e.key === 'Escape') { e.preventDefault(); finish(); return; }
@@ -380,13 +420,21 @@ export async function startOnboarding({ reset = false } = {}) {
       else if (!cardEl.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
       return;
     }
-    if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); next(); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); back(); return; }
+    // Tombol penggulir halaman tidak boleh menggulir apa pun selama panduan terbuka.
+    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) { e.preventDefault(); return; }
+    if (e.key === ' ' && (!(e.target instanceof Element) || !e.target.closest('button, input, select, textarea, a'))) {
+      e.preventDefault();   // spasi di luar tombol = penggulir halaman
+    }
   };
   onResize = () => reposition();
   onScroll = () => {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; reposition(); });
   };
+  // Sentuhan di scrim tidak boleh menggulir halaman (iOS Safari mengabaikan overflow:hidden di html).
+  onTouchMove = e => e.preventDefault();
+  scrimEl.addEventListener('touchmove', onTouchMove, { passive: false });
   document.addEventListener('keydown', onKey);
   addEventListener('resize', onResize);
   addEventListener('scroll', onScroll, { passive: true });

@@ -6,11 +6,30 @@
   --z-ob: 80;
 }
 
+/* Kunci gulir selama panduan terbuka (posisi awal disimpan dan dikembalikan saat tutup). */
+html.ob-open {
+  overflow: hidden;
+}
+
+/* Panel persetujuan ditutup selama panduan, kecuali langkah Keputusan yang menyorotnya.
+   Tanpa transisi: posisi langsung dipakai menghitung lubang sorotan, tanpa status antara. */
+html.ob-open #dock {
+  transform: translateY(110%);
+  visibility: hidden;
+  transition: none;
+}
+html.ob-open.ob-dock #dock {
+  transform: none;
+  visibility: visible;
+  transition: none;
+}
+
 .ob-scrim {
   position: fixed;
   inset: 0;
   z-index: var(--z-ob);
   pointer-events: all;
+  touch-action: none;   /* sentuhan di scrim tidak boleh menggulir halaman (iOS Safari) */
 }
 .ob-scrim svg {
   position: absolute;
@@ -29,8 +48,6 @@
   z-index: calc(var(--z-ob) + 1);
   width: 352px;
   max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 32px);
-  overflow: auto;
   background: var(--surf);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -43,7 +60,25 @@
 .ob-card.ob-sheet {
   width: auto;
   max-width: none;
-  max-height: 46vh;
+}
+/* Tinggi kartu mengikuti isi; hanya di layar sangat pendek bagian teks boleh digulir,
+   sementara tombol tetap terlihat. */
+.ob-scroll {
+  min-height: 0;
+}
+@media (max-height: 559px) {
+  .ob-card {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 32px);
+  }
+  .ob-scroll {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .ob-acts {
+    flex: none;
+  }
 }
 .ob-step {
   font-size: var(--text-xs);
