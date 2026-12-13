@@ -2,7 +2,7 @@
 -include .env
 export
 
-.PHONY: env dev down build test lint tokens sqlc migrate seed reset-demo
+.PHONY: env dev down build test lint tokens secrets sqlc migrate seed reset-demo
 
 env: ## buat .env dengan rahasia lokal acak (tidak menimpa)
 	./scripts/init-env.sh
@@ -29,6 +29,9 @@ lint:
 
 tokens: ## hasilkan web/css/tokens.css dari design/tokens.json
 	python3 design/tools/tokens_to_css.py
+
+secrets: ## pindai rahasia di isi index git; jalankan setelah git add, sebelum commit
+	./scripts/secret-scan.sh
 
 sqlc:
 	go tool sqlc generate

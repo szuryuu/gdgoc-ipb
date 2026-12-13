@@ -7,9 +7,10 @@ Dua orang, satu repo. Aturan ini ada supaya riwayat git bisa dibaca dan `main` s
 ```bash
 make lint    # go vet, gofmt, tokens.css sesuai tokens.json, app.css tanpa warna heks
 make test    # menyalakan Postgres lalu go test ./... (tes DB wajib jalan)
+make secrets # setelah git add: pindai rahasia di isi index
 ```
 
-Jangan commit `.env`, `var/`, atau berkas rahasia apa pun. `.env.example` tidak boleh berisi nilai rahasia. Pindai berkas yang di-stage sebelum commit: kunci API (`AIza...`), token GitHub (`ghp_...`, `github_pat_...`), kunci privat (`BEGIN ... PRIVATE KEY`), token bot Telegram, dan nilai asli `*_SECRET`, `*_KEY`, `PASSWORD`.
+Jangan commit `.env`, `var/`, atau berkas rahasia apa pun. `.env.example` tidak boleh berisi nilai rahasia. Jalankan `make secrets` (`scripts/secret-scan.sh`) setelah `git add` dan sebelum `git commit`. Skrip memindai isi index untuk kunci API (`AIza...`), token GitHub (`ghp_...`, `github_pat_...`), kunci privat (`BEGIN ... PRIVATE KEY`), token bot Telegram, nama berkas berbahaya (`.env`, `*.pem`, `id_rsa`), dan nilai asli rahasia dari `.env` (hanya nama variabelnya yang dicetak). Temuan di pemeriksaan 1-3 membuat skrip gagal (exit 1); pemeriksaan 4 hanya daftar penugasan literal untuk ditinjau. Berkas biner tidak dipindai.
 
 Untuk UI, ikuti `AGENTS.md` dan `design/DESIGN.md`. Semua warna, font, ukuran, dan radius berasal dari `design/tokens.json`; nilai baru ditambahkan di sana lalu `make tokens`.
 
