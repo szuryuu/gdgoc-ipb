@@ -35,7 +35,7 @@
     {
      "type": "frame",
      "name": "Konten",
-     "width": 720,
+     "width": 664,
      "height": 700,
      "props": {
       "fill": "none",
@@ -53,7 +53,7 @@
       {
        "type": "frame",
        "name": "Atas",
-       "width": 656,
+       "width": 600,
        "height": 76,
        "props": {
         "fill": "none",
@@ -146,7 +146,7 @@
         {
          "type": "text",
          "name": "Langkah",
-         "text": "Langkah 2 dari 2",
+         "text": "Langkah 2 dari 3",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 14,
@@ -166,13 +166,15 @@
         "fontSize": 32,
         "fontWeight": 600,
         "fill": "#1C1B18",
-        "textAutoResize": "widthAndHeight"
+        "textAutoResize": "height",
+        "sizingH": "fill",
+        "textAlign": "center"
        }
       },
       {
        "type": "frame",
        "name": "KetWrap",
-       "width": 656,
+       "width": 600,
        "height": 90,
        "props": {
         "fill": "none",
@@ -182,7 +184,7 @@
         "padding": [
          8,
          0,
-         32,
+         24,
          0
         ]
        },
@@ -197,16 +199,16 @@
           "fontWeight": 400,
           "fill": "#6B675E",
           "textAutoResize": "height",
-          "sizingH": "fixed"
-         },
-         "width": 600
+          "sizingH": "fill",
+          "textAlign": "center"
+         }
         }
        ]
       },
       {
        "type": "frame",
        "name": "SlotKartu",
-       "width": 656,
+       "width": 600,
        "height": 360,
        "props": {
         "fill": "none",
@@ -223,15 +225,15 @@
  {
   "command": "instance.create",
   "params": {
-   "component": 2232,
-   "parent": 2984
+   "component": 2297,
+   "parent": 5215
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    2985
+    5216
    ],
    "properties": {
     "State": "Terhubung",
@@ -243,7 +245,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    2985
+    5216
    ],
    "sizingH": "fill"
   }

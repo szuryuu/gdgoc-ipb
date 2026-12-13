@@ -8,6 +8,8 @@ Jalankan:  python3 design/tools/gen_kondisi.py s9 s10 ...   (tanpa argumen: semu
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_screens import *
+import proses_data as PD
+from proses_ui import proses_list
 
 # ---------------------------------------------------------------- data bersama
 PAYLOAD_G2 = ("returns.dispute\n  return_sn 2612110187\n  alasan barang dikirim sesuai pesanan\nreturns.upload_proof\n  return_sn 2612110187\n"
@@ -42,7 +44,7 @@ EV_R01 = dict(kiri="Foto", kanan="Video", props={}, pill="Tidak cocok", ragu=Fal
 
 def D_R01(**kw):
     d = dict(title="Pembeli bilang tutup botolnya tidak ada", meta=("R-01", "Botol minum 1 L + tutup", "Rp89.000", "261209HC4P7R1D", "n***a"),
-             clock=("Dekat", "5 j 19 m", "sisa waktu respons"), badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=EV_R01, summary=("7 langkah selesai", "dalam 4,2 detik"),
+             clock=("Dekat", "5 j 19 m", "sisa waktu respons"), badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=EV_R01, proses=PD.waiting("R-01"),
              verdict=None, options=[("Default", "Terima retur", "Rp89.000", "Tanpa bukti, hari ini", "Kasus langsung selesai, tapi kamu tanggung seluruh nilai barang."),
                                     ("Default", "Tawarkan refund 30%", "Rp26.700", "Sedang, 1–2 hari kerja", "Kalau pembeli menolak, kamu masih bisa ajukan banding."),
                                     ("Suggested", "Ajukan banding", "Rp0", "Kuat, 5–7 hari kerja", "Rp89.000 kalau banding ditolak. Dananya ditahan sampai ada keputusan.")],
@@ -87,8 +89,9 @@ def case_spec(d, fixed_width=True):
     head = F("Kepala", [F("Judul", [T("JudulKasus", d["title"], TEXT["2xl"], W_SEMI, C["n900"], wrap=True), meta], layout="vertical", gap=SP["2"], w=800, h=80, sh="fill", sv="hug"),
                         F("Jam", layout="horizontal", gap=SP["4"], cross="center", sh="hug", sv="hug")],
                 layout="horizontal", gap=SP["6"], main="spaceBetween", cross="max", pad=[0, 0, SP["2"], 0], w=1312, h=90, sh="fill", sv="hug")
-    kiri = F("Kiri", [F("SlotBukti", layout="vertical", w=758, h=520, sh="fill", sv="hug")] + ([F("SlotProses", layout="vertical", w=758, h=56, sh="fill", sv="hug")] if d.get("summary") else []),
-             layout="vertical", gap=SP["6"], w=758, h=600, sh="fixed", sv="hug")
+    kiri = F("Kiri", [F("SlotBukti", layout="vertical", w=758, h=520, sh="fill", sv="hug")] + ([F("SecProses", [sec_title("Proses"), F("Daftar", layout="vertical", fill=C["n0"], stroke=C["n200"], radius=R["md"], clip=True, w=758, h=300, sh="fill", sv="hug")],
+                                                                                              layout="vertical", gap=SP["3"], w=758, h=400, sh="fill", sv="hug")] if d.get("proses") else []),
+             layout="vertical", gap=SP["8"], w=758, h=600, sh="fixed", sv="hug")
     kanan = F("Kanan", right_frames(d), layout="vertical", gap=SP["8"], w=522, h=900, sh="fill", sv="hug")
     isi = F("Isi", [back, head, F("Grid", [kiri, kanan], layout="horizontal", gap=SP["8"], cross="min", w=1312, h=900, sh="fill", sv="hug")],
             layout="vertical", gap=SP["4"], pad=[SP["6"], SP["8"], SP["12"], SP["8"]], w=1376, h=900, sh="fill", sv="hug", maxWidth=PAGE_MAX)
@@ -145,8 +148,8 @@ def fill_case(s, m, d):
     b.do("node.set", {"ids": [s.text_in(cd, "Sisa")], "fontSize": TEXT["2xl"]})
     s.inst("StatusBadge", one(m, "Jam"), {"Status": d["badge"][0], "Label": d["badge"][1]})
     fill_evidence(s, one(m, "SlotBukti"), d["ev"])
-    if d.get("summary"):
-        s.inst("ProcessSummary", one(m, "SlotProses"), {"State": "Collapsed", "Jumlah": d["summary"][0], "Durasi": d["summary"][1]}, sizingH="fill")
+    if "Daftar" in m:
+        proses_list(s, one(m, "Daftar"), d["proses"])
     if "SlotCalloutAtas" in m:
         callout(s, one(m, "SlotCalloutAtas"), *d["callout_top"])
     if "SlotSaran" in m:
@@ -161,10 +164,6 @@ def fill_case(s, m, d):
             i = s.inst("OptionRow", one(m, "Opsi"), {"State": st, "Nama": nama, "Rugi": rugi, "Bukti": bukti, "Keterangan": ket}, sizingH="fill")
             if k == 0:
                 b.do("node.set", {"ids": [i], "strokeTopWeight": 0})
-    if "Langkah" in m:
-        for n, (nama, tool, dur) in enumerate(STEPS, 1):
-            st = "Done" if n < 5 else "Failed" if n == 5 else "Queued"
-            s.inst("TimelineRow", one(m, "Langkah"), {"State": st, "Nomor": str(n), "Nama": nama, "Tool": tool, "Durasi": {"Failed": "gagal", "Queued": "antre"}.get(st, dur)}, sizingH="fill")
     if "Temuan" in m:
         for sup, klaim, sumber in d["findings"]:
             s.inst("FindingItem", one(m, "Temuan"), {"Supports": sup, "Pernyataan": klaim, "Sumber": sumber}, sizingH="fill")
@@ -172,7 +171,7 @@ def fill_case(s, m, d):
         h = s.inst("CaseHistory", one(m, "SlotRiwayat"), None, sizingH="fill")
         for k, (waktu, teks, tool) in enumerate(d["history"]):
             r = b.do("instance.slotInsert", {"id": h, "slot": "Baris", "component": s.c["CaseHistoryRow"]})["id"]
-            s.set_props([r], {"Waktu": waktu, "Teks": teks, **({"Tool": tool} if tool else {"TampilTool": False})})
+            s.set_props([r], {"Waktu": waktu, "Teks": teks})
             b.do("node.set", {"ids": [r], "sizingH": "fill", **({"strokeTopWeight": 0} if k == 0 else {})})
 
 
@@ -182,7 +181,7 @@ def fill_dock(s, m, dock):
     if kind == "done":
         s.inst("DoneBar", one(m, "SlotGerbang"), props, sizingH="fill")
         return
-    i = s.inst("ApprovalPanel v4", one(m, "SlotGerbang"), props, sizingH="fill")
+    i = s.inst("ApprovalPanel v5", one(m, "SlotGerbang"), props, sizingH="fill")
     labels = dock[2] if len(dock) > 2 else {}
     if labels:
         btns = s.nested(i)["Button"]
@@ -219,7 +218,7 @@ PANEL_TEXT = {
                     "Pesan": "Persetujuan hanya berlaku 30 menit setelah disiapkan, supaya yang dikirim selalu sesuai data terbaru. Tidak ada yang dikirim ke marketplace."},
     "KasusBerubah": {"Pertanyaan": "Kasusnya berubah sejak saran ini dibuat",
                      "Pesan": "Ada data baru di kasus ini, jadi persetujuan tadi dibatalkan dan tidak ada yang dikirim. Muat ulang untuk melihat saran dengan data terbaru."},
-    "NominalSalah": {"Pertanyaan": "Tawarkan refund Rp19.200 ke pembeli?", "Jalankan": "returns.offer\n  return_sn 2612110204\n  nominal Rp19.200",
+    "NominalSalah": {"Pertanyaan": "Tawarkan refund Rp19.200 ke pembeli?", "Aksi1": "Tawarkan refund sebagian Rp19.200 ke pembeli.",
                      "Setelah": "Pembeli bisa terima, tolak, atau minta nominal lain. Barang tidak perlu dikirim balik.", "NominalIsi": "Rp 90000",
                      "NominalPersen": "Nominal harus antara Rp1 dan Rp63.999."},
 }
@@ -231,38 +230,38 @@ def panel(state, props=None, labels=None):
 
 # ---------------------------------------------------------------- Batch A
 def s9():
-    viewport_screen("s9", "S9 R-01 belum terkirim", "s9-r01-belum-terkirim", D_R01(), panel("BelumTerkirim"))
+    viewport_screen("s9", "S9 R-01 belum terkirim", "s9-r01-belum-terkirim", D_R01(proses=PD.send_failed("R-01")), panel("BelumTerkirim"))
 
 
 def s10():
-    d = D_R01(count=4, clock=("Normal", "—", "menunggu keputusan marketplace"), badge=("Running", "Banding diproses"), summary=("9 langkah selesai", "dalam 5 detik"),
+    d = D_R01(count=4, clock=("Normal", "—", "menunggu keputusan marketplace"), badge=("Running", "Banding diproses"), proses=PD.sent_waiting("R-01"),
               verdict={"Label": "Status", "Judul": "Banding sedang ditinjau", "TampilFakta3": False,
                        "Isi": "Bukti sudah terkirim. Keputusan biasanya keluar dalam 5–7 hari kerja, dan kamu dapat notifikasi begitu ada kabar.",
                        "Fakta1Nilai": "3 file", "Fakta1Label": "bukti terkirim", "Fakta2Nilai": "18 Des", "Fakta2Label": "perkiraan keputusan keluar"},
               right=["putus", "temuan", "riwayat"],
-              history=[("12 Des, 13.44", "Kamu mengajukan banding.", "returns.dispute"), ("12 Des, 13.44", "Bukti diunggah.", "returns.upload_proof"), ("12 Des, 08.44", "Pembeli mengajukan retur.", "")])
+              history=[("12 Des, 13.44", "Kamu mengajukan banding.", ""), ("12 Des, 13.44", "Bukti diunggah.", ""), ("12 Des, 08.44", "Pembeli mengajukan retur.", "")])
     viewport_screen("s10", "S10 R-01 berhasil", "s10-r01-berhasil", d, ("done", {"State": "Berhasil", "Judul": "Berhasil.", "Pesan": "Banding terkirim bersama buktinya."}))
 
 
 def s11():
-    viewport_screen("s11", "S11 R-01 kedaluwarsa", "s11-r01-kedaluwarsa", D_R01(), panel("Kedaluwarsa"))
+    viewport_screen("s11", "S11 R-01 kedaluwarsa", "s11-r01-kedaluwarsa", D_R01(proses=PD.expired("R-01")), panel("Kedaluwarsa"))
 
 
 def s12():
-    viewport_screen("s12", "S12 R-01 kasus berubah", "s12-r01-kasus-berubah", D_R01(), panel("KasusBerubah"))
+    viewport_screen("s12", "S12 R-01 kasus berubah", "s12-r01-kasus-berubah", D_R01(proses=PD.expired("R-01", True)), panel("KasusBerubah"))
 
 
 def s13():
     d = dict(title=TITLE_R04, meta=META_R04, clock=("Dekat", "9 j 04 m", "sisa waktu respons"), badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=EV_R04,
-             summary=("7 langkah selesai", "dalam 4,2 detik"), verdict=V_R04, options=O_R04, findings=F_R04,
+             proses=PD.waiting("R-04", "offer", "G1", "Tawarkan refund sebagian Rp19.200"), verdict=V_R04, options=O_R04, findings=F_R04,
              history=[("12 Des, 09.44", "Pembeli mengajukan retur.", "")], right=["putus", "pilihan", "temuan", "riwayat"])
-    viewport_screen("s13", "S13 R-04 nominal salah", "s13-r04-nominal-salah", d, panel("NominalSalah", {"KunciKode": "61f330c8,", "KunciTtl": "29:58", "TampilNominal": True}))
+    viewport_screen("s13", "S13 R-04 nominal salah", "s13-r04-nominal-salah", d, panel("NominalSalah", {"KunciTtl": "29:58", "TampilNominal": True}))
 
 
 def s14():
     d = dict(title=TITLE_R04, meta=META_R04, clock=("Normal", "—", "menunggu balasan pembeli"), badge=("Pending", "Menunggu balasan pembeli"), alert=True, count=4, ev=EV_R04,
-             summary=("8 langkah selesai", "dalam 4,6 detik"), verdict=V_R04, callout_bawah=("Biru kirim", "Tawaran Rp19.200 sudah dikirim. Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan."),
-             findings=F_R04, history=[("12 Des, 13.43", "Kamu menawarkan refund Rp19.200.", "returns.offer"), ("12 Des, 09.43", "Pembeli mengajukan retur.", "")],
+             proses=PD.offer_waiting("R-04"), verdict=V_R04, callout_bawah=("Biru kirim", "Tawaran Rp19.200 sudah dikirim. Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan."),
+             findings=F_R04, history=[("12 Des, 13.43", "Kamu menawarkan refund Rp19.200.", ""), ("12 Des, 09.43", "Pembeli mengajukan retur.", "")],
              right=["putus", "temuan", "riwayat"])
     viewport_screen("s14", "S14 R-04 menunggu balasan pembeli", "s14-r04-menunggu-pembeli", d,
                     ("done", {"State": "MenungguPembeli", "Judul": "Menunggu balasan pembeli.", "Pesan": "Tawaran Rp19.200 sudah dikirim pada 12 Des, 13.43."}))
@@ -270,17 +269,17 @@ def s14():
 
 def s5b():
     d = dict(title=TITLE_R04, meta=META_R04, clock=("Normal", "1 h 23 j", "sisa waktu respons"), badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=EV_R04,
-             summary=("8 langkah selesai", "dalam 4,6 detik"),
+             proses=PD.round2("R-04"),
              verdict={"Label": "Pembeli membalas", "Judul": "Pembeli minta Rp25.600", "TampilFakta3": False,
                       "Isi": "Kamu menawarkan Rp19.200 pada 12 Des, 13.43. Selisihnya Rp6.400, jauh lebih kecil daripada nilai barang kalau banding ditolak.",
                       "Fakta1Nilai": "Rp19.200", "Fakta1Label": "tawaranmu", "Fakta2Nilai": "Rp25.600", "Fakta2Label": "permintaan pembeli"},
              options=[("Suggested", "Setujui Rp25.600", "Rp25.600", "Hari ini", "Kasus selesai, barang tidak dikirim balik."),
                       ("Default", "Ajukan banding", "Rp0", "5–7 hari kerja", "Rp64.000 kalau banding ditolak. Dananya ditahan sampai ada keputusan.")],
-             findings=F_R04, history=[("12 Des, 13.45", "Pembeli meminta Rp25.600.", ""), ("12 Des, 13.43", "Kamu menawarkan refund Rp19.200.", "returns.offer"), ("12 Des, 09.43", "Pembeli mengajukan retur.", "")],
+             findings=F_R04, history=[("12 Des, 13.45", "Pembeli meminta Rp25.600.", ""), ("12 Des, 13.43", "Kamu menawarkan refund Rp19.200.", ""), ("12 Des, 09.43", "Pembeli mengajukan retur.", "")],
              right=["putus", "pilihan", "temuan", "riwayat"])
     viewport_screen("s5b", "S5b R-04 G3 pembeli minta Rp25.600", "s5b-r04-g3", d,
-                    panel("G3", {"Pertanyaan": "Pembeli minta Rp25.600. Setujui?", "Jalankan": "returns.accept_offer\n  return_sn 2612110204",
-                                 "Setelah": "Rp25.600 dikirim ke pembeli, barang tidak dikirim balik, kasus ditutup.", "KunciKode": "a79e67a,", "KunciTtl": "29:58"}))
+                    panel("G3", {"Pertanyaan": "Pembeli minta Rp25.600. Setujui?", "Aksi1": "Terima tawaran balik pembeli Rp25.600.", "TampilAksi2": False,
+                                 "Setelah": "Rp25.600 dikirim ke pembeli, barang tidak dikirim balik, kasus ditutup.", "KunciTtl": "29:58"}))
 
 
 def s15():
@@ -291,7 +290,7 @@ def s15():
                      "CaptionKanan": "Detik 0:18: kardus ditutup rapat", "PendukungKanan": "Mangkuk sudah terbungkus, pinggirnya tidak terlihat",
                      "Catatan": "Di video packing pinggir mangkuk tertutup bungkus, jadi retak sebelum dikirim tidak bisa dipastikan ada atau tidak."})
     d = dict(title="Pembeli bilang mangkuknya retak", meta=("R-06", "Mangkuk keramik 18 cm", "Rp72.000", "261210MK5R2V7J", "a***i"), clock=("Dekat", "11 j 39 m", "sisa waktu respons"),
-             badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=ev, summary=("7 langkah selesai", "dalam 4,2 detik"), callout_top=("Kuning", KUNING_LOW),
+             badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=ev, proses=PD.waiting("R-06", "offer", "G1", "Tawarkan refund sebagian Rp21.600"), callout_top=("Kuning", KUNING_LOW),
              verdict={"Label": "Saran ReturJaga", "Judul": "Belum jelas, tawarkan refund sebagian",
                       "Isi": "Retaknya halus dan tidak terlihat di video packing, tapi pembeli juga tidak merekam unboxing. Bisa cacat produksi, bisa benturan. Lihat sendiri potongan videonya sebelum memutuskan.",
                       "Fakta1Nilai": "Lemah", "Fakta1Label": "bukti kedua pihak", "Fakta2Nilai": "Rp21.600", "Fakta2Label": "rugi", "Fakta3Nilai": "1–2 hari", "Fakta3Label": "lama proses"},
@@ -303,9 +302,9 @@ def s15():
                        ("Netral", "Pinggir mangkuk tertutup bungkus di video packing", "Dari video packing 0:12, kurang jelas, tidak memihak")],
              history=[("12 Des, 11.44", "Pembeli mengajukan retur.", "")], right=["putus", "pilihan", "temuan", "riwayat"])
     viewport_screen("s15", "S15 R-06 keyakinan rendah", "s15-r06-keyakinan-rendah", d,
-                    panel("Siap", {"Pertanyaan": "Tawarkan refund Rp21.600 ke pembeli?", "Jalankan": "returns.offer\n  return_sn 2612110219\n  nominal Rp21.600",
+                    panel("Siap", {"Pertanyaan": "Tawarkan refund Rp21.600 ke pembeli?", "Aksi1": "Tawarkan refund sebagian Rp21.600 ke pembeli.", "TampilAksi2": False,
                                    "Setelah": "Pembeli bisa terima, tolak, atau minta nominal lain. Barang tidak perlu dikirim balik.", "TampilNominal": True, "NominalIsi": "Rp 21.600",
-                                   "NominalPersen": "30% dari nilai barang", "TampilTidakBisaDitarik": False, "KunciKode": "ae2b0c26,", "KunciTtl": "29:58"}, {0: "Kirim tawaran Rp21.600"}))
+                                   "NominalPersen": "30% dari nilai barang", "TampilTidakBisaDitarik": False, "KunciTtl": "29:58"}, {0: "Kirim tawaran Rp21.600"}))
 
 
 def s16():
@@ -315,7 +314,7 @@ def s16():
                      "CaptionKanan": "Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.",
                      "Catatan": "Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan."})
     d = dict(title="Pembeli bilang gelasnya cuma 5", meta=("R-07", "Set gelas kaca isi 6", "Rp96.000", "261210GL8Q1N4S", "d***o"), clock=("Normal", "1 hari", "sisa waktu respons"),
-             badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=ev, summary=("7 langkah selesai", "dalam 4,2 detik"),
+             badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=ev, proses=PD.waiting("R-07", "offer", "G1", "Refund harga 1 gelas", t2="tanpa_video"),
              verdict={"Label": "Saran ReturJaga", "Judul": "Refund harga 1 gelas",
                       "Isi": "Tidak ada video packing untuk pesanan ini, jadi kamu tidak punya bukti isi paket. Banding kecil peluangnya. Refund seharga satu gelas paling murah.",
                       "Fakta1Nilai": "Tidak ada", "Fakta1Label": "bukti kamu", "Fakta2Nilai": "Rp16.000", "Fakta2Label": "rugi", "Fakta3Nilai": "1–2 hari", "Fakta3Label": "lama proses"},
@@ -326,9 +325,9 @@ def s16():
                        ("Netral", "Tidak ada video packing yang tersambung ke nomor pesanan ini", "Dari data packing, jelas, tidak memihak")],
              history=[("12 Des, 12.44", "Pembeli mengajukan retur.", "")], right=["putus", "pilihan", "temuan", "riwayat"])
     viewport_screen("s16", "S16 R-07 tidak ada video packing", "s16-r07-tanpa-video", d,
-                    panel("Siap", {"Pertanyaan": "Tawarkan refund Rp16.000 ke pembeli?", "Jalankan": "returns.offer\n  return_sn 2612110226\n  nominal Rp16.000",
+                    panel("Siap", {"Pertanyaan": "Tawarkan refund Rp16.000 ke pembeli?", "Aksi1": "Tawarkan refund sebagian Rp16.000 ke pembeli.", "TampilAksi2": False,
                                    "Setelah": "Pembeli bisa terima, tolak, atau minta nominal lain. Barang tidak perlu dikirim balik.", "TampilNominal": True, "NominalIsi": "Rp 16.000",
-                                   "NominalPersen": "17% dari nilai barang", "TampilTidakBisaDitarik": False, "KunciKode": "5496b4fa,", "KunciTtl": "29:58"}, {0: "Kirim tawaran Rp16.000"}))
+                                   "NominalPersen": "17% dari nilai barang", "TampilTidakBisaDitarik": False, "KunciTtl": "29:58"}, {0: "Kirim tawaran Rp16.000"}))
 
 
 def s17():
@@ -336,8 +335,8 @@ def s17():
               props={"LabelKiri": "Foto dari pembeli", "MetaKiri": "foto 1 dari 1", "KeteranganKiri": "Foto sandal rumah", "CaptionKiri": "Kata pembeli: ukurannya kekecilan", "PendukungKiri": "Belum dicocokkan",
                      "LabelKanan": "Video packing kamu", "MetaKanan": "0:27", "KeteranganKanan": "Video 0:27", "CaptionKanan": "Sedang diputar ulang", "PendukungKanan": "Video 0:27"})
     d = dict(title="Pembeli bilang ukurannya kekecilan", meta=("R-02", "Sandal rumah, ukuran 40", "Rp55.000", "261210SD4N6P1M", "m***t"), clock=("Normal", "1 h 3 j", "sisa waktu respons"),
-             badge=("Failed", "Pemeriksaan gagal"), alert=True, count=5, ev=ev, summary=None, right=["hasil", "proses"],
-             hasil=("cek", {"Judul": "Gagal di langkah 5: Bandingkan bukti",
+             badge=("Failed", "Pemeriksaan gagal"), alert=True, count=5, ev=ev, proses=PD.check_failed("R-02"), right=["hasil"],
+             hasil=("cek", {"Judul": "Gagal di tahap 2: Periksa bukti",
                             "Isi": "Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong. Belum ada saran, dan tidak ada yang dikirim ke marketplace."}))
     page_screen("s17", "S17 R-02 pemeriksaan gagal", "s17-r02-pemeriksaan-gagal", d)
 
@@ -348,12 +347,12 @@ def s18():
                      "LabelKanan": "Bukti serah terima kurir", "MetaKanan": "7 Des, 14.20", "KeteranganKanan": "Foto serah terima kurir",
                      "CaptionKanan": "Paket diletakkan di depan pintu", "PendukungKanan": "Foto dari aplikasi kurir"})
     d = dict(title="Pembeli bilang paketnya tidak sampai", meta=("R-05", "Rak bumbu 2 susun", "Rp112.000", "261205RB2C8H5T", "h***o"), clock=("Normal", "—", "kasus selesai"),
-             badge=("Approved", "Selesai"), alert=True, count=5, ev=ev, summary=("9 langkah selesai", "dalam 5 detik"), right=["hasil", "temuan", "riwayat"],
+             badge=("Approved", "Selesai"), alert=True, count=5, ev=ev, proses=PD.appeal("R-05", True), right=["hasil", "temuan", "riwayat"],
              hasil=("hasil", {"Tone": "Ditolak", "Judul": "Banding ditolak",
                               "Isi": "Marketplace memutuskan pada 12 Des, 13.44. Dana Rp112.000 dikembalikan ke pembeli. Bukti yang kamu kirim tetap tersimpan di riwayat."}),
              findings=[("Seller", "Foto serah terima memperlihatkan paket di depan pintu alamat pembeli", "Dari aplikasi kurir, jelas, menguatkan posisimu")],
-             history=[("12 Des, 13.44", "Marketplace menolak banding. Dana dikembalikan ke pembeli.", ""), ("9 Des, 12.44", "Kamu mengajukan banding.", "returns.dispute"),
-                      ("9 Des, 12.44", "Bukti diunggah.", "returns.upload_proof"), ("7 Des, 12.04", "Kurir mencatat paket terkirim dengan foto serah terima.", "")])
+             history=[("12 Des, 13.44", "Marketplace menolak banding. Dana dikembalikan ke pembeli.", ""), ("9 Des, 12.44", "Kamu mengajukan banding.", ""),
+                      ("9 Des, 12.44", "Bukti diunggah.", ""), ("7 Des, 12.04", "Kurir mencatat paket terkirim dengan foto serah terima.", "")])
     page_screen("s18", "S18 R-05 banding ditolak", "s18-r05-banding-ditolak", d)
 
 
@@ -363,10 +362,10 @@ def s19():
                      "CaptionKiri": "Kata pembeli: jahitan ujungnya sobek", "PendukungKiri": "Sobek di jahitan, bukan bekas pakai",
                      "CaptionKanan": "Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan."})
     d = dict(title="Pembeli bilang kaus kakinya sobek", meta=("R-08", "Kaus kaki katun isi 3", "Rp45.000", "261204KK3P9L2E", "p***a"), clock=("Normal", "—", "kasus selesai"),
-             badge=("Approved", "Selesai"), alert=True, count=5, ev=ev, summary=("8 langkah selesai", "dalam 4,6 detik"), right=["hasil", "temuan", "riwayat"],
+             badge=("Approved", "Selesai"), alert=True, count=5, ev=ev, proses=PD.done_accept("R-08"), right=["hasil", "temuan", "riwayat"],
              hasil=("hasil", {"Tone": "Netral", "Judul": "Retur diterima", "Isi": "Rp45.000 dikembalikan penuh ke pembeli pada 10 Des, 13.24."}),
              findings=[("Buyer", "Jahitan ujung sobek terlihat sejak paket dibuka", "Dari video pembeli 0:08, jelas, menguatkan posisi pembeli")],
-             history=[("10 Des, 13.24", "Kamu menerima retur. Dana penuh dikembalikan ke pembeli.", "returns.confirm"), ("10 Des, 10.04", "Pembeli mengajukan retur.", "")])
+             history=[("10 Des, 13.24", "Kamu menerima retur. Dana penuh dikembalikan ke pembeli.", ""), ("10 Des, 10.04", "Pembeli mengajukan retur.", "")])
     page_screen("s19", "S19 R-08 selesai", "s19-r08-selesai", d)
 
 
@@ -395,7 +394,7 @@ def m4():
         b.do("node.set", {"ids": [s.text_in(cd, "Sisa")], "fontSize": TEXT["xl"]})
         s.inst("StatusBadge", one(m, "Jam"), {"Status": "Pending", "Label": "Perlu keputusanmu"})
         fill_evidence(s, one(m, "SlotBukti"), d["ev"], hp=True)
-        s.inst("ApprovalPanel v4", one(m, "SlotGerbang"), {"State": state}, sizingH="fill")
+        s.inst("ApprovalPanel v5", one(m, "SlotGerbang"), {"State": state}, sizingH="fill")
         h = b.do("node.get", {"id": one(m, "Dock"), "fields": ["height"]})["height"]
         b.do("node.set", {"ids": [one(m, "Dock")], "y": 844 - h})
     frame("M4a R-01 HP panel tertutup", 0, "HPTertutup")

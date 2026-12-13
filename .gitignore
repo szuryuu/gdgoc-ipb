@@ -16,6 +16,7 @@ __pycache__/
 
 # keluaran skrip uji desain (lihat design/tools/gen_screen_test.py)
 design/_scratch/
+design/.build/
 
 # gambar render dan tangkapan layar desain tetap lokal; sumbernya (json, figcraft, tools) yang di-track
 design/**/*.png

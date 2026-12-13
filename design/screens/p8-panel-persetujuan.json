@@ -1,0 +1,846 @@
+[
+ {
+  "command": "component.list",
+  "params": {}
+ },
+ {
+  "command": "page.add",
+  "params": {
+   "name": "P8 Panel persetujuan"
+  }
+ },
+ {
+  "command": "page.setBackground",
+  "params": {
+   "color": "#FAF8F3"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "Panel desktop 1280",
+   "width": 1280,
+   "height": 900,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "gap": 12,
+    "padding": 32
+   },
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "type": "text",
+     "name": "JudulD",
+     "text": "Desktop 1280",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 24,
+      "fontWeight": 600,
+      "fill": "#1C1B18",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD0",
+     "text": "G1: terima retur",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD0",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD1",
+     "text": "G1: tawarkan refund sebagian, nominal bisa diubah",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD1",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD2",
+     "text": "G2: ajukan banding, lengkap dengan bukti (dua aksi)",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD2",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD3",
+     "text": "G3: terima tawaran balik pembeli",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD3",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD4",
+     "text": "Menyiapkan",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD4",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD5",
+     "text": "Nominal tidak valid",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD5",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD6",
+     "text": "Belum terkirim (gagal kirim)",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD6",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD7",
+     "text": "Kedaluwarsa",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD7",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabD8",
+     "text": "Kasus berubah",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotD8",
+     "width": 1216,
+     "height": 150,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5206
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5223
+   ],
+   "properties": {
+    "State": "Siap",
+    "Pertanyaan": "Terima retur dan kembalikan Rp149.000 ke pembeli?",
+    "Aksi1": "Terima retur. Dana Rp149.000 dikembalikan ke pembeli.",
+    "TampilAksi2": false,
+    "Setelah": "Dana penuh kembali ke pembeli dan kasus ditutup.",
+    "KunciTtl": "29:58"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5223
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5223,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5260,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5262,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5260
+   ],
+   "properties": {
+    "Label": "Terima retur"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5208
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5264
+   ],
+   "properties": {
+    "State": "Siap",
+    "Pertanyaan": "Tawarkan refund Rp19.200 ke pembeli?",
+    "Aksi1": "Tawarkan refund sebagian Rp19.200 ke pembeli.",
+    "TampilAksi2": false,
+    "Setelah": "Pembeli bisa terima, tolak, atau minta nominal lain. Barang tidak perlu dikirim balik.",
+    "TampilNominal": true,
+    "NominalIsi": "Rp 19.200",
+    "NominalPersen": "30% dari nilai barang",
+    "TampilTidakBisaDitarik": false,
+    "KunciTtl": "29:58"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5264
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5264,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5301,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5303,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5301
+   ],
+   "properties": {
+    "Label": "Kirim tawaran Rp19.200"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5210
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5305
+   ],
+   "properties": {
+    "State": "Siap",
+    "KunciTtl": "29:58"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5305
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5212
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5346
+   ],
+   "properties": {
+    "State": "G3",
+    "Pertanyaan": "Pembeli minta Rp25.600. Setujui?",
+    "Aksi1": "Terima tawaran balik pembeli Rp25.600.",
+    "TampilAksi2": false,
+    "Setelah": "Rp25.600 dikirim ke pembeli, barang tidak dikirim balik, kasus ditutup.",
+    "KunciTtl": "29:58"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5346
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5214
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5389
+   ],
+   "properties": {
+    "State": "Menyiapkan",
+    "Pertanyaan": "Menyiapkan yang akan dikirim…"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5389
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5216
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5433
+   ],
+   "properties": {
+    "State": "NominalSalah",
+    "Pertanyaan": "Tawarkan refund Rp19.200 ke pembeli?",
+    "Aksi1": "Tawarkan refund sebagian Rp19.200 ke pembeli.",
+    "Setelah": "Pembeli bisa terima, tolak, atau minta nominal lain. Barang tidak perlu dikirim balik.",
+    "NominalIsi": "Rp 90000",
+    "NominalPersen": "Nominal harus antara Rp1 dan Rp63.999.",
+    "KunciTtl": "29:58",
+    "TampilNominal": true
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5433
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5218
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5477
+   ],
+   "properties": {
+    "State": "BelumTerkirim",
+    "Pertanyaan": "Belum terkirim. Marketplace tidak menjawab.",
+    "JalankanLabel": "Yang akan dikirim ulang",
+    "Pesan": "Marketplace tidak menjawab dalam 10 detik. Tidak ada yang berubah di marketplace, dan percobaan ini tercatat di riwayat keputusan."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5477
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5220
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5529
+   ],
+   "properties": {
+    "State": "Kedaluwarsa",
+    "Pertanyaan": "Persetujuan kedaluwarsa",
+    "Pesan": "Persetujuan hanya berlaku 30 menit setelah disiapkan, supaya yang dikirim selalu sesuai data terbaru. Tidak ada yang dikirim ke marketplace."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5529
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5222
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5573
+   ],
+   "properties": {
+    "State": "KasusBerubah",
+    "Pertanyaan": "Kasusnya berubah sejak saran ini dibuat",
+    "Pesan": "Ada data baru di kasus ini, jadi persetujuan tadi dibatalkan dan tidak ada yang dikirim. Muat ulang untuk melihat saran dengan data terbaru."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5573
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "Panel mobile 390",
+   "width": 390,
+   "height": 900,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "gap": 12,
+    "padding": 16
+   },
+   "x": 1360,
+   "y": 0,
+   "children": [
+    {
+     "type": "text",
+     "name": "JudulM",
+     "text": "Mobile 390",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 24,
+      "fontWeight": 600,
+      "fill": "#1C1B18",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabM0",
+     "text": "Ringkas, tertutup (G1)",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotM0",
+     "width": 358,
+     "height": 200,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabM1",
+     "text": "Ringkas, terbuka (G2)",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotM1",
+     "width": 358,
+     "height": 200,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "text",
+     "name": "LabM2",
+     "text": "Ringkas, tertutup (G3, tiga tombol)",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "SlotM2",
+     "width": 358,
+     "height": 200,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5620
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5625
+   ],
+   "properties": {
+    "State": "HPTertutup",
+    "Pertanyaan": "Terima retur dan kembalikan Rp149.000 ke pembeli?"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5625
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5625,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5662,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5664,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5662
+   ],
+   "properties": {
+    "Label": "Terima retur"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5622
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5678
+   ],
+   "properties": {
+    "State": "HPTerbuka",
+    "KunciTtl": "29:58"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5678
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5624
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5744
+   ],
+   "properties": {
+    "State": "HPG3",
+    "Pertanyaan": "Pembeli minta Rp25.600. Setujui?"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5744
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ }
+]

@@ -1,0 +1,3319 @@
+[
+ {
+  "command": "component.list",
+  "params": {}
+ },
+ {
+  "command": "page.add",
+  "params": {
+   "name": "P1 Proses: menunggu keputusanmu"
+  }
+ },
+ {
+  "command": "page.setBackground",
+  "params": {
+   "color": "#FAF8F3"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "P1 Proses: menunggu keputusanmu desktop 1280",
+   "width": 1280,
+   "height": 800,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "fixed",
+    "clip": true
+   },
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "type": "frame",
+     "name": "Konten",
+     "width": 1280,
+     "height": 900,
+     "props": {
+      "fill": "none",
+      "sizingH": "fixed",
+      "sizingV": "hug",
+      "layout": "vertical"
+     },
+     "x": 0,
+     "y": 0,
+     "children": [
+      {
+       "type": "frame",
+       "name": "SlotHeader",
+       "width": 1280,
+       "height": 65,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical"
+       }
+      },
+      {
+       "type": "frame",
+       "name": "Isi",
+       "width": 1280,
+       "height": 900,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 16,
+        "padding": [
+         24,
+         32,
+         48,
+         32
+        ]
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Kembali",
+         "width": 100,
+         "height": 100,
+         "props": {
+          "fill": "none",
+          "sizingH": "hug",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "gap": 8,
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "Icon arrow-left",
+           "width": 20,
+           "height": 20,
+           "props": {
+            "fill": "none",
+            "sizingH": "fixed",
+            "sizingV": "fixed",
+            "clip": false
+           },
+           "children": [
+            {
+             "type": "vector",
+             "name": "lucide/arrow-left",
+             "x": 0,
+             "y": 0,
+             "path": "M 10 15.8333 l -5.8333 -5.8333 5.8333 -5.8333 M 15.8333 10 H 4.1667",
+             "props": {
+              "fill": "none",
+              "stroke": "#1A73E8",
+              "strokeWeight": 2,
+              "strokeCap": "round",
+              "strokeJoin": "round"
+             }
+            }
+           ]
+          },
+          {
+           "type": "text",
+           "name": "KembaliTeks",
+           "text": "Antrean retur",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#1A73E8",
+            "textAutoResize": "widthAndHeight"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Kepala",
+         "width": 1216,
+         "height": 90,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "gap": 24,
+          "padding": [
+           0,
+           0,
+           8,
+           0
+          ],
+          "mainAlign": "spaceBetween",
+          "crossAlign": "max"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "Judul",
+           "width": 800,
+           "height": 80,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 8
+           },
+           "children": [
+            {
+             "type": "text",
+             "name": "JudulKasus",
+             "text": "Pembeli bilang kap lampunya retak",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 32,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "height",
+              "sizingH": "fill"
+             }
+            },
+            {
+             "type": "frame",
+             "name": "Meta",
+             "width": 800,
+             "height": 20,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "horizontal",
+              "gap": 24,
+              "crossGap": 4,
+              "wrap": true
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "Meta Kasus",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Kasus",
+                 "text": "Kasus",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Kasus",
+                 "text": "R-03",
+                 "props": {
+                  "fontFamily": "JetBrains Mono",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Barang",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Barang",
+                 "text": "Barang",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Barang",
+                 "text": "Lampu meja LED",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight",
+                  "features": {
+                   "tnum": true
+                  }
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Nilai",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Nilai",
+                 "text": "Nilai",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Nilai",
+                 "text": "Rp149.000",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight",
+                  "features": {
+                   "tnum": true
+                  }
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Pesanan",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Pesanan",
+                 "text": "Pesanan",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Pesanan",
+                 "text": "261208LM2X9Q4C",
+                 "props": {
+                  "fontFamily": "JetBrains Mono",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Pembeli",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Pembeli",
+                 "text": "Pembeli",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Pembeli",
+                 "text": "r***i",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight",
+                  "features": {
+                   "tnum": true
+                  }
+                 }
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "frame",
+           "name": "Jam",
+           "width": 100,
+           "height": 100,
+           "props": {
+            "fill": "none",
+            "sizingH": "hug",
+            "sizingV": "hug",
+            "layout": "horizontal",
+            "gap": 16,
+            "crossAlign": "center"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Grid",
+         "width": 1216,
+         "height": 900,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "gap": 32,
+          "crossAlign": "min"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "Kiri",
+           "width": 700,
+           "height": 900,
+           "props": {
+            "fill": "none",
+            "sizingH": "fixed",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 32
+           },
+           "children": [
+            {
+             "type": "frame",
+             "name": "SlotBukti",
+             "width": 700,
+             "height": 520,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical"
+             }
+            },
+            {
+             "type": "frame",
+             "name": "SecProses",
+             "width": 700,
+             "height": 400,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical",
+              "gap": 12
+             },
+             "children": [
+              {
+               "type": "text",
+               "name": "SecJudul Proses",
+               "text": "Proses",
+               "props": {
+                "fontFamily": "Plus Jakarta Sans",
+                "fontSize": 20,
+                "fontWeight": 600,
+                "fill": "#1C1B18",
+                "textAutoResize": "widthAndHeight"
+               }
+              },
+              {
+               "type": "frame",
+               "name": "Daftar",
+               "width": 700,
+               "height": 300,
+               "props": {
+                "fill": "#FFFFFF",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "vertical",
+                "stroke": "#E2DED5",
+                "strokeWeight": 1,
+                "cornerRadius": 8,
+                "clip": true
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "frame",
+           "name": "Kanan",
+           "width": 484,
+           "height": 900,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 32
+           },
+           "children": [
+            {
+             "type": "frame",
+             "name": "Putusan",
+             "width": 522,
+             "height": 220,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical",
+              "gap": 12
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "SlotSaran",
+               "width": 522,
+               "height": 220,
+               "props": {
+                "fill": "none",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "vertical"
+               }
+              }
+             ]
+            },
+            {
+             "type": "frame",
+             "name": "SecPilihan",
+             "width": 522,
+             "height": 380,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical",
+              "gap": 12
+             },
+             "children": [
+              {
+               "type": "text",
+               "name": "SecJudul Pilihan",
+               "text": "Pilihan",
+               "props": {
+                "fontFamily": "Plus Jakarta Sans",
+                "fontSize": 20,
+                "fontWeight": 600,
+                "fill": "#1C1B18",
+                "textAutoResize": "widthAndHeight"
+               }
+              },
+              {
+               "type": "frame",
+               "name": "Tabel",
+               "width": 522,
+               "height": 330,
+               "props": {
+                "fill": "none",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "vertical"
+               },
+               "children": [
+                {
+                 "type": "frame",
+                 "name": "KolomJudul",
+                 "width": 522,
+                 "height": 20,
+                 "props": {
+                  "fill": "none",
+                  "sizingH": "fill",
+                  "sizingV": "hug",
+                  "layout": "horizontal",
+                  "gap": 16,
+                  "padding": [
+                   0,
+                   16,
+                   4,
+                   16
+                  ]
+                 },
+                 "children": [
+                  {
+                   "type": "text",
+                   "name": "KolPilihan",
+                   "text": "Pilihan",
+                   "props": {
+                    "fontFamily": "Plus Jakarta Sans",
+                    "fontSize": 12,
+                    "fontWeight": 400,
+                    "fill": "#6B675E",
+                    "textAutoResize": "height",
+                    "sizingH": "fill"
+                   }
+                  },
+                  {
+                   "type": "text",
+                   "name": "KolRugi",
+                   "text": "Rugi",
+                   "props": {
+                    "fontFamily": "Plus Jakarta Sans",
+                    "fontSize": 12,
+                    "fontWeight": 400,
+                    "fill": "#6B675E",
+                    "textAutoResize": "height",
+                    "textAlign": "right",
+                    "sizingH": "fixed"
+                   },
+                   "width": 130
+                  },
+                  {
+                   "type": "text",
+                   "name": "KolBukti",
+                   "text": "Bukti, lama proses",
+                   "props": {
+                    "fontFamily": "Plus Jakarta Sans",
+                    "fontSize": 12,
+                    "fontWeight": 400,
+                    "fill": "#6B675E",
+                    "textAutoResize": "height",
+                    "sizingH": "fixed"
+                   },
+                   "width": 124
+                  }
+                 ]
+                },
+                {
+                 "type": "frame",
+                 "name": "Opsi",
+                 "width": 522,
+                 "height": 300,
+                 "props": {
+                  "fill": "#FFFFFF",
+                  "sizingH": "fill",
+                  "sizingV": "hug",
+                  "layout": "vertical",
+                  "stroke": "#E2DED5",
+                  "strokeWeight": 1,
+                  "cornerRadius": 8,
+                  "clip": true
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "type": "frame",
+             "name": "SecTemuan",
+             "width": 522,
+             "height": 260,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical",
+              "gap": 12
+             },
+             "children": [
+              {
+               "type": "text",
+               "name": "SecJudul Yang ditemukan",
+               "text": "Yang ditemukan",
+               "props": {
+                "fontFamily": "Plus Jakarta Sans",
+                "fontSize": 20,
+                "fontWeight": 600,
+                "fill": "#1C1B18",
+                "textAutoResize": "widthAndHeight"
+               }
+              },
+              {
+               "type": "frame",
+               "name": "Temuan",
+               "width": 522,
+               "height": 210,
+               "props": {
+                "fill": "none",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "vertical"
+               }
+              }
+             ]
+            },
+            {
+             "type": "frame",
+             "name": "SecRiwayat",
+             "width": 522,
+             "height": 150,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical",
+              "gap": 12
+             },
+             "children": [
+              {
+               "type": "text",
+               "name": "SecJudul Riwayat kasus",
+               "text": "Riwayat kasus",
+               "props": {
+                "fontFamily": "Plus Jakarta Sans",
+                "fontSize": 20,
+                "fontWeight": 600,
+                "fill": "#1C1B18",
+                "textAutoResize": "widthAndHeight"
+               }
+              },
+              {
+               "type": "frame",
+               "name": "SlotRiwayat",
+               "width": 522,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "vertical"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Dock",
+     "width": 1280,
+     "height": 180,
+     "props": {
+      "fill": "#FAF8F3",
+      "sizingH": "fixed",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "padding": [
+       12,
+       32,
+       12,
+       32
+      ],
+      "stroke": "#E2DED5",
+      "strokeWeight": 1,
+      "strokeTopWeight": 1,
+      "strokeRightWeight": 0,
+      "strokeBottomWeight": 0,
+      "strokeLeftWeight": 0
+     },
+     "x": 0,
+     "y": 600,
+     "children": [
+      {
+       "type": "frame",
+       "name": "SlotGerbang",
+       "width": 1216,
+       "height": 150,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 872,
+   "parent": 5205
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5256
+   ],
+   "properties": {
+    "Alert": "Off",
+    "Store": "Normal",
+    "Active": "Antrean",
+    "Telegram": "Aktif",
+    "Layout": "Desktop"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5256
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5256
+   ],
+   "properties": {
+    "Jumlah": "5"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 137,
+   "parent": 5230
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5282
+   ],
+   "properties": {
+    "Level": "Kritis",
+    "Sisa": "1 j 35 m",
+    "Keterangan": "lewat ini, refund otomatis"
+   }
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5282,
+   "type": "text",
+   "name": "Sisa"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5283,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5283
+   ],
+   "fontSize": 32
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 32,
+   "parent": 5230
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5285
+   ],
+   "properties": {
+    "Status": "Pending",
+    "Label": "Perlu keputusanmu"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1660,
+   "parent": 5233
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5287
+   ],
+   "properties": {
+    "Kiri": "Foto",
+    "Kanan": "Video",
+    "Layout": "Desktop"
+   }
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5287
+   ],
+   "properties": {
+    "LabelKiri": "Video unboxing pembeli",
+    "MetaKiri": "0:11 / 0:40",
+    "KeteranganKiri": "Frame video unboxing: kap lampu retak",
+    "CaptionKiri": "Kata pembeli: kap lampunya retak",
+    "PendukungKiri": "Paket masih tersegel saat mulai direkam",
+    "LabelKanan": "Video packing kamu",
+    "MetaKanan": "0:09 / 0:24",
+    "KeteranganKanan": "Frame video: lampu dibungkus bubble wrap",
+    "CaptionKanan": "Detik 0:09: lampu utuh dibungkus bubble wrap",
+    "PendukungKanan": "Tidak ada retak sebelum dikirim",
+    "Catatan": "Waktu packing lampunya masih utuh, waktu dibuka pembeli sudah retak. Kemungkinan besar rusak di ekspedisi.",
+    "Hasil": "Cocok: rusak di jalan",
+    "TampilPilTegas": true,
+    "TampilPilRagu": false,
+    "RujukKiri": true,
+    "RujukKanan": true,
+    "StripDetik": false
+   }
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5287,
+   "name": "KiriIkonFoto"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5294,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5294
+   ],
+   "visible": false
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5287,
+   "name": "KiriIkonVideo"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5296,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5296
+   ],
+   "visible": true
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5287
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1715,
+   "parent": 5239
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5354
+   ],
+   "properties": {
+    "Label": "Saran ReturJaga",
+    "Judul": "Terima retur",
+    "Isi": "Video unboxing pembeli lengkap dan lampunya memang retak, padahal waktu packing masih utuh. Banding kecil peluangnya. Kasus ini dicatat supaya packing barang pecah belah bisa diperbaiki.",
+    "Fakta1Nilai": "Kuat",
+    "Fakta1Label": "bukti pembeli",
+    "Fakta2Nilai": "Rp149.000",
+    "Fakta2Label": "rugi",
+    "Fakta3Nilai": "Hari ini",
+    "Fakta3Label": "selesai"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5354
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1770,
+   "parent": 5247
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5369
+   ],
+   "properties": {
+    "State": "Suggested",
+    "Nama": "Terima retur",
+    "Rugi": "Rp149.000",
+    "Bukti": "Tanpa bukti, hari ini",
+    "Keterangan": "Kasus langsung selesai hari ini."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5369
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5369
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1770,
+   "parent": 5247
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5379
+   ],
+   "properties": {
+    "State": "Default",
+    "Nama": "Tawarkan refund 30%",
+    "Rugi": "Rp44.700",
+    "Bukti": "Lemah, 1–2 hari kerja",
+    "Keterangan": "Bukti pembeli kuat, jadi kemungkinan besar tawaran ditolak."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5379
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1770,
+   "parent": 5247
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5386
+   ],
+   "properties": {
+    "State": "Default",
+    "Nama": "Ajukan banding",
+    "Rugi": "Rp0",
+    "Bukti": "Lemah, 5–7 hari kerja",
+    "Keterangan": "Rp149.000 kalau banding ditolak, dan kemungkinan besar ditolak."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5386
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1793,
+   "parent": 5250
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5393
+   ],
+   "properties": {
+    "Supports": "Buyer",
+    "Pernyataan": "Di video unboxing, kap lampu sudah retak sejak paket dibuka",
+    "Sumber": "Dari video pembeli 0:11, jelas, menguatkan posisi pembeli"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5393
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1793,
+   "parent": 5250
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5401
+   ],
+   "properties": {
+    "Supports": "Seller",
+    "Pernyataan": "Di video packing detik 0:09 lampunya utuh dan dibungkus bubble wrap",
+    "Sumber": "Dari video packing 0:09, jelas, menguatkan posisimu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5401
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1793,
+   "parent": 5250
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5407
+   ],
+   "properties": {
+    "Supports": "Netral",
+    "Pernyataan": "Retur diajukan 2 jam setelah barang diterima",
+    "Sumber": "Dari data retur, jelas, tidak memihak"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5407
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2925,
+   "parent": 5253
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5415
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.slotInsert",
+  "params": {
+   "id": 5415,
+   "slot": "Baris",
+   "component": 2921
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5417
+   ],
+   "properties": {
+    "Waktu": "12 Des, 11.44",
+    "Teks": "Pembeli mengajukan retur."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5417
+   ],
+   "sizingH": "fill",
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5421
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "1. Ambil data retur",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 12.04"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5421
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5421
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5437
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "2. Periksa bukti",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 12.04"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5437
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5453
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "3. Hitung pilihan",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 12.04"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5453
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5469
+   ],
+   "properties": {
+    "Status": "Menunggu",
+    "Judul": "4. Keputusanmu",
+    "Kata": "Menunggu kamu",
+    "Sisa": "· gerbang G1, keputusan respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5469
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5469,
+   "name": "Panah"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5481,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5481
+   ],
+   "rotation": 180
+  }
+ },
+ {
+  "command": "instance.slotInsert",
+  "params": {
+   "id": 5469,
+   "slot": "Langkah",
+   "component": 5182
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5487
+   ],
+   "properties": {
+    "Jenis": "Keputusan",
+    "Status": "Menunggu",
+    "Layout": "Desktop",
+    "Label": "Menunggu persetujuanmu: Terima retur",
+    "KataStatus": "Menunggu kamu",
+    "Waktu": "",
+    "Detail": false,
+    "Param": "gerbang G1, pilihan Terima retur",
+    "Hasil": "Tidak ada yang dikirim sebelum kamu setuju.",
+    "Gerbang": "G1 · Keputusan respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5487
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5487,
+   "name": "Waktu"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5495,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5495
+   ],
+   "visible": false
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5521
+   ],
+   "properties": {
+    "Status": "Belum",
+    "Judul": "5. Kirim ke marketplace",
+    "Kata": "Belum dimulai",
+    "Sisa": "· 1 langkah menunggu persetujuanmu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5521
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5537
+   ],
+   "properties": {
+    "Status": "Belum",
+    "Judul": "6. Tunggu hasil",
+    "Kata": "Belum dimulai",
+    "Sisa": ""
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5537
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5255
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5553
+   ],
+   "properties": {
+    "State": "Siap",
+    "Pertanyaan": "Terima retur dan kembalikan Rp149.000 ke pembeli?",
+    "Aksi1": "Terima retur. Dana Rp149.000 dikembalikan ke pembeli.",
+    "TampilAksi2": false,
+    "Setelah": "Dana penuh kembali ke pembeli dan kasus ditutup.",
+    "KunciTtl": "29:58"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5553
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5553,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5590,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5592,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5590
+   ],
+   "properties": {
+    "Label": "Terima retur"
+   }
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5254,
+   "fields": [
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5254
+   ],
+   "y": 646.0
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5234,
+   "fields": [
+    "absoluteBounds"
+   ]
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5204,
+   "fields": [
+    "absoluteBounds"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5204
+   ],
+   "y": -566.67
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "P1 Proses: menunggu keputusanmu mobile 390",
+   "width": 390,
+   "height": 844,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "fixed",
+    "clip": true
+   },
+   "x": 1360,
+   "y": 0,
+   "children": [
+    {
+     "type": "frame",
+     "name": "Konten",
+     "width": 390,
+     "height": 900,
+     "props": {
+      "fill": "none",
+      "sizingH": "fixed",
+      "sizingV": "hug",
+      "layout": "vertical"
+     },
+     "x": 0,
+     "y": 0,
+     "children": [
+      {
+       "type": "frame",
+       "name": "SlotHeader",
+       "width": 390,
+       "height": 65,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical"
+       }
+      },
+      {
+       "type": "frame",
+       "name": "Isi",
+       "width": 390,
+       "height": 800,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 24,
+        "padding": [
+         16,
+         16,
+         48,
+         16
+        ]
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Kembali",
+         "width": 100,
+         "height": 100,
+         "props": {
+          "fill": "none",
+          "sizingH": "hug",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "gap": 8,
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "Icon arrow-left",
+           "width": 20,
+           "height": 20,
+           "props": {
+            "fill": "none",
+            "sizingH": "fixed",
+            "sizingV": "fixed",
+            "clip": false
+           },
+           "children": [
+            {
+             "type": "vector",
+             "name": "lucide/arrow-left",
+             "x": 0,
+             "y": 0,
+             "path": "M 10 15.8333 l -5.8333 -5.8333 5.8333 -5.8333 M 15.8333 10 H 4.1667",
+             "props": {
+              "fill": "none",
+              "stroke": "#1A73E8",
+              "strokeWeight": 2,
+              "strokeCap": "round",
+              "strokeJoin": "round"
+             }
+            }
+           ]
+          },
+          {
+           "type": "text",
+           "name": "KembaliTeks",
+           "text": "Antrean retur",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "fill": "#1A73E8",
+            "textAutoResize": "widthAndHeight"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Kepala",
+         "width": 358,
+         "height": 200,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 8
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "Judul",
+           "width": 358,
+           "height": 140,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 8
+           },
+           "children": [
+            {
+             "type": "text",
+             "name": "JudulKasus",
+             "text": "Pembeli bilang kap lampunya retak",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 24,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "height",
+              "sizingH": "fill"
+             }
+            },
+            {
+             "type": "frame",
+             "name": "Meta",
+             "width": 358,
+             "height": 80,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "horizontal",
+              "gap": 16,
+              "crossGap": 4,
+              "wrap": true
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "Meta Kasus",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Kasus",
+                 "text": "Kasus",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Kasus",
+                 "text": "R-03",
+                 "props": {
+                  "fontFamily": "JetBrains Mono",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Barang",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Barang",
+                 "text": "Barang",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Barang",
+                 "text": "Lampu meja LED",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight",
+                  "features": {
+                   "tnum": true
+                  }
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Nilai",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Nilai",
+                 "text": "Nilai",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Nilai",
+                 "text": "Rp149.000",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight",
+                  "features": {
+                   "tnum": true
+                  }
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Pesanan",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Pesanan",
+                 "text": "Pesanan",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Pesanan",
+                 "text": "261208LM2X9Q4C",
+                 "props": {
+                  "fontFamily": "JetBrains Mono",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Meta Pembeli",
+               "width": 100,
+               "height": 100,
+               "props": {
+                "fill": "none",
+                "sizingH": "hug",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 4,
+                "crossAlign": "baseline"
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "MetaLabel Pembeli",
+                 "text": "Pembeli",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "widthAndHeight"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "MetaNilai Pembeli",
+                 "text": "r***i",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 14,
+                  "fontWeight": 600,
+                  "fill": "#1C1B18",
+                  "textAutoResize": "widthAndHeight",
+                  "features": {
+                   "tnum": true
+                  }
+                 }
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "frame",
+           "name": "Jam",
+           "width": 100,
+           "height": 100,
+           "props": {
+            "fill": "none",
+            "sizingH": "hug",
+            "sizingV": "hug",
+            "layout": "horizontal",
+            "gap": 12,
+            "padding": [
+             8,
+             0,
+             8,
+             0
+            ],
+            "crossAlign": "center"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "SlotBukti",
+         "width": 358,
+         "height": 700,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical"
+         }
+        },
+        {
+         "type": "frame",
+         "name": "Kanan",
+         "width": 358,
+         "height": 900,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 32
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "Putusan",
+           "width": 522,
+           "height": 220,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 12
+           },
+           "children": [
+            {
+             "type": "frame",
+             "name": "SlotSaran",
+             "width": 522,
+             "height": 220,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical"
+             }
+            }
+           ]
+          },
+          {
+           "type": "frame",
+           "name": "SecPilihan",
+           "width": 522,
+           "height": 380,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 12
+           },
+           "children": [
+            {
+             "type": "text",
+             "name": "SecJudul Pilihan",
+             "text": "Pilihan",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 20,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "widthAndHeight"
+             }
+            },
+            {
+             "type": "frame",
+             "name": "Tabel",
+             "width": 522,
+             "height": 330,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical"
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "KolomJudul",
+               "width": 522,
+               "height": 20,
+               "props": {
+                "fill": "none",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "horizontal",
+                "gap": 16,
+                "padding": [
+                 0,
+                 16,
+                 4,
+                 16
+                ]
+               },
+               "children": [
+                {
+                 "type": "text",
+                 "name": "KolPilihan",
+                 "text": "Pilihan",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 12,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "height",
+                  "sizingH": "fill"
+                 }
+                },
+                {
+                 "type": "text",
+                 "name": "KolRugi",
+                 "text": "Rugi",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 12,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "height",
+                  "textAlign": "right",
+                  "sizingH": "fixed"
+                 },
+                 "width": 130
+                },
+                {
+                 "type": "text",
+                 "name": "KolBukti",
+                 "text": "Bukti, lama proses",
+                 "props": {
+                  "fontFamily": "Plus Jakarta Sans",
+                  "fontSize": 12,
+                  "fontWeight": 400,
+                  "fill": "#6B675E",
+                  "textAutoResize": "height",
+                  "sizingH": "fixed"
+                 },
+                 "width": 124
+                }
+               ]
+              },
+              {
+               "type": "frame",
+               "name": "Opsi",
+               "width": 522,
+               "height": 300,
+               "props": {
+                "fill": "#FFFFFF",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "vertical",
+                "stroke": "#E2DED5",
+                "strokeWeight": 1,
+                "cornerRadius": 8,
+                "clip": true
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "frame",
+           "name": "SecTemuan",
+           "width": 522,
+           "height": 260,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 12
+           },
+           "children": [
+            {
+             "type": "text",
+             "name": "SecJudul Yang ditemukan",
+             "text": "Yang ditemukan",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 20,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "widthAndHeight"
+             }
+            },
+            {
+             "type": "frame",
+             "name": "Temuan",
+             "width": 522,
+             "height": 210,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical"
+             }
+            }
+           ]
+          },
+          {
+           "type": "frame",
+           "name": "SecRiwayat",
+           "width": 522,
+           "height": 150,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "gap": 12
+           },
+           "children": [
+            {
+             "type": "text",
+             "name": "SecJudul Riwayat kasus",
+             "text": "Riwayat kasus",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 20,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "widthAndHeight"
+             }
+            },
+            {
+             "type": "frame",
+             "name": "SlotRiwayat",
+             "width": 522,
+             "height": 100,
+             "props": {
+              "fill": "none",
+              "sizingH": "fill",
+              "sizingV": "hug",
+              "layout": "vertical"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "SecProses",
+         "width": 700,
+         "height": 400,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 12
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "SlotFold",
+           "width": 358,
+           "height": 48,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical"
+           }
+          },
+          {
+           "type": "frame",
+           "name": "Daftar",
+           "width": 700,
+           "height": 300,
+           "props": {
+            "fill": "#FFFFFF",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "stroke": "#E2DED5",
+            "strokeWeight": 1,
+            "cornerRadius": 8,
+            "clip": true
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Dock",
+     "width": 390,
+     "height": 240,
+     "props": {
+      "fill": "#FAF8F3",
+      "sizingH": "fixed",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "padding": [
+       12,
+       16,
+       12,
+       16
+      ],
+      "stroke": "#E2DED5",
+      "strokeWeight": 1,
+      "strokeTopWeight": 1,
+      "strokeRightWeight": 0,
+      "strokeBottomWeight": 0,
+      "strokeLeftWeight": 0
+     },
+     "x": 0,
+     "y": 644,
+     "children": [
+      {
+       "type": "frame",
+       "name": "SlotGerbang",
+       "width": 358,
+       "height": 150,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 872,
+   "parent": 5596
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5645
+   ],
+   "properties": {
+    "Alert": "Off",
+    "Store": "Normal",
+    "Active": "Antrean",
+    "Telegram": "Aktif",
+    "Layout": "HP"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5645
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5645
+   ],
+   "properties": {
+    "Jumlah": "5"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 137,
+   "parent": 5621
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5677
+   ],
+   "properties": {
+    "Level": "Kritis",
+    "Sisa": "1 j 35 m",
+    "Keterangan": "lewat ini, refund otomatis"
+   }
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5677,
+   "type": "text",
+   "name": "Sisa"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5678,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5678
+   ],
+   "fontSize": 24
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 32,
+   "parent": 5621
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5680
+   ],
+   "properties": {
+    "Status": "Pending",
+    "Label": "Perlu keputusanmu"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1660,
+   "parent": 5622
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5682
+   ],
+   "properties": {
+    "Kiri": "Foto",
+    "Kanan": "Video",
+    "Layout": "HP"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5682
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5682
+   ],
+   "properties": {
+    "LabelKiri": "Video unboxing pembeli",
+    "MetaKiri": "0:11 / 0:40",
+    "KeteranganKiri": "Frame video unboxing: kap lampu retak",
+    "CaptionKiri": "Kata pembeli: kap lampunya retak",
+    "PendukungKiri": "Paket masih tersegel saat mulai direkam",
+    "LabelKanan": "Video packing kamu",
+    "MetaKanan": "0:09 / 0:24",
+    "KeteranganKanan": "Frame video: lampu dibungkus bubble wrap",
+    "CaptionKanan": "Detik 0:09: lampu utuh dibungkus bubble wrap",
+    "PendukungKanan": "Tidak ada retak sebelum dikirim",
+    "Catatan": "Waktu packing lampunya masih utuh, waktu dibuka pembeli sudah retak. Kemungkinan besar rusak di ekspedisi.",
+    "Hasil": "Cocok: rusak di jalan",
+    "TampilPilTegas": true,
+    "TampilPilRagu": false,
+    "RujukKiri": true,
+    "RujukKanan": true,
+    "StripDetik": false
+   }
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5682,
+   "name": "KiriIkonFoto"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5689,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5689
+   ],
+   "visible": false
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5682,
+   "name": "KiriIkonVideo"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5691,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5691
+   ],
+   "visible": true
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1715,
+   "parent": 5625
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5749
+   ],
+   "properties": {
+    "Label": "Saran ReturJaga",
+    "Judul": "Terima retur",
+    "Isi": "Video unboxing pembeli lengkap dan lampunya memang retak, padahal waktu packing masih utuh. Banding kecil peluangnya. Kasus ini dicatat supaya packing barang pecah belah bisa diperbaiki.",
+    "Fakta1Nilai": "Kuat",
+    "Fakta1Label": "bukti pembeli",
+    "Fakta2Nilai": "Rp149.000",
+    "Fakta2Label": "rugi",
+    "Fakta3Nilai": "Hari ini",
+    "Fakta3Label": "selesai"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5749
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1770,
+   "parent": 5633
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5764
+   ],
+   "properties": {
+    "State": "Suggested",
+    "Nama": "Terima retur",
+    "Rugi": "Rp149.000",
+    "Bukti": "Tanpa bukti, hari ini",
+    "Keterangan": "Kasus langsung selesai hari ini."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5764
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5764
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1770,
+   "parent": 5633
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5774
+   ],
+   "properties": {
+    "State": "Default",
+    "Nama": "Tawarkan refund 30%",
+    "Rugi": "Rp44.700",
+    "Bukti": "Lemah, 1–2 hari kerja",
+    "Keterangan": "Bukti pembeli kuat, jadi kemungkinan besar tawaran ditolak."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5774
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1770,
+   "parent": 5633
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5781
+   ],
+   "properties": {
+    "State": "Default",
+    "Nama": "Ajukan banding",
+    "Rugi": "Rp0",
+    "Bukti": "Lemah, 5–7 hari kerja",
+    "Keterangan": "Rp149.000 kalau banding ditolak, dan kemungkinan besar ditolak."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5781
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1793,
+   "parent": 5636
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5788
+   ],
+   "properties": {
+    "Supports": "Buyer",
+    "Pernyataan": "Di video unboxing, kap lampu sudah retak sejak paket dibuka",
+    "Sumber": "Dari video pembeli 0:11, jelas, menguatkan posisi pembeli"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5788
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1793,
+   "parent": 5636
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5796
+   ],
+   "properties": {
+    "Supports": "Seller",
+    "Pernyataan": "Di video packing detik 0:09 lampunya utuh dan dibungkus bubble wrap",
+    "Sumber": "Dari video packing 0:09, jelas, menguatkan posisimu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5796
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1793,
+   "parent": 5636
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5802
+   ],
+   "properties": {
+    "Supports": "Netral",
+    "Pernyataan": "Retur diajukan 2 jam setelah barang diterima",
+    "Sumber": "Dari data retur, jelas, tidak memihak"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5802
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2925,
+   "parent": 5639
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5810
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.slotInsert",
+  "params": {
+   "id": 5810,
+   "slot": "Baris",
+   "component": 2921
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5812
+   ],
+   "properties": {
+    "Waktu": "12 Des, 11.44",
+    "Teks": "Pembeli mengajukan retur."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5812
+   ],
+   "sizingH": "fill",
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 5201,
+   "parent": 5641
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5816
+   ],
+   "properties": {
+    "Open": "Ya",
+    "Ringkas": "3 dari 6 tahap selesai, sekarang di Keputusanmu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5816
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5642
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5824
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "1. Ambil data retur",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 12.04"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5824
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5824
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5642
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5840
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "2. Periksa bukti",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 12.04"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5840
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5642
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5856
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "3. Hitung pilihan",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 12.04"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5856
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5642
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5872
+   ],
+   "properties": {
+    "Status": "Menunggu",
+    "Judul": "4. Keputusanmu",
+    "Kata": "Menunggu kamu",
+    "Sisa": "· gerbang G1, keputusan respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5872
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5872,
+   "name": "Panah"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5884,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5884
+   ],
+   "rotation": 180
+  }
+ },
+ {
+  "command": "instance.slotInsert",
+  "params": {
+   "id": 5872,
+   "slot": "Langkah",
+   "component": 5182
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5890
+   ],
+   "properties": {
+    "Jenis": "Keputusan",
+    "Status": "Menunggu",
+    "Layout": "HP",
+    "Label": "Menunggu persetujuanmu: Terima retur",
+    "KataStatus": "Menunggu kamu",
+    "Waktu": "",
+    "Detail": false,
+    "Param": "gerbang G1, pilihan Terima retur",
+    "Hasil": "Tidak ada yang dikirim sebelum kamu setuju.",
+    "Gerbang": "G1 · Keputusan respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5890
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5890,
+   "name": "Waktu"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5898,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5898
+   ],
+   "visible": false
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5642
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5926
+   ],
+   "properties": {
+    "Status": "Belum",
+    "Judul": "5. Kirim ke marketplace",
+    "Kata": "Belum dimulai",
+    "Sisa": "· 1 langkah menunggu persetujuanmu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5926
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5642
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5942
+   ],
+   "properties": {
+    "Status": "Belum",
+    "Judul": "6. Tunggu hasil",
+    "Kata": "Belum dimulai",
+    "Sisa": ""
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5942
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2156,
+   "parent": 5644
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5958
+   ],
+   "properties": {
+    "State": "HPTertutup",
+    "Pertanyaan": "Terima retur dan kembalikan Rp149.000 ke pembeli?"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5958
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5958,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5995,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5997,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5995
+   ],
+   "properties": {
+    "Label": "Terima retur"
+   }
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5643,
+   "fields": [
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5643
+   ],
+   "y": 639.0
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5640,
+   "fields": [
+    "absoluteBounds"
+   ]
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5595,
+   "fields": [
+    "absoluteBounds"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5595
+   ],
+   "y": -2461.34
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ }
+]

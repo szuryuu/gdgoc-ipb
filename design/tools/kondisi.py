@@ -114,7 +114,7 @@ def build_small(env):
     b = env.b
 
     # ================= StateBlock =================
-    env.section("StateBlock", "State · Kosong · Gagal · KoneksiPutus · TidakDitemukan · kartu neutral.0 · lebar 560 · ikon bulat 48 · judul 24/600 · satu tombol utama biru (+ kedua opsional) · baris kode mono 12 opsional")
+    env.section("StateBlock", "State · Kosong · Gagal · KoneksiPutus · TidakDitemukan · BelumTersedia (501: netral, \"Bagian ini belum tersedia.\", tanpa \"Coba lagi\") · v5: di halaman, blok selalu di tengah area main (mendatar dan tegak), teks dan tombol di tengah · kartu neutral.0 · lebar 560 · ikon bulat 48 · judul 24/600 · satu tombol utama biru (+ kedua opsional) · baris kode mono 12 opsional")
     def state_block(ic, tint, col):
         return F("StateBlock", [
             F("Ikon", [icon(ic, col, size=24)], layout="horizontal", main="center", cross="center", fill=tint, radius=R["pill"], w=48, h=48, sh="fixed", sv="fixed"),
@@ -129,7 +129,8 @@ def build_small(env):
         ("State=Kosong", state_block("inbox", C["n100"], C["n800"])),
         ("State=Gagal", state_block("server", C["tint_red"], C["tol_red"])),
         ("State=KoneksiPutus", state_block("wifi-off", C["tint_red"], C["tol_red"])),
-        ("State=TidakDitemukan", state_block("search", C["n100"], C["n800"]))],
+        ("State=TidakDitemukan", state_block("search", C["n100"], C["n800"])),
+        ("State=BelumTersedia", state_block("info", C["n100"], C["n800"]))],
         text_props={"Judul": ("Belum ada retur", "Judul"), "Teks": ("Retur baru akan muncul di sini begitu pembeli mengajukannya.", "Teks"), "Kode": ("Kode: server_error (500)", "Kode")},
         bool_props={"TampilKode": (False, "KodeWrap")})
     for m in sb_maps:
@@ -268,19 +269,20 @@ def build_lists(env):
     BADGE = env.BADGE
 
     # ================= HistoryRow + HistoryTable =================
-    env.section("HistoryRow", "Layout · Desktop (baris tabel 1200) · HP (kartu, label di kiri 104 px) · Waktu · Kasus (ID mono + barang) · Aksi (+ endpoint mono) · Nominal · Disetujui oleh · Hasil (StatusBadge) · Kode isi (mono)")
-    cw = dict(waktu=120, kasus=160, nominal=100, oleh=132, hasil=120, kode=96)
+    env.section("HistoryRow", "Layout · Desktop (baris tabel 1200) · HP (kartu, label di kiri 104 px) · Waktu · Kasus (ID mono + barang) · Aksi (satu kalimat seller, tanpa nama method) · Nominal · Disetujui oleh · Hasil (StatusBadge) · Kode isi (mono) · Lihat proses (tautan biru, membuka tahap Kirim ke marketplace)")
+    cw = dict(waktu=112, kasus=150, nominal=88, oleh=120, hasil=104, kode=80, proses=96)
     def hrow(layout):
         if layout == "Desktop":
             cols = [T("Waktu", "10 Des, 13.25", TEXT["sm"], W_REG, C["n900"], w=cw["waktu"]),
                     F("ColKasus", [T("Id", "R-08", TEXT["sm"], W_SEMI, C["tol_blue"], mono=True), T("Barang", "Kaus kaki katun isi 3", TEXT["sm"], W_REG, C["n600"], wrap=True)],
                       layout="vertical", w=cw["kasus"], h=44, sh="fixed", sv="hug"),
-                    F("ColAksi", [T("Aksi", "Terima retur", TEXT["sm"], W_REG, C["n900"]), T("Endpoint", "returns.confirm", TEXT["sm"], W_REG, C["n600"], mono=True, wrap=True)],
+                    F("ColAksi", [T("Aksi", "Terima retur, dana Rp45.000 kembali ke pembeli", TEXT["sm"], W_REG, C["n900"], wrap=True)],
                       layout="vertical", w=300, h=44, sh="fill", sv="hug"),
                     T("Nominal", "Rp45.000", TEXT["sm"], W_REG, C["n900"], tnum=True, w=cw["nominal"], align="right"),
                     T("Oleh", "Dewi Wulandari", TEXT["sm"], W_REG, C["n900"], w=cw["oleh"]),
                     F("SlotBadge", layout="vertical", w=cw["hasil"], h=24, sh="fixed", sv="hug"),
-                    T("Kode", "b71e04d2", TEXT["sm"], W_REG, C["n600"], mono=True, w=cw["kode"])]
+                    T("Kode", "b71e04d2", TEXT["sm"], W_REG, C["n600"], mono=True, w=cw["kode"]),
+                    T("Lihat", "Lihat proses", TEXT["sm"], W_SEMI, C["tol_blue"], w=cw["proses"])]
             return F("HistoryRow", cols, layout="horizontal", gap=SP["4"], pad=[SP["3"], SP["4"], SP["3"], SP["4"]], cross="min", w=1200, h=68, sh="fixed", sv="hug",
                      kind="component", **side(top=1))
         def line(label, node, name):
@@ -288,38 +290,40 @@ def build_lists(env):
         rows = [line("Waktu", T("Waktu", "10 Des, 13.25", TEXT["sm"], W_REG, C["n900"]), "BarisWaktu"),
                 line("Kasus", F("ColKasus", [T("Id", "R-08", TEXT["sm"], W_SEMI, C["tol_blue"], mono=True), T("Barang", "Kaus kaki katun isi 3", TEXT["sm"], W_REG, C["n600"], wrap=True)],
                                 layout="vertical", w=200, h=44, sh="fill", sv="hug"), "BarisKasus"),
-                line("Aksi", F("ColAksi", [T("Aksi", "Terima retur", TEXT["sm"], W_REG, C["n900"]), T("Endpoint", "returns.confirm", TEXT["sm"], W_REG, C["n600"], mono=True, wrap=True)],
+                line("Aksi", F("ColAksi", [T("Aksi", "Terima retur, dana Rp45.000 kembali ke pembeli", TEXT["sm"], W_REG, C["n900"], wrap=True)],
                                layout="vertical", w=200, h=44, sh="fill", sv="hug"), "BarisAksi"),
                 line("Nominal", T("Nominal", "Rp45.000", TEXT["sm"], W_REG, C["n900"], tnum=True), "BarisNominal"),
                 line("Disetujui oleh", T("Oleh", "Dewi Wulandari", TEXT["sm"], W_REG, C["n900"]), "BarisOleh"),
                 line("Hasil", F("SlotBadge", layout="vertical", w=120, h=24, sh="hug", sv="hug"), "BarisHasil"),
-                line("Kode isi", T("Kode", "b71e04d2", TEXT["sm"], W_REG, C["n600"], mono=True), "BarisKode")]
+                line("Kode isi", T("Kode", "b71e04d2", TEXT["sm"], W_REG, C["n600"], mono=True), "BarisKode"),
+                line("Proses", T("Lihat", "Lihat proses", TEXT["sm"], W_SEMI, C["tol_blue"]), "BarisProses")]
         return F("HistoryRow", rows, layout="vertical", gap=SP["1"], pad=[SP["3"], SP["4"], SP["3"], SP["4"]], fill=C["n0"], stroke=C["n200"], radius=R["md"],
                  w=358, h=240, sh="fixed", sv="hug", kind="component")
     hr_set, _, hrm = env.vset("HistoryRow", [("Layout=Desktop", hrow("Desktop")), ("Layout=HP", hrow("HP"))],
         text_props={"Waktu": ("10 Des, 13.25", "Waktu"), "Id": ("R-08", "Id"), "Barang": ("Kaus kaki katun isi 3", "Barang"), "Aksi": ("Terima retur", "Aksi"),
-                    "Endpoint": ("returns.confirm", "Endpoint"), "Nominal": ("Rp45.000", "Nominal"), "Oleh": ("Dewi Wulandari", "Oleh"), "Kode": ("b71e04d2", "Kode")}, gap=16)
+                    "Lihat": ("Lihat proses", "Lihat"), "Nominal": ("Rp45.000", "Nominal"), "Oleh": ("Dewi Wulandari", "Oleh"), "Kode": ("b71e04d2", "Kode")}, gap=16)
     for m in hrm:
         env.nested(one(m, "SlotBadge"), BADGE, {"Status": "Approved", "Label": "Terkirim"})
     env.advance(hr_set)
 
     env.section("HistoryTable", "Layout · Desktop (tabel 1200: Waktu, Kasus, Aksi, Nominal, Disetujui oleh, Hasil, Kode isi) · HP (kartu bertumpuk) · isi = 4 baris contoh (HistoryRow)")
-    DATA = [("10 Des, 13.25", "R-08", "Kaus kaki katun isi 3", "Terima retur", "returns.confirm", "Rp45.000", "Approved", "Terkirim", "b71e04d2"),
-            ("10 Des, 12.25", "R-08", "Kaus kaki katun isi 3", "Terima retur", "returns.confirm", "Rp45.000", "Neutral", "Kedaluwarsa", "0c55a9e1"),
-            ("9 Des, 12.45", "R-05", "Rak bumbu 2 susun", "Ajukan banding", "returns.dispute, returns.upload_proof", "—", "Approved", "Terkirim", "5d2f8a10"),
-            ("9 Des, 12.30", "R-05", "Rak bumbu 2 susun", "Ajukan banding", "returns.dispute, returns.upload_proof", "—", "Failed", "Gagal", "9a4c3b77")]
+    DATA = [("10 Des, 13.25", "R-08", "Kaus kaki katun isi 3", "Terima retur, dana Rp45.000 kembali ke pembeli", "Rp45.000", "Approved", "Terkirim", "b71e04d2"),
+            ("10 Des, 12.25", "R-08", "Kaus kaki katun isi 3", "Terima retur, dana Rp45.000 kembali ke pembeli", "Rp45.000", "Neutral", "Kedaluwarsa", "0c55a9e1"),
+            ("9 Des, 12.45", "R-05", "Rak bumbu 2 susun", "Ajukan banding, lengkap dengan buktinya", "—", "Approved", "Terkirim", "5d2f8a10"),
+            ("9 Des, 12.30", "R-05", "Rak bumbu 2 susun", "Ajukan banding, lengkap dengan buktinya", "—", "Failed", "Gagal", "9a4c3b77")]
     head = F("Kepala", [T("KolWaktu", "Waktu", TEXT["xs"], W_SEMI, C["n600"], w=cw["waktu"]), T("KolKasus", "Kasus", TEXT["xs"], W_SEMI, C["n600"], w=cw["kasus"]),
                         T("KolAksi", "Aksi", TEXT["xs"], W_SEMI, C["n600"], wrap=True),
                         T("KolNominal", "Nominal", TEXT["xs"], W_SEMI, C["n600"], w=cw["nominal"], align="right"), T("KolOleh", "Disetujui oleh", TEXT["xs"], W_SEMI, C["n600"], w=cw["oleh"]),
-                        T("KolHasil", "Hasil", TEXT["xs"], W_SEMI, C["n600"], w=cw["hasil"]), T("KolKode", "Kode isi", TEXT["xs"], W_SEMI, C["n600"], w=cw["kode"])],
+                        T("KolHasil", "Hasil", TEXT["xs"], W_SEMI, C["n600"], w=cw["hasil"]), T("KolKode", "Kode isi", TEXT["xs"], W_SEMI, C["n600"], w=cw["kode"]),
+                        T("KolProses", "Proses", TEXT["xs"], W_SEMI, C["n600"], w=cw["proses"])],
              layout="horizontal", gap=SP["4"], pad=[SP["3"], SP["4"], SP["3"], SP["4"]], w=1200, h=40, sh="fill", sv="hug")
     ht_desktop = F("HistoryTable", [head, F("Baris", layout="vertical", w=1200, h=280, sh="fill", sv="hug")], layout="vertical", fill=C["n0"], stroke=C["n200"], radius=R["md"], clip=True,
                    w=1200, h=320, sh="fixed", sv="hug", kind="component")
     ht_hp = F("HistoryTable", [F("Baris", layout="vertical", gap=SP["2"], w=358, h=280, sh="fill", sv="hug")], layout="vertical", w=358, h=280, sh="fixed", sv="hug", kind="component")
     ht_set, _, htm = env.vset("HistoryTable", [("Layout=Desktop", ht_desktop), ("Layout=HP", ht_hp)], gap=24)
     for lay, m in zip(("Desktop", "HP"), htm):
-        for k, (w_, id_, brg, aksi, ep, nom, bst, blab, kode) in enumerate(DATA):
-            r = env.nested(one(m, "Baris"), hr_set, {"Layout": lay, "Waktu": w_, "Id": id_, "Barang": brg, "Aksi": aksi, "Endpoint": ep, "Nominal": nom, "Kode": kode})
+        for k, (w_, id_, brg, aksi, nom, bst, blab, kode) in enumerate(DATA):
+            r = env.nested(one(m, "Baris"), hr_set, {"Layout": lay, "Waktu": w_, "Id": id_, "Barang": brg, "Aksi": aksi, "Nominal": nom, "Kode": kode})
             b.do("node.set", {"ids": [r], "sizingH": "fill", **({"strokeTopWeight": 0} if (k == 0 and lay == "Desktop") else {})})
             bd = [i for i in b.find(r, type="INSTANCE")]
             b.do("instance.setProperties", {"ids": bd, "properties": {"Status": bst, "Label": blab}})
@@ -335,15 +339,14 @@ def build_lists(env):
     env.advance(ch_set)
 
     # ================= CaseHistory =================
-    env.section("CaseHistory", "CaseHistoryRow (Waktu 120 px + kalimat + endpoint mono opsional) · CaseHistory = kartu neutral.0 dengan slot \"Baris\" · \"Riwayat kasus\" di bawah \"Yang ditemukan\" · KOMPONEN TAMBAHAN: tidak ada di daftar prompt v4, tapi prototipe memuatnya")
+    env.section("CaseHistory", "CaseHistoryRow (Waktu 120 px + kalimat; v5: tanpa nama tool) · CaseHistory = kartu neutral.0 dengan slot \"Baris\" · \"Riwayat kasus\" di bawah \"Yang ditemukan\" · KOMPONEN TAMBAHAN: tidak ada di daftar prompt v4, tapi prototipe memuatnya")
     row_spec = F("CaseHistoryRow", [
         T("Waktu", "12 Des, 13.43", TEXT["sm"], W_REG, C["n600"], w=120),
-        F("Isi", [T("Teks", "Kamu menawarkan refund Rp19.200.", TEXT["sm"], W_REG, C["n900"], wrap=True), T("Tool", "returns.offer", TEXT["sm"], W_REG, C["n600"], mono=True)],
+        F("Isi", [T("Teks", "Kamu menawarkan refund Rp19.200.", TEXT["sm"], W_REG, C["n900"], wrap=True)],
           layout="vertical", gap=0, w=300, h=22, sh="fill", sv="hug")],
         layout="horizontal", gap=SP["3"], pad=[SP["3"], SP["4"], SP["3"], SP["4"]], cross="min", w=522, h=46, sh="fixed", sv="hug", kind="component", **side(top=1))
     row_id, rowm = env.comp(row_spec)
-    env.add_text_props(row_id, rowm, {"Waktu": ("12 Des, 13.43", "Waktu"), "Teks": ("Kamu menawarkan refund Rp19.200.", "Teks"), "Tool": ("returns.offer", "Tool")})
-    b.do("component.addProperty", {"id": row_id, "name": "TampilTool", "type": "boolean", "layer": one(rowm, "Tool"), "default": True})
+    env.add_text_props(row_id, rowm, {"Waktu": ("12 Des, 13.43", "Waktu"), "Teks": ("Kamu menawarkan refund Rp19.200.", "Teks")})
     cont = F("CaseHistory", [F("Baris", layout="vertical", w=522, h=46, sh="fill", sv="hug")], layout="vertical", fill=C["n0"], stroke=C["n200"], radius=R["md"], clip=True,
              w=522, h=46, sh="fixed", sv="hug", kind="component")
     cont_id, contm = make_component(b, cont, env.x0 + 64 + 600, env.y)
@@ -351,9 +354,9 @@ def build_lists(env):
     b.do("component.makeSlot", {"id": one(contm, "Baris"), "name": "Baris"})
     # contoh di lembar: satu instance dengan dua baris
     ex = b.do("instance.create", {"component": cont_id, "x": env.x0 + 64 + 600, "y": env.y + 80})["id"]
-    for t_, tx, tool in (("12 Des, 13.43", "Kamu menawarkan refund Rp19.200.", "returns.offer"), ("12 Des, 09.43", "Pembeli mengajukan retur.", "")):
+    for t_, tx in (("12 Des, 13.43", "Kamu menawarkan refund Rp19.200."), ("12 Des, 09.43", "Pembeli mengajukan retur.")):
         r = b.do("instance.slotInsert", {"id": ex, "slot": "Baris", "component": row_id})["id"]
-        b.do("instance.setProperties", {"ids": [r], "properties": {"Waktu": t_, "Teks": tx, **({"Tool": tool} if tool else {"TampilTool": False})}})
+        b.do("instance.setProperties", {"ids": [r], "properties": {"Waktu": t_, "Teks": tx}})
     env.advance(row_id, gap=160)
 
 
@@ -429,7 +432,7 @@ def build_upload_tg(env):
                                      fill=C["n100"], radius=R["md"], sh="hug", sv="hug")], layout="vertical", pad=[SP["2"], 0, SP["2"], 0], w=608, h=80, sh="fill", sv="hug"),
                     F("SlotBuka", layout="vertical", w=200, h=48, sh="hug", sv="hug"),
                     F("Tunggu", [icon("loader-circle", C["n600"], size=16), T("TungguTeks", "Menunggu pesan dari Telegram. Kode berlaku", TEXT["sm"], W_REG, C["n600"]),
-                                 T("Ttl", "14:58", TEXT["sm"], W_SEMI, C["n800"], tnum=True)], layout="horizontal", gap=SP["2"], cross="center", pad=[SP["2"], 0, 0, 0], w=608, h=28, sh="fill", sv="hug")]
+                                 T("Ttl", "14:58", TEXT["sm"], W_SEMI, C["n800"], tnum=True)], layout="horizontal", gap=SP["2"], crossGap=SP["1"], wrap=True, cross="center", pad=[SP["2"], 0, 0, 0], w=608, h=28, sh="fill", sv="hug")]
         elif state == "Kedaluwarsa":
             kids = [F("SlotCallout", layout="vertical", w=608, h=60, sh="fill", sv="hug"), F("SlotBaru", layout="vertical", w=200, h=48, sh="hug", sv="hug")]
         else:

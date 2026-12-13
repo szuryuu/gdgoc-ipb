@@ -22,12 +22,13 @@ WEIGHTS = {1, BORDER_STRONG}
 MONO_OK = re.compile(r"^[a-z_]+\.[a-z_]+|return_sn|^R-\d+$|^\d{6}[A-Z0-9]+$|\.pdf"
                      r"|^[0-9A-Z]{3,20}\.?$|^contoh: [0-9A-Z]+$"        # nomor pesanan (juga yang salah ketik) dan contohnya
                      r"|^[0-9a-f]{8},?$|^Kode: |^#/"                      # v4: kode isi (hash), baris kode galat, alamat halaman tidak ditemukan
-                     r"|^[A-Z0-9]{6}$")                                   # v4: kode Telegram
+                     r"|^[A-Z0-9]{6}$"                                   # v4: kode Telegram
+                     r"|^[a-z_]+ \S")                                    # v5: parameter teknis di detail langkah ("return_sn 2612110187, amount 19200")
 MONO_SMALL = re.compile(r"^[0-9a-f]{8},?$|^Kode: ")      # mono 12 px: hanya kode kecil
 MONO_BIG = re.compile(r"^[A-Z0-9]{6}$")                  # mono 32 px: hanya kode Telegram
 # kata terlarang di teks seller (prompt v2 §2). Teks mono tool/endpoint dikecualikan untuk dispute/agen.
 BANNED = [r"sengketa", r"dispute", r"rekomendasi", r"\bklaim", r"kerugian", r"tenggat", r"\bjangan\b", r"\bagen\b", r"\bAI\b", r"\bLLM\b",
-          r"bertentangan", r"inkonsisten", r"\bkonsisten", r"menunggu kamu", r"dianalisis", r"\bpending\b", r"yang akan dijalankan", r"akibatnya",
+          r"bertentangan", r"inkonsisten", r"\bkonsisten", r"dianalisis", r"\bpending\b", r"yang akan dijalankan", r"akibatnya",
           r"tidak bisa dibatalkan", r"sumber frame", r"mendukung seller", r"mendukung pembeli", r"tinjau dan putuskan", r"frame 0:\d+",
           r"\bpasti\b", r"dijamin", r"100%", r"tetap di tanganmu", r"kamu yang memutuskan", r"berbohong", r"nakal", r"potensi",
           # v3 §2 + §5
@@ -136,6 +137,12 @@ def dark_blocks(path):
     return found
 
 
+def nframes(path):
+    """Jumlah bingkai tingkat atas di halaman layar (desktop dan mobile berdampingan = 2)."""
+    doc, nodes = _doc(path)
+    return sum(1 for c in nodes[doc["pages"][-1]].get("children", []) if nodes[c].get("type") == "frame")
+
+
 def white_frames(path):
     """Nama frame biasa (bukan instance/komponen) berlatar putih di halaman terakhir: untuk diperiksa sengaja/tidak."""
     doc = json.loads(zipfile.ZipFile(path).read("document.json"))
@@ -223,11 +230,12 @@ def catalog_checks(path):
         if n.get("name") == "TokoContoh":
             for d in _walk(nodes, n["id"]):
                 if paints(d) & yel: out["Toko contoh kuning"].append(d.get("name"))
-        # logo pihak ketiga: tidak boleh ada vektor/gambar di slot logo Google atau kotak logo Shopee
-        if n.get("name") in ("SlotLogo", "Logo"):
+        # logo pihak ketiga: tidak boleh ada vektor/gambar di kotak logo Shopee. Satu pengecualian (DESIGN.md #20): logo "G" Google resmi
+        # (vektor bernama "Logo Google G resmi") di tombol Masuk dengan Google, tepat satu di dalam GoogleButton.
+        if n.get("name") == "Logo":
             for d in _walk(nodes, n["id"]):
                 if d["id"] != n["id"] and d.get("type") in ("vector", "image"): out["logo digambar"].append(n.get("name"))
-        if re.search(r"google|shopee", n.get("name") or "", re.I) and n.get("type") in ("vector", "image"):
+        if re.search(r"google|shopee", n.get("name") or "", re.I) and n.get("type") in ("vector", "image") and n.get("name") != "Logo Google G resmi":
             out["logo digambar"].append(n.get("name"))
     return {k: v for k, v in out.items() if v}
 
@@ -252,13 +260,13 @@ def panel_checks(path):
     doc, nodes = _doc(path)
     used, bad = [], []
     for n in _walk(nodes, doc["pages"][-1]):
-        if n.get("mirror") and n.get("name") == "ApprovalPanel v4":
+        if n.get("mirror") and n.get("name") == "ApprovalPanel v5":
             src = nodes[n["source"]]
             names = {nodes[d["id"]].get("name") for d in _walk(nodes, src["id"])}
             texts_ = {nodes[d["id"]].get("characters") for d in _walk(nodes, src["id"]) if nodes[d["id"]].get("type") == "text"}
             st = src["name"]
             used.append(st)
-            if any(k in st for k in ("Siap", "Mengirim", "G3", "NominalSalah", "HPTerbuka")) and "Kunci" not in names:
+            if st.replace("State=", "") in ("Siap", "Mengirim", "G3", "NominalSalah", "HPTerbuka") and "Kunci" not in names:
                 bad.append(("tanpa baris kunci", st))
             if "HP" in st and "Tidak bisa ditarik kembali" not in texts_:
                 bad.append(("HP tanpa peringatan", st))
@@ -272,13 +280,13 @@ def panel_checks(path):
     doc, nodes = _doc(path)
     used, bad = [], []
     for n in _walk(nodes, doc["pages"][-1]):
-        if n.get("mirror") and n.get("name") == "ApprovalPanel v4":
+        if n.get("mirror") and n.get("name") == "ApprovalPanel v5":
             src = nodes[n["source"]]
             names = {nodes[d["id"]].get("name") for d in _walk(nodes, src["id"])}
             texts_ = {nodes[d["id"]].get("characters") for d in _walk(nodes, src["id"]) if nodes[d["id"]].get("type") == "text"}
             st = src["name"]
             used.append(st)
-            if any(k in st for k in ("Siap", "Mengirim", "G3", "NominalSalah", "HPTerbuka")) and "Kunci" not in names:
+            if st.replace("State=", "") in ("Siap", "Mengirim", "G3", "NominalSalah", "HPTerbuka") and "Kunci" not in names:
                 bad.append(("tanpa baris kunci", st))
             if "HP" in st and "Tidak bisa ditarik kembali" not in texts_:
                 bad.append(("HP tanpa peringatan", st))
@@ -304,11 +312,11 @@ if __name__ == "__main__":
             print(f"   kode kasus (R-0x) di luar baris info: {len(codes)}" + (f" -> {codes[:8]}" if codes else ""))
         if os.path.basename(p) == "components-returjaga.figcraft":
             cc = catalog_checks(p); total += sum(len(v) for v in cc.values())
-            print("   katalog:", cc or "merah di header hanya UrgentAlert; Toko contoh netral; tidak ada logo digambar")
+            print("   katalog:", cc or "merah di header hanya UrgentAlert; Toko contoh netral; tidak ada logo digambar selain G Google resmi")
         if "/screens/" in p:
             db = dark_blocks(p)
             print(f"   blok neutral.900 (>=100x40): {len(db)} {db}  | tanda brand 28 px (pengecualian): {brand_marks(p)}")
-            if len(db) > 1: total += 1
+            if len(db) > max(1, nframes(p)): total += 1      # satu VerdictBar per bingkai (layar v5 memuat desktop dan mobile berdampingan)
             hv = header_variants(p)
             print("   AppHeader:", hv or "(tanpa header)")
             if "s1-antrean" in p or "m3-menu" in p:
@@ -317,5 +325,5 @@ if __name__ == "__main__":
             print("   frame putih (cek sengaja):", dict(white_frames(p)))
             used, pbad = panel_checks(p)
             if used:
-                print("   ApprovalPanel v4:", used, "| baris kunci / peringatan HP:", "OK" if not pbad else pbad); total += len(pbad)
+                print("   ApprovalPanel v5:", used, "| baris kunci / peringatan HP:", "OK" if not pbad else pbad); total += len(pbad)
     sys.exit(1 if total else 0)

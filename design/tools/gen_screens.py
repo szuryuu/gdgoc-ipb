@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fcb import Builder
 from dsl import *
 from comp import *
+import proses_data as PD
+from proses_ui import proses_list
 
 BASE = os.path.join(DESIGN, "components-returjaga.figcraft")
 SCR = os.path.join(DESIGN, "screens")
@@ -190,8 +192,10 @@ def case_content(fixed_width):
           layout="vertical", gap=SP["2"], w=800, h=80, sh="fill", sv="hug"),
         F("Jam", layout="horizontal", gap=SP["4"], cross="center", sh="hug", sv="hug")],
         layout="horizontal", gap=SP["6"], main="spaceBetween", cross="max", pad=[0, 0, SP["2"], 0], w=1312, h=90, sh="fill", sv="hug")
-    kiri = F("Kiri", [F("SlotBukti", layout="vertical", w=758, h=520, sh="fill", sv="hug"), F("SlotProses", layout="vertical", w=758, h=56, sh="fill", sv="hug")],
-             layout="vertical", gap=SP["6"], w=758, h=600, sh="fixed", sv="hug")
+    kiri = F("Kiri", [F("SlotBukti", layout="vertical", w=758, h=520, sh="fill", sv="hug"),
+                      F("SecProses", [T("SecJudul Proses", "Proses", TEXT["lg"], W_SEMI, C["n900"]), F("Daftar", layout="vertical", fill=C["n0"], stroke=C["n200"], radius=R["md"], clip=True, w=758, h=300, sh="fill", sv="hug")],
+                        layout="vertical", gap=SP["3"], w=758, h=400, sh="fill", sv="hug")],
+             layout="vertical", gap=SP["8"], w=758, h=600, sh="fixed", sv="hug")
     colh = F("KolomJudul", [T("KolPilihan", "Pilihan", TEXT["xs"], W_REG, C["n600"], wrap=True),
                             T("KolRugi", "Rugi", TEXT["xs"], W_REG, C["n600"], w=130, align="right"),
                             T("KolBukti", "Bukti, lama proses", TEXT["xs"], W_REG, C["n600"], w=124)],
@@ -219,7 +223,7 @@ def fill_case_r01(s, m):
     b.do("node.set", {"ids": [s.text_in(cd, "Sisa")], "fontSize": TEXT["2xl"]})
     s.inst("StatusBadge", one(m, "Jam"), {"Status": "Pending", "Label": "Perlu keputusanmu"})
     s.inst("EvidencePair", one(m, "SlotBukti"))                    # bawaan = R-01: Tidak cocok, detik 0:14 dan 0:21 dirujuk
-    s.inst("ProcessSummary", one(m, "SlotProses"), {"State": "Collapsed"}, sizingH="fill")
+    proses_list(s, one(m, "Daftar"), PD.waiting("R-01"))
     s.inst("VerdictBar", one(m, "SlotSaran"), sizingH="fill")      # bawaan = "Ajukan banding"
     for k, (st, nama, rugi, bukti, ket) in enumerate(OPTIONS_R01):
         i = s.inst("OptionRow", one(m, "Opsi"), {"State": st, "Nama": nama, "Rugi": rugi, "Bukti": bukti, "Keterangan": ket}, sizingH="fill")
@@ -248,7 +252,7 @@ def s3():
     spec = F("S3 Kasus R-01 + gerbang", [case_content(False), dock_spec(False)], layout="vertical", fill=C["n50"], w=1440, h=900, sh="fixed", sv="hug", x=0, y=0)
     res = s.b.create(spec); m = idmap(spec, res)
     fill_case_r01(s, m)
-    s.inst("ApprovalPanel v4", one(m, "SlotGerbang"), sizingH="fill")   # bawaan = gerbang R-01 (returns.dispute + returns.upload_proof)
+    s.inst("ApprovalPanel v5", one(m, "SlotGerbang"), sizingH="fill")   # bawaan = gerbang R-01 (returns.dispute + returns.upload_proof)
     s.finish()
 
 
@@ -259,7 +263,7 @@ def s3v():
     spec = F("S3 viewport 1440x900", [case_content(True), dock], fill=C["n50"], clip=True, w=1440, h=900, sh="fixed", sv="fixed", x=0, y=0)
     res = s.b.create(spec); m = idmap(spec, res)
     fill_case_r01(s, m)
-    s.inst("ApprovalPanel v4", one(m, "SlotGerbang"), sizingH="fill")
+    s.inst("ApprovalPanel v5", one(m, "SlotGerbang"), sizingH="fill")
     h = s.b.do("node.get", {"id": one(m, "Dock"), "fields": ["height"]})["height"]
     s.b.do("node.set", {"ids": [one(m, "Dock")], "y": 900 - h})
     s.finish()
@@ -330,13 +334,13 @@ def s8(connected):
     s = Screen("s8b" if connected else "s8a", "S8b Hubungkan toko terhubung" if connected else "S8a Hubungkan toko", "s8b-hubungkan-terhubung" if connected else "s8a-hubungkan-belum")
     b = s.b
     isi = F("Konten", [
-        F("Atas", [brand("BrandAtas"), T("Langkah", "Langkah 2 dari 2", TEXT["sm"], W_REG, C["n600"])], layout="horizontal", main="spaceBetween", cross="center",
-          pad=[0, 0, SP["12"], 0], w=656, h=76, sh="fill", sv="hug"),
-        T("Judul", "Hubungkan tokomu", TEXT["2xl"], W_SEMI, C["n900"]),
+        F("Atas", [brand("BrandAtas"), T("Langkah", "Langkah 2 dari 3", TEXT["sm"], W_REG, C["n600"])], layout="horizontal", main="spaceBetween", cross="center",
+          pad=[0, 0, SP["12"], 0], w=600, h=76, sh="fill", sv="hug"),
+        T("Judul", "Hubungkan tokomu", TEXT["2xl"], W_SEMI, C["n900"], wrap=True, align="center"),
         F("KetWrap", [T("Ket", "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
-                        TEXT["md"], W_REG, C["n600"], w=600)], layout="vertical", pad=[SP["2"], 0, SP["8"], 0], w=656, h=90, sh="fill", sv="hug"),
-        slot("SlotKartu", 656, 360)],
-        layout="vertical", pad=[SP["12"], SP["8"], SP["12"], SP["8"]], w=720, h=700, sh="fixed", sv="hug")   # 720 px termasuk padding 32 (seperti prototipe): kartu 656 px
+                        TEXT["md"], W_REG, C["n600"], wrap=True, align="center")], layout="vertical", pad=[SP["2"], 0, SP["6"], 0], w=600, h=90, sh="fill", sv="hug"),
+        slot("SlotKartu", 600, 360)],
+        layout="vertical", pad=[SP["12"], SP["8"], SP["12"], SP["8"]], w=664, h=700, sh="fixed", sv="hug")   # kolom satu tugas: isi maksimal 600 px, di tengah (DESIGN.md #17)
     spec = F("S8b Hubungkan toko (terhubung)" if connected else "S8a Hubungkan toko (belum terhubung)", [isi],
              layout="vertical", cross="center", fill=C["n50"], w=1440, h=900, sh="fixed", sv="fixed", x=0, y=0)
     res = b.create(spec); m = idmap(spec, res)
@@ -352,6 +356,6 @@ def s8b(): s8(True)
 
 
 if __name__ == "__main__":
-    todo = sys.argv[1:] or ["s1", "s2", "s3", "s3v", "s7", "s8a", "s8b", "m3"]
+    todo = sys.argv[1:] or ["s1", "s2", "s3", "s3v", "s8b", "m3"]   # s7 (Masuk) dan s8a (Hubungkan, belum terhubung) diganti p10 dan p11 di gen_proses.py
     for k in todo:
         globals()[k]()

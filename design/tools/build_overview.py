@@ -36,6 +36,7 @@ GROUPS = [
     ("Panel persetujuan", lambda L, n, suf, w: L == "s" and (9 <= n <= 14 or (n == 5 and suf == "b"))),
     ("Kasus khusus", lambda L, n, suf, w: L == "s" and 15 <= n <= 19),
     ("Masuk dan pengaturan", lambda L, n, suf, w: L == "s" and n in (7, 8)),
+    ("Proses dan halaman v5 (desktop 1280, mobile 390)", lambda L, n, suf, w: L == "p"),
     ("HP", lambda L, n, suf, w: L == "m" and w is not None and w <= HP_MAX_WIDTH),
 ]
 OTHER = "Lainnya"      # layar yang tidak cocok dengan aturan mana pun, supaya layar dari batch berikutnya tetap muncul
@@ -195,7 +196,7 @@ def build_board(screens, out_dir, work):
     stage = os.path.join(work, "board-stage.figcraft")
     find = [{"command": "node.find", "params": {"root": 1, "type": "INSTANCE"}}]
     detached = 0
-    for rnd in range(8):                                                       # putaran detach: instance bersarang baru muncul setelah induknya dilepas
+    for rnd in range(16):                                                      # putaran detach: instance bersarang baru muncul setelah induknya dilepas
         run_script(cmds, None, stage)                                          # tahap: jalankan skrip sejauh ini dari nol
         ids = run_script(find, stage, os.path.join(work, "board-find.figcraft"))[0]["result"]["ids"]
         if not ids:
@@ -203,7 +204,7 @@ def build_board(screens, out_dir, work):
         cmds = cmds + [{"command": "component.detach", "params": {"ids": ids}}]
         detached += len(ids)
     else:
-        raise SystemExit("instance di papan tidak habis setelah 8 putaran detach")
+        raise SystemExit("instance di papan tidak habis setelah 16 putaran detach")
     script = os.path.join(out_dir, "board.json")
     with open(script, "w") as f:
         json.dump(cmds, f, ensure_ascii=False, indent=1)

@@ -469,14 +469,14 @@
   "command": "instance.create",
   "params": {
    "component": 872,
-   "parent": 2974
+   "parent": 5205
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3002
+    5233
    ],
    "properties": {
     "Alert": "Off",
@@ -491,7 +491,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3002
+    5233
    ],
    "sizingH": "fill"
   }
@@ -500,7 +500,7 @@
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3002
+    5233
    ],
    "properties": {
     "Jumlah": "5"
@@ -511,14 +511,14 @@
   "command": "instance.create",
   "params": {
    "component": 137,
-   "parent": 2998
+   "parent": 5229
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3034
+    5265
    ],
    "properties": {
     "Level": "Dekat",
@@ -530,7 +530,7 @@
  {
   "command": "node.find",
   "params": {
-   "root": 3034,
+   "root": 5265,
    "type": "text",
    "name": "Sisa"
   }
@@ -538,7 +538,7 @@
  {
   "command": "node.get",
   "params": {
-   "id": 3035,
+   "id": 5266,
    "fields": [
     "name"
    ]
@@ -548,7 +548,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3035
+    5266
    ],
    "fontSize": 24
   }
@@ -557,14 +557,14 @@
   "command": "instance.create",
   "params": {
    "component": 32,
-   "parent": 2998
+   "parent": 5229
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3037
+    5268
    ],
    "properties": {
     "Status": "Pending",
@@ -576,14 +576,14 @@
   "command": "instance.create",
   "params": {
    "component": 1660,
-   "parent": 2999
+   "parent": 5230
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3039
+    5270
    ],
    "properties": {
     "Kiri": "Foto",
@@ -596,7 +596,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3039
+    5270
    ],
    "sizingH": "fill"
   }
@@ -605,7 +605,7 @@
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3039
+    5270
    ],
    "properties": {
     "Hasil": "Tidak cocok",
@@ -620,15 +620,15 @@
  {
   "command": "instance.create",
   "params": {
-   "component": 2098,
-   "parent": 3001
+   "component": 2156,
+   "parent": 5232
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3106
+    5337
    ],
    "properties": {
     "State": "HPTertutup"
@@ -639,7 +639,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3106
+    5337
    ],
    "sizingH": "fill"
   }
@@ -647,7 +647,7 @@
  {
   "command": "node.get",
   "params": {
-   "id": 3000,
+   "id": 5231,
    "fields": [
     "height"
    ]
@@ -657,7 +657,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3000
+    5231
    ],
    "y": 619.0
   }
@@ -1116,14 +1116,14 @@
   "command": "instance.create",
   "params": {
    "component": 872,
-   "parent": 3153
+   "parent": 5392
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3181
+    5420
    ],
    "properties": {
     "Alert": "Off",
@@ -1138,7 +1138,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3181
+    5420
    ],
    "sizingH": "fill"
   }
@@ -1147,7 +1147,7 @@
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3181
+    5420
    ],
    "properties": {
     "Jumlah": "5"
@@ -1158,14 +1158,14 @@
   "command": "instance.create",
   "params": {
    "component": 137,
-   "parent": 3177
+   "parent": 5416
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3213
+    5452
    ],
    "properties": {
     "Level": "Dekat",
@@ -1177,7 +1177,7 @@
  {
   "command": "node.find",
   "params": {
-   "root": 3213,
+   "root": 5452,
    "type": "text",
    "name": "Sisa"
   }
@@ -1185,7 +1185,7 @@
  {
   "command": "node.get",
   "params": {
-   "id": 3214,
+   "id": 5453,
    "fields": [
     "name"
    ]
@@ -1195,7 +1195,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3214
+    5453
    ],
    "fontSize": 24
   }
@@ -1204,14 +1204,14 @@
   "command": "instance.create",
   "params": {
    "component": 32,
-   "parent": 3177
+   "parent": 5416
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3216
+    5455
    ],
    "properties": {
     "Status": "Pending",
@@ -1223,14 +1223,14 @@
   "command": "instance.create",
   "params": {
    "component": 1660,
-   "parent": 3178
+   "parent": 5417
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3218
+    5457
    ],
    "properties": {
     "Kiri": "Foto",
@@ -1243,7 +1243,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3218
+    5457
    ],
    "sizingH": "fill"
   }
@@ -1252,7 +1252,7 @@
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3218
+    5457
    ],
    "properties": {
     "Hasil": "Tidak cocok",
@@ -1267,15 +1267,15 @@
  {
   "command": "instance.create",
   "params": {
-   "component": 2098,
-   "parent": 3180
+   "component": 2156,
+   "parent": 5419
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3285
+    5524
    ],
    "properties": {
     "State": "HPTerbuka"
@@ -1286,7 +1286,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3285
+    5524
    ],
    "sizingH": "fill"
   }
@@ -1294,7 +1294,7 @@
  {
   "command": "node.get",
   "params": {
-   "id": 3179,
+   "id": 5418,
    "fields": [
     "height"
    ]
@@ -1304,9 +1304,9 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3179
+    5418
    ],
-   "y": 375.0
+   "y": 441.0
   }
  },
  {

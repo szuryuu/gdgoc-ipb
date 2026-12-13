@@ -449,7 +449,7 @@
             "sizingH": "fixed",
             "sizingV": "hug",
             "layout": "vertical",
-            "gap": 24
+            "gap": 32
            },
            "children": [
             {
@@ -466,15 +466,46 @@
             },
             {
              "type": "frame",
-             "name": "SlotProses",
+             "name": "SecProses",
              "width": 758,
-             "height": 56,
+             "height": 400,
              "props": {
               "fill": "none",
               "sizingH": "fill",
               "sizingV": "hug",
-              "layout": "vertical"
-             }
+              "layout": "vertical",
+              "gap": 12
+             },
+             "children": [
+              {
+               "type": "text",
+               "name": "SecJudul Proses",
+               "text": "Proses",
+               "props": {
+                "fontFamily": "Plus Jakarta Sans",
+                "fontSize": 20,
+                "fontWeight": 600,
+                "fill": "#1C1B18",
+                "textAutoResize": "widthAndHeight"
+               }
+              },
+              {
+               "type": "frame",
+               "name": "Daftar",
+               "width": 758,
+               "height": 300,
+               "props": {
+                "fill": "#FFFFFF",
+                "sizingH": "fill",
+                "sizingV": "hug",
+                "layout": "vertical",
+                "stroke": "#E2DED5",
+                "strokeWeight": 1,
+                "cornerRadius": 8,
+                "clip": true
+               }
+              }
+             ]
             }
            ]
           },
@@ -771,14 +802,14 @@
   "command": "instance.create",
   "params": {
    "component": 872,
-   "parent": 2974
+   "parent": 5205
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3023
+    5256
    ],
    "properties": {
     "Alert": "On",
@@ -793,7 +824,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3023
+    5256
    ],
    "sizingH": "fill"
   }
@@ -802,7 +833,7 @@
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3023
+    5256
    ],
    "properties": {
     "Jumlah": "5"
@@ -813,14 +844,14 @@
   "command": "instance.create",
   "params": {
    "component": 137,
-   "parent": 2999
+   "parent": 5230
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3056
+    5289
    ],
    "properties": {
     "Level": "Dekat",
@@ -832,7 +863,7 @@
  {
   "command": "node.find",
   "params": {
-   "root": 3056,
+   "root": 5289,
    "type": "text",
    "name": "Sisa"
   }
@@ -840,7 +871,7 @@
  {
   "command": "node.get",
   "params": {
-   "id": 3057,
+   "id": 5290,
    "fields": [
     "name"
    ]
@@ -850,7 +881,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3057
+    5290
    ],
    "fontSize": 32
   }
@@ -859,14 +890,14 @@
   "command": "instance.create",
   "params": {
    "component": 32,
-   "parent": 2999
+   "parent": 5230
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3059
+    5292
    ],
    "properties": {
     "Status": "Pending",
@@ -878,14 +909,14 @@
   "command": "instance.create",
   "params": {
    "component": 1660,
-   "parent": 3002
+   "parent": 5233
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3061
+    5294
    ],
    "properties": {
     "Kiri": "Foto",
@@ -898,7 +929,7 @@
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3061
+    5294
    ],
    "properties": {
     "Hasil": "Tidak cocok",
@@ -913,20 +944,21 @@
  {
   "command": "instance.create",
   "params": {
-   "component": 1848,
-   "parent": 3003
+   "component": 3169,
+   "parent": 5236
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3128
+    5361
    ],
    "properties": {
-    "State": "Collapsed",
-    "Jumlah": "7 langkah selesai",
-    "Durasi": "dalam 4,2 detik"
+    "Status": "Selesai",
+    "Judul": "1. Ambil data retur",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 08.44"
    }
   }
  },
@@ -934,7 +966,228 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3128
+    5361
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5361
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5377
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "2. Periksa bukti",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 08.44"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5377
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5393
+   ],
+   "properties": {
+    "Status": "Selesai",
+    "Judul": "3. Hitung pilihan",
+    "Kata": "Selesai",
+    "Sisa": "· 3 langkah · selesai 08.44"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5393
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5409
+   ],
+   "properties": {
+    "Status": "Kedaluwarsa",
+    "Judul": "4. Keputusanmu",
+    "Kata": "Kasus berubah",
+    "Sisa": "· ada data baru di kasus ini"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5409
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5409,
+   "name": "Panah"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 5421,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5421
+   ],
+   "rotation": 180
+  }
+ },
+ {
+  "command": "instance.slotInsert",
+  "params": {
+   "id": 5409,
+   "slot": "Langkah",
+   "component": 5182
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5427
+   ],
+   "properties": {
+    "Jenis": "Keputusan",
+    "Status": "Dilewati",
+    "Layout": "Desktop",
+    "Label": "Persetujuan dibatalkan: kasus berubah",
+    "KataStatus": "Kasus berubah",
+    "Waktu": "13.43.10",
+    "Detail": false,
+    "Param": "gerbang G2, pilihan Ajukan banding",
+    "Hasil": "Ada data baru, persetujuan dibatalkan. Tidak ada yang dikirim.",
+    "Gerbang": "G2 · Kirim paket bukti"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5427
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5461
+   ],
+   "properties": {
+    "Status": "Belum",
+    "Judul": "5. Kirim ke marketplace",
+    "Kata": "Belum dimulai",
+    "Sisa": "· 2 langkah menunggu persetujuanmu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5461
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3169,
+   "parent": 5236
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5477
+   ],
+   "properties": {
+    "Status": "Belum",
+    "Judul": "6. Tunggu hasil",
+    "Kata": "Belum dimulai",
+    "Sisa": ""
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5477
    ],
    "sizingH": "fill"
   }
@@ -943,14 +1196,14 @@
   "command": "instance.create",
   "params": {
    "component": 1715,
-   "parent": 3006
+   "parent": 5239
   }
  },
  {
   "command": "node.set",
   "params": {
    "ids": [
-    3140
+    5493
    ],
    "sizingH": "fill"
   }
@@ -959,14 +1212,14 @@
   "command": "instance.create",
   "params": {
    "component": 1770,
-   "parent": 3014
+   "parent": 5247
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3155
+    5508
    ],
    "properties": {
     "State": "Default",
@@ -981,7 +1234,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3155
+    5508
    ],
    "sizingH": "fill"
   }
@@ -990,7 +1243,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3155
+    5508
    ],
    "strokeTopWeight": 0
   }
@@ -999,14 +1252,14 @@
   "command": "instance.create",
   "params": {
    "component": 1770,
-   "parent": 3014
+   "parent": 5247
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3162
+    5515
    ],
    "properties": {
     "State": "Default",
@@ -1021,7 +1274,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3162
+    5515
    ],
    "sizingH": "fill"
   }
@@ -1030,14 +1283,14 @@
   "command": "instance.create",
   "params": {
    "component": 1770,
-   "parent": 3014
+   "parent": 5247
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3169
+    5522
    ],
    "properties": {
     "State": "Suggested",
@@ -1052,7 +1305,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3169
+    5522
    ],
    "sizingH": "fill"
   }
@@ -1061,14 +1314,14 @@
   "command": "instance.create",
   "params": {
    "component": 1793,
-   "parent": 3017
+   "parent": 5250
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3179
+    5532
    ],
    "properties": {
     "Supports": "Seller",
@@ -1081,7 +1334,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3179
+    5532
    ],
    "sizingH": "fill"
   }
@@ -1090,14 +1343,14 @@
   "command": "instance.create",
   "params": {
    "component": 1793,
-   "parent": 3017
+   "parent": 5250
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3185
+    5538
    ],
    "properties": {
     "Supports": "Buyer",
@@ -1110,7 +1363,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3185
+    5538
    ],
    "sizingH": "fill"
   }
@@ -1119,14 +1372,14 @@
   "command": "instance.create",
   "params": {
    "component": 1793,
-   "parent": 3017
+   "parent": 5250
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3193
+    5546
    ],
    "properties": {
     "Supports": "Netral",
@@ -1139,7 +1392,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3193
+    5546
    ],
    "sizingH": "fill"
   }
@@ -1147,15 +1400,15 @@
  {
   "command": "instance.create",
   "params": {
-   "component": 2837,
-   "parent": 3020
+   "component": 2925,
+   "parent": 5253
   }
  },
  {
   "command": "node.set",
   "params": {
    "ids": [
-    3201
+    5554
    ],
    "sizingH": "fill"
   }
@@ -1163,21 +1416,20 @@
  {
   "command": "instance.slotInsert",
   "params": {
-   "id": 3201,
+   "id": 5554,
    "slot": "Baris",
-   "component": 2832
+   "component": 2921
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3203
+    5556
    ],
    "properties": {
     "Waktu": "12 Des, 08.44",
-    "Teks": "Pembeli mengajukan retur.",
-    "TampilTool": false
+    "Teks": "Pembeli mengajukan retur."
    }
   }
  },
@@ -1185,7 +1437,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3203
+    5556
    ],
    "sizingH": "fill",
    "strokeTopWeight": 0
@@ -1194,15 +1446,15 @@
  {
   "command": "instance.create",
   "params": {
-   "component": 2098,
-   "parent": 3022
+   "component": 2156,
+   "parent": 5255
   }
  },
  {
   "command": "instance.setProperties",
   "params": {
    "ids": [
-    3208
+    5560
    ],
    "properties": {
     "State": "KasusBerubah",
@@ -1215,7 +1467,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3208
+    5560
    ],
    "sizingH": "fill"
   }
@@ -1223,7 +1475,7 @@
  {
   "command": "node.get",
   "params": {
-   "id": 3021,
+   "id": 5254,
    "fields": [
     "height"
    ]
@@ -1233,7 +1485,7 @@
   "command": "node.set",
   "params": {
    "ids": [
-    3021
+    5254
    ],
    "y": 793.0
   }

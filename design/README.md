@@ -9,12 +9,19 @@ Semua gambar raster di bawah `design/` (`*.png`, `*.jpg`, `*.jpeg`, `*.webp`) di
 ## Membangun ulang
 
 ```bash
-python3 design/tools/build_all.py           # komponen -> layar (screens/*.json, .figcraft, .png). Lama: sekitar 15 menit
+python3 design/tools/build_all.py           # komponen -> layar (screens/*.json, .figcraft, .png). Lama: sekitar 30 menit
+python3 design/tools/gen_proses.py p1 p5    # hanya layar v5 yang disebut (butuh components-returjaga.figcraft yang sudah dibangun)
 python3 design/tools/build_overview.py      # galeri semua layar -> design/overview/   (sekitar 25 detik)
 python3 design/tools/check_tokens.py design/components.figcraft design/components-returjaga.figcraft design/screens/*.figcraft
 ```
 
 Jalankan `build_overview.py` setelah `build_all.py`. Skrip ini hanya **membaca** `screens/`, dan berhenti dengan pesan kalau ada berkas di sana yang berubah selama ia jalan.
+
+## Layar v5 (`gen_proses.py`)
+
+Desktop 1280 di kiri dan mobile 390 di kanan, dalam satu berkas. Kasus dengan linimasa Proses: `p1` menunggu keputusanmu (G1), `p2` berjalan, `p3` putaran kedua (G3), `p4` selesai, `p5` "Lihat detail" membuka detail teknis (G2), `p6` pemeriksaan gagal, `p7` semua status (keyakinan rendah, tanpa video packing, banding diproses/ditolak, gagal kirim, kedaluwarsa, kasus berubah). Lainnya: `p8` panel persetujuan G1/G2/G3 dalam bahasa seller, `p9` Riwayat dengan "Lihat proses", `p10` Masuk dan Unggah, `p11` Hubungkan toko dan Telegram, `p12` blok kondisi di tengah area main (gagal muat, kosong, koneksi putus, 501, 404). Keputusannya ada di `DESIGN.md`, bagian "Keputusan v5" (nomor 11 sampai 20).
+
+Berkas pendukung: `proses.py` (komponen ProcessStage, ProcessStep, ProcessRound, ProcessFold), `panel.py` (ApprovalPanel v5), `proses_data.py` (isi contoh linimasa), `proses_ui.py` (mengisi daftar tahap), `googlelogo.py` (logo "G" Google resmi untuk tombol Masuk).
 
 ## design/overview/
 
@@ -31,5 +38,6 @@ Papan dibuat tanpa menulis ulang isi layar: `board.json` membuka tiap `screens/*
 
 ## Aset pihak ketiga
 
-- **Ikon:** `assets/icons/lucide/` hanya berisi ikon [Lucide](https://github.com/lucide-icons/lucide) yang benar-benar dipakai oleh skrip di `tools/` dan antarmuka `web/` (30 dari 2.506), lisensi ISC di `LICENSE` di folder itu. `dsl.icon()` berhenti dengan pesan jelas kalau ikon yang diminta tidak ada. Ikon baru: salin berkas `<nama>.svg` dari paket Lucide ke folder itu, bersama lisensinya yang sudah ada.
+- **Ikon:** `assets/icons/lucide/` hanya berisi ikon [Lucide](https://github.com/lucide-icons/lucide) yang benar-benar dipakai oleh skrip di `tools/` dan antarmuka `web/` (31 dari 2.506), lisensi ISC di `LICENSE` di folder itu. `dsl.icon()` berhenti dengan pesan jelas kalau ikon yang diminta tidak ada. Ikon baru: salin berkas `<nama>.svg` dari paket Lucide ke folder itu, bersama lisensinya yang sudah ada.
+- **Logo "G" Google:** bentuk dan warnanya diambil dari berkas resmi Google (`signin-assets.zip` di https://developers.google.com/identity/branding-guidelines), dipakai hanya di tombol Masuk dengan Google dan tidak diubah (`tools/googlelogo.py` di desain, `web/js/google-g.js` di aplikasi). Lihat keputusan 20 di `DESIGN.md`.
 - **Font:** `assets/fonts/` berisi Plus Jakarta Sans (UI) dan Pixelify Sans (hanya poster dan pitch deck), masing-masing dengan teks SIL OFL 1.1 di sampingnya (`OFL-*.txt`).

@@ -1,0 +1,734 @@
+[
+ {
+  "command": "component.list",
+  "params": {}
+ },
+ {
+  "command": "page.add",
+  "params": {
+   "name": "P9 Riwayat"
+  }
+ },
+ {
+  "command": "page.setBackground",
+  "params": {
+   "color": "#FAF8F3"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "P9 desktop 1280",
+   "width": 1280,
+   "height": 800,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical"
+   },
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "type": "frame",
+     "name": "SlotHeader",
+     "width": 1280,
+     "height": 65,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "Isi",
+     "width": 1280,
+     "height": 700,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "padding": [
+       24,
+       32,
+       48,
+       32
+      ]
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Kepala",
+       "width": 1200,
+       "height": 80,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 8
+       },
+       "children": [
+        {
+         "type": "text",
+         "name": "Judul",
+         "text": "Riwayat keputusan",
+         "props": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": 32,
+          "fontWeight": 600,
+          "fill": "#1C1B18",
+          "textAutoResize": "widthAndHeight"
+         }
+        },
+        {
+         "type": "text",
+         "name": "Ket",
+         "text": "Semua aksi ke marketplace yang pernah kamu setujui, termasuk yang gagal atau dibatalkan. Tidak ada aksi yang dikirim tanpa tercatat di sini.",
+         "props": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": 16,
+          "fontWeight": 400,
+          "fill": "#34322D",
+          "textAutoResize": "height",
+          "sizingH": "fill"
+         }
+        }
+       ]
+      },
+      {
+       "type": "frame",
+       "name": "Chips",
+       "width": 1200,
+       "height": 60,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "horizontal",
+        "gap": 8,
+        "padding": [
+         24,
+         0,
+         16,
+         0
+        ],
+        "crossGap": 8,
+        "wrap": true
+       }
+      },
+      {
+       "type": "frame",
+       "name": "SlotTabel",
+       "width": 1200,
+       "height": 320,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical"
+       }
+      },
+      {
+       "type": "frame",
+       "name": "Catatan",
+       "width": 1200,
+       "height": 40,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "horizontal",
+        "gap": 4,
+        "padding": [
+         16,
+         0,
+         0,
+         0
+        ],
+        "crossAlign": "min"
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Icon lock",
+         "width": 14,
+         "height": 14,
+         "props": {
+          "fill": "none",
+          "sizingH": "fixed",
+          "sizingV": "fixed",
+          "clip": false
+         },
+         "children": [
+          {
+           "type": "vector",
+           "name": "lucide/lock",
+           "x": 0,
+           "y": 0,
+           "path": "M 2.9167 6.4167 h 8.1667 a 1.1667 1.1667 0 0 1 1.1667 1.1667 v 4.0833 a 1.1667 1.1667 0 0 1 -1.1667 1.1667 h -8.1667 a 1.1667 1.1667 0 0 1 -1.1667 -1.1667 v -4.0833 a 1.1667 1.1667 0 0 1 1.1667 -1.1667 Z M 4.0833 6.4167 V 4.0833 a 2.9167 2.9167 0 0 1 5.8333 0 v 2.3333",
+           "props": {
+            "fill": "none",
+            "stroke": "#6B675E",
+            "strokeWeight": 2,
+            "strokeCap": "round",
+            "strokeJoin": "round"
+           }
+          }
+         ]
+        },
+        {
+         "type": "text",
+         "name": "CatatanTeks",
+         "text": "Kode isi adalah sidik dari aksi yang disetujui. Server menolak aksi yang isinya berbeda dari kode ini.",
+         "props": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": 12,
+          "fontWeight": 400,
+          "fill": "#6B675E",
+          "textAutoResize": "height",
+          "sizingH": "fill"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 872,
+   "parent": 5204
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5215
+   ],
+   "properties": {
+    "Alert": "Off",
+    "Store": "Normal",
+    "Active": "Riwayat",
+    "Telegram": "Aktif",
+    "Layout": "Desktop"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5215
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5215
+   ],
+   "properties": {
+    "Jumlah": "4"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5209
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5241
+   ],
+   "properties": {
+    "State": "Aktif",
+    "Label": "Semua",
+    "Jumlah": "4"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5209
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5244
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Terkirim",
+    "Jumlah": "2"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5209
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5247
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Gagal",
+    "Jumlah": "1"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5209
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5250
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Kedaluwarsa",
+    "Jumlah": "1"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5209
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5253
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Dibatalkan",
+    "Jumlah": "0"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2713,
+   "parent": 5210
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5256
+   ],
+   "properties": {
+    "Layout": "Desktop"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5256
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "P9 mobile 390",
+   "width": 390,
+   "height": 800,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical"
+   },
+   "x": 1360,
+   "y": 0,
+   "children": [
+    {
+     "type": "frame",
+     "name": "SlotHeader",
+     "width": 390,
+     "height": 65,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "Isi",
+     "width": 390,
+     "height": 700,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "padding": [
+       24,
+       16,
+       48,
+       16
+      ]
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Kepala",
+       "width": 358,
+       "height": 80,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 8
+       },
+       "children": [
+        {
+         "type": "text",
+         "name": "Judul",
+         "text": "Riwayat keputusan",
+         "props": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": 24,
+          "fontWeight": 600,
+          "fill": "#1C1B18",
+          "textAutoResize": "widthAndHeight"
+         }
+        },
+        {
+         "type": "text",
+         "name": "Ket",
+         "text": "Semua aksi ke marketplace yang pernah kamu setujui, termasuk yang gagal atau dibatalkan. Tidak ada aksi yang dikirim tanpa tercatat di sini.",
+         "props": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": 16,
+          "fontWeight": 400,
+          "fill": "#34322D",
+          "textAutoResize": "height",
+          "sizingH": "fill"
+         }
+        }
+       ]
+      },
+      {
+       "type": "frame",
+       "name": "Chips",
+       "width": 358,
+       "height": 60,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "horizontal",
+        "gap": 8,
+        "padding": [
+         24,
+         0,
+         16,
+         0
+        ],
+        "crossGap": 8,
+        "wrap": true
+       }
+      },
+      {
+       "type": "frame",
+       "name": "SlotTabel",
+       "width": 358,
+       "height": 320,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "vertical"
+       }
+      },
+      {
+       "type": "frame",
+       "name": "Catatan",
+       "width": 358,
+       "height": 40,
+       "props": {
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "layout": "horizontal",
+        "gap": 4,
+        "padding": [
+         16,
+         0,
+         0,
+         0
+        ],
+        "crossAlign": "min"
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Icon lock",
+         "width": 14,
+         "height": 14,
+         "props": {
+          "fill": "none",
+          "sizingH": "fixed",
+          "sizingV": "fixed",
+          "clip": false
+         },
+         "children": [
+          {
+           "type": "vector",
+           "name": "lucide/lock",
+           "x": 0,
+           "y": 0,
+           "path": "M 2.9167 6.4167 h 8.1667 a 1.1667 1.1667 0 0 1 1.1667 1.1667 v 4.0833 a 1.1667 1.1667 0 0 1 -1.1667 1.1667 h -8.1667 a 1.1667 1.1667 0 0 1 -1.1667 -1.1667 v -4.0833 a 1.1667 1.1667 0 0 1 1.1667 -1.1667 Z M 4.0833 6.4167 V 4.0833 a 2.9167 2.9167 0 0 1 5.8333 0 v 2.3333",
+           "props": {
+            "fill": "none",
+            "stroke": "#6B675E",
+            "strokeWeight": 2,
+            "strokeCap": "round",
+            "strokeJoin": "round"
+           }
+          }
+         ]
+        },
+        {
+         "type": "text",
+         "name": "CatatanTeks",
+         "text": "Kode isi adalah sidik dari aksi yang disetujui. Server menolak aksi yang isinya berbeda dari kode ini.",
+         "props": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": 12,
+          "fontWeight": 400,
+          "fill": "#6B675E",
+          "textAutoResize": "height",
+          "sizingH": "fill"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 872,
+   "parent": 5324
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5335
+   ],
+   "properties": {
+    "Alert": "Off",
+    "Store": "Normal",
+    "Active": "Riwayat",
+    "Telegram": "Aktif",
+    "Layout": "HP"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5335
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5335
+   ],
+   "properties": {
+    "Jumlah": "4"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5329
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5367
+   ],
+   "properties": {
+    "State": "Aktif",
+    "Label": "Semua",
+    "Jumlah": "4"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5329
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5370
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Terkirim",
+    "Jumlah": "2"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5329
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5373
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Gagal",
+    "Jumlah": "1"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5329
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5376
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Kedaluwarsa",
+    "Jumlah": "1"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2918,
+   "parent": 5329
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5379
+   ],
+   "properties": {
+    "State": "Biasa",
+    "Label": "Dibatalkan",
+    "Jumlah": "0"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2713,
+   "parent": 5330
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5382
+   ],
+   "properties": {
+    "Layout": "HP"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5382
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ }
+]

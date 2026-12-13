@@ -1,0 +1,1276 @@
+[
+ {
+  "command": "component.list",
+  "params": {}
+ },
+ {
+  "command": "page.add",
+  "params": {
+   "name": "P11 Satu tugas: hubungkan dan telegram"
+  }
+ },
+ {
+  "command": "page.setBackground",
+  "params": {
+   "color": "#FAF8F3"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "Hubungkan desktop 1280",
+   "width": 1280,
+   "height": 900,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "fixed",
+    "layout": "vertical",
+    "gap": 0,
+    "clip": true
+   },
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "type": "frame",
+     "name": "Isi",
+     "width": 1280,
+     "height": 900,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "fill",
+      "layout": "vertical",
+      "padding": [
+       48,
+       32,
+       48,
+       32
+      ],
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Kolom",
+       "width": 600,
+       "height": 700,
+       "props": {
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 0
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Atas",
+         "width": 600,
+         "height": 60,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "padding": [
+           0,
+           0,
+           32,
+           0
+          ],
+          "mainAlign": "spaceBetween",
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "BrandAtas",
+           "width": 130,
+           "height": 28,
+           "props": {
+            "fill": "none",
+            "sizingH": "hug",
+            "sizingV": "hug",
+            "layout": "horizontal",
+            "gap": 8,
+            "crossAlign": "center"
+           },
+           "children": [
+            {
+             "type": "frame",
+             "name": "Tanda",
+             "width": 28,
+             "height": 28,
+             "props": {
+              "fill": "#1C1B18",
+              "sizingH": "fixed",
+              "sizingV": "fixed",
+              "layout": "horizontal",
+              "cornerRadius": 8,
+              "mainAlign": "center",
+              "crossAlign": "center"
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "Icon undo-2",
+               "width": 16,
+               "height": 16,
+               "props": {
+                "fill": "none",
+                "sizingH": "fixed",
+                "sizingV": "fixed",
+                "clip": false
+               },
+               "children": [
+                {
+                 "type": "vector",
+                 "name": "lucide/undo-2",
+                 "x": 0,
+                 "y": 0,
+                 "path": "M 6 9.3333 2.6667 6 l 3.3333 -3.3333 M 2.6667 6 h 7 a 3.6667 3.6667 0 0 1 3.6667 3.6667 3.6667 3.6667 0 0 1 -3.6667 3.6667 H 7.3333",
+                 "props": {
+                  "fill": "none",
+                  "stroke": "#FFFFFF",
+                  "strokeWeight": 2,
+                  "strokeCap": "round",
+                  "strokeJoin": "round"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "type": "text",
+             "name": "NamaBrand",
+             "text": "ReturJaga",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 20,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "widthAndHeight"
+             }
+            }
+           ]
+          },
+          {
+           "type": "text",
+           "name": "Langkah",
+           "text": "Langkah 2 dari 3",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 14,
+            "fontWeight": 400,
+            "fill": "#6B675E",
+            "textAutoResize": "widthAndHeight"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Judul",
+         "width": 600,
+         "height": 100,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 8,
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "H1",
+           "text": "Hubungkan tokomu",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 32,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          },
+          {
+           "type": "text",
+           "name": "Ket",
+           "text": "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 16,
+            "fontWeight": 400,
+            "fill": "#34322D",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Jarak",
+         "width": 10,
+         "height": 24,
+         "props": {
+          "fill": "none",
+          "sizingH": "fixed",
+          "sizingV": "fixed"
+         }
+        },
+        {
+         "type": "frame",
+         "name": "SlotKartu",
+         "width": 600,
+         "height": 360,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2297,
+   "parent": 5217
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5218
+   ],
+   "properties": {
+    "State": "Belum terhubung",
+    "Status": "Belum terhubung"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5218
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "Hubungkan mobile 390",
+   "width": 390,
+   "height": 900,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "fixed",
+    "layout": "vertical",
+    "gap": 0,
+    "clip": true
+   },
+   "x": 1360,
+   "y": 0,
+   "children": [
+    {
+     "type": "frame",
+     "name": "Isi",
+     "width": 390,
+     "height": 900,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "fill",
+      "layout": "vertical",
+      "padding": [
+       48,
+       16,
+       48,
+       16
+      ],
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Kolom",
+       "width": 358,
+       "height": 700,
+       "props": {
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 0
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Atas",
+         "width": 358,
+         "height": 60,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "padding": [
+           0,
+           0,
+           32,
+           0
+          ],
+          "mainAlign": "spaceBetween",
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "BrandAtas",
+           "width": 130,
+           "height": 28,
+           "props": {
+            "fill": "none",
+            "sizingH": "hug",
+            "sizingV": "hug",
+            "layout": "horizontal",
+            "gap": 8,
+            "crossAlign": "center"
+           },
+           "children": [
+            {
+             "type": "frame",
+             "name": "Tanda",
+             "width": 28,
+             "height": 28,
+             "props": {
+              "fill": "#1C1B18",
+              "sizingH": "fixed",
+              "sizingV": "fixed",
+              "layout": "horizontal",
+              "cornerRadius": 8,
+              "mainAlign": "center",
+              "crossAlign": "center"
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "Icon undo-2",
+               "width": 16,
+               "height": 16,
+               "props": {
+                "fill": "none",
+                "sizingH": "fixed",
+                "sizingV": "fixed",
+                "clip": false
+               },
+               "children": [
+                {
+                 "type": "vector",
+                 "name": "lucide/undo-2",
+                 "x": 0,
+                 "y": 0,
+                 "path": "M 6 9.3333 2.6667 6 l 3.3333 -3.3333 M 2.6667 6 h 7 a 3.6667 3.6667 0 0 1 3.6667 3.6667 3.6667 3.6667 0 0 1 -3.6667 3.6667 H 7.3333",
+                 "props": {
+                  "fill": "none",
+                  "stroke": "#FFFFFF",
+                  "strokeWeight": 2,
+                  "strokeCap": "round",
+                  "strokeJoin": "round"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "type": "text",
+             "name": "NamaBrand",
+             "text": "ReturJaga",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 20,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "widthAndHeight"
+             }
+            }
+           ]
+          },
+          {
+           "type": "text",
+           "name": "Langkah",
+           "text": "Langkah 2 dari 3",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 14,
+            "fontWeight": 400,
+            "fill": "#6B675E",
+            "textAutoResize": "widthAndHeight"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Judul",
+         "width": 358,
+         "height": 100,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 8,
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "H1",
+           "text": "Hubungkan tokomu",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 24,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          },
+          {
+           "type": "text",
+           "name": "Ket",
+           "text": "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 16,
+            "fontWeight": 400,
+            "fill": "#34322D",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Jarak",
+         "width": 10,
+         "height": 24,
+         "props": {
+          "fill": "none",
+          "sizingH": "fixed",
+          "sizingV": "fixed"
+         }
+        },
+        {
+         "type": "frame",
+         "name": "SlotKartu",
+         "width": 358,
+         "height": 360,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2297,
+   "parent": 5277
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5278
+   ],
+   "properties": {
+    "State": "Belum terhubung",
+    "Status": "Belum terhubung"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5278
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "component.detach",
+  "params": {
+   "ids": [
+    5278
+   ]
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5278,
+   "type": "frame",
+   "name": "Kepala"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5279
+   ],
+   "layout": "vertical",
+   "gap": 12,
+   "crossAlign": "min"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5278,
+   "name": "Info"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5282
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5278,
+   "name": "SlotTombol"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5286
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 5278,
+   "type": "INSTANCE",
+   "name": "Button"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5287
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "Telegram desktop 1280",
+   "width": 1280,
+   "height": 900,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "fixed",
+    "layout": "vertical",
+    "gap": 0,
+    "clip": true
+   },
+   "x": 0,
+   "y": 960,
+   "children": [
+    {
+     "type": "frame",
+     "name": "Isi",
+     "width": 1280,
+     "height": 900,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "fill",
+      "layout": "vertical",
+      "padding": [
+       48,
+       32,
+       48,
+       32
+      ],
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Kolom",
+       "width": 600,
+       "height": 700,
+       "props": {
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 0
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Atas",
+         "width": 600,
+         "height": 60,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "padding": [
+           0,
+           0,
+           32,
+           0
+          ],
+          "mainAlign": "spaceBetween",
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "BrandAtas",
+           "width": 130,
+           "height": 28,
+           "props": {
+            "fill": "none",
+            "sizingH": "hug",
+            "sizingV": "hug",
+            "layout": "horizontal",
+            "gap": 8,
+            "crossAlign": "center"
+           },
+           "children": [
+            {
+             "type": "frame",
+             "name": "Tanda",
+             "width": 28,
+             "height": 28,
+             "props": {
+              "fill": "#1C1B18",
+              "sizingH": "fixed",
+              "sizingV": "fixed",
+              "layout": "horizontal",
+              "cornerRadius": 8,
+              "mainAlign": "center",
+              "crossAlign": "center"
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "Icon undo-2",
+               "width": 16,
+               "height": 16,
+               "props": {
+                "fill": "none",
+                "sizingH": "fixed",
+                "sizingV": "fixed",
+                "clip": false
+               },
+               "children": [
+                {
+                 "type": "vector",
+                 "name": "lucide/undo-2",
+                 "x": 0,
+                 "y": 0,
+                 "path": "M 6 9.3333 2.6667 6 l 3.3333 -3.3333 M 2.6667 6 h 7 a 3.6667 3.6667 0 0 1 3.6667 3.6667 3.6667 3.6667 0 0 1 -3.6667 3.6667 H 7.3333",
+                 "props": {
+                  "fill": "none",
+                  "stroke": "#FFFFFF",
+                  "strokeWeight": 2,
+                  "strokeCap": "round",
+                  "strokeJoin": "round"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "type": "text",
+             "name": "NamaBrand",
+             "text": "ReturJaga",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 20,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "widthAndHeight"
+             }
+            }
+           ]
+          },
+          {
+           "type": "text",
+           "name": "Langkah",
+           "text": "Langkah 3 dari 3",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 14,
+            "fontWeight": 400,
+            "fill": "#6B675E",
+            "textAutoResize": "widthAndHeight"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Judul",
+         "width": 600,
+         "height": 100,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 8,
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "H1",
+           "text": "Notifikasi Telegram",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 32,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          },
+          {
+           "type": "text",
+           "name": "Ket",
+           "text": "ReturJaga mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 16,
+            "fontWeight": 400,
+            "fill": "#34322D",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Jarak",
+         "width": 10,
+         "height": 24,
+         "props": {
+          "fill": "none",
+          "sizingH": "fixed",
+          "sizingV": "fixed"
+         }
+        },
+        {
+         "type": "frame",
+         "name": "SlotKartu",
+         "width": 600,
+         "height": 360,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical"
+         }
+        },
+        {
+         "type": "frame",
+         "name": "SlotContoh",
+         "width": 600,
+         "height": 170,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "padding": [
+           32,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "frame",
+         "name": "Aksi",
+         "width": 600,
+         "height": 72,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "padding": [
+           24,
+           0,
+           0,
+           0
+          ],
+          "mainAlign": "max"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3037,
+   "parent": 5337
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5340
+   ],
+   "properties": {
+    "State": "Menunggu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5340
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3052,
+   "parent": 5338
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5355
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 17,
+   "parent": 5339
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5360
+   ],
+   "properties": {
+    "State": "Neutral",
+    "Label": "Lewati"
+   }
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "Telegram mobile 390",
+   "width": 390,
+   "height": 900,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "fixed",
+    "layout": "vertical",
+    "gap": 0,
+    "clip": true
+   },
+   "x": 1360,
+   "y": 960,
+   "children": [
+    {
+     "type": "frame",
+     "name": "Isi",
+     "width": 390,
+     "height": 900,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "fill",
+      "layout": "vertical",
+      "padding": [
+       48,
+       16,
+       48,
+       16
+      ],
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Kolom",
+       "width": 358,
+       "height": 700,
+       "props": {
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 0
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Atas",
+         "width": 358,
+         "height": 60,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "padding": [
+           0,
+           0,
+           32,
+           0
+          ],
+          "mainAlign": "spaceBetween",
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "BrandAtas",
+           "width": 130,
+           "height": 28,
+           "props": {
+            "fill": "none",
+            "sizingH": "hug",
+            "sizingV": "hug",
+            "layout": "horizontal",
+            "gap": 8,
+            "crossAlign": "center"
+           },
+           "children": [
+            {
+             "type": "frame",
+             "name": "Tanda",
+             "width": 28,
+             "height": 28,
+             "props": {
+              "fill": "#1C1B18",
+              "sizingH": "fixed",
+              "sizingV": "fixed",
+              "layout": "horizontal",
+              "cornerRadius": 8,
+              "mainAlign": "center",
+              "crossAlign": "center"
+             },
+             "children": [
+              {
+               "type": "frame",
+               "name": "Icon undo-2",
+               "width": 16,
+               "height": 16,
+               "props": {
+                "fill": "none",
+                "sizingH": "fixed",
+                "sizingV": "fixed",
+                "clip": false
+               },
+               "children": [
+                {
+                 "type": "vector",
+                 "name": "lucide/undo-2",
+                 "x": 0,
+                 "y": 0,
+                 "path": "M 6 9.3333 2.6667 6 l 3.3333 -3.3333 M 2.6667 6 h 7 a 3.6667 3.6667 0 0 1 3.6667 3.6667 3.6667 3.6667 0 0 1 -3.6667 3.6667 H 7.3333",
+                 "props": {
+                  "fill": "none",
+                  "stroke": "#FFFFFF",
+                  "strokeWeight": 2,
+                  "strokeCap": "round",
+                  "strokeJoin": "round"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "type": "text",
+             "name": "NamaBrand",
+             "text": "ReturJaga",
+             "props": {
+              "fontFamily": "Plus Jakarta Sans",
+              "fontSize": 20,
+              "fontWeight": 600,
+              "fill": "#1C1B18",
+              "textAutoResize": "widthAndHeight"
+             }
+            }
+           ]
+          },
+          {
+           "type": "text",
+           "name": "Langkah",
+           "text": "Langkah 3 dari 3",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 14,
+            "fontWeight": 400,
+            "fill": "#6B675E",
+            "textAutoResize": "widthAndHeight"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Judul",
+         "width": 358,
+         "height": 100,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 8,
+          "crossAlign": "center"
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "H1",
+           "text": "Notifikasi Telegram",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 24,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          },
+          {
+           "type": "text",
+           "name": "Ket",
+           "text": "ReturJaga mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 16,
+            "fontWeight": 400,
+            "fill": "#34322D",
+            "textAutoResize": "height",
+            "sizingH": "fill",
+            "textAlign": "center"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Jarak",
+         "width": 10,
+         "height": 24,
+         "props": {
+          "fill": "none",
+          "sizingH": "fixed",
+          "sizingV": "fixed"
+         }
+        },
+        {
+         "type": "frame",
+         "name": "SlotKartu",
+         "width": 358,
+         "height": 360,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical"
+         }
+        },
+        {
+         "type": "frame",
+         "name": "SlotContoh",
+         "width": 358,
+         "height": 170,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "padding": [
+           32,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "frame",
+         "name": "Aksi",
+         "width": 358,
+         "height": 72,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "horizontal",
+          "padding": [
+           24,
+           0,
+           0,
+           0
+          ],
+          "mainAlign": "max"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3037,
+   "parent": 5376
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5379
+   ],
+   "properties": {
+    "State": "Menunggu"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5379
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 3052,
+   "parent": 5377
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    5394
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 17,
+   "parent": 5378
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    5399
+   ],
+   "properties": {
+    "State": "Neutral",
+    "Label": "Lewati"
+   }
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ }
+]

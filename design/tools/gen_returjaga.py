@@ -457,117 +457,21 @@ for n, (nama, tool, dur) in enumerate(STEPS, 1):
 b.do("component.makeSlot", {"id": one(ps_maps[1], "Daftar"), "name": "Langkah"})
 advance(ps_set)
 
-# ================= ApprovalPanel v4 =================
-section("ApprovalPanel v4", "State · Menyiapkan · Siap · Mengirim · NominalSalah · BelumTerkirim (merah tint, \"Coba lagi\" biru) · Kedaluwarsa · KasusBerubah (netral) · G3 (tiga tombol) · HPTertutup · HPTerbuka · baris kunci: gembok + kode + hitung mundur (Siap) · \"Tidak bisa ditarik kembali\" tetap terlihat di HP")
-PAYLOAD_G2 = ("returns.dispute\n  return_sn 2612110187\n  alasan barang dikirim sesuai pesanan\nreturns.upload_proof\n  return_sn 2612110187\n"
-              "  berkas paket-bukti-2612110187.pdf, 2 potongan video packing")
-SETELAH_G2 = "Marketplace akan meninjau banding ini. Dananya ditahan sampai ada keputusan."
-TITLE_G2 = "Ajukan banding untuk retur Botol minum 1 L + tutup, lengkap dengan buktinya?"
-def kunci():
-    return F("Kunci", [icon("lock", C["n600"], size=14), T("KunciA", "Terkunci ke isi ini, kode", TEXT["xs"], W_REG, C["n600"]),
-                       T("KunciKode", "4d26064a,", TEXT["xs"], W_REG, C["n800"], mono=True), T("KunciB", "berlaku", TEXT["xs"], W_REG, C["n600"]),
-                       T("KunciTtl", "29:59", TEXT["xs"], W_SEMI, C["n800"], tnum=True)], layout="horizontal", gap=SP["1"], cross="center", pad=[SP["1"], 0, 0, 0], sh="hug", sv="hug")
-def nominal(salah=False):
-    inp = F("NominalInput", [T("NominalIsi", "Rp 90000" if salah else "Rp 19.200", TEXT["md"], W_REG, C["n900"], tnum=True)], layout="horizontal", cross="center",
-            pad=[0, SP["3"], 0, SP["3"]], fill=C["n0"], stroke=C["red"] if salah else C["n200"], radius=R["md"], w=120, h=40, sh="fixed", sv="fixed")
-    if salah:
-        return F("NominalS", [T("NominalLabel", "Nominal tawaran", TEXT["sm"], W_REG, C["n900"]), inp], layout="horizontal", gap=SP["2"], cross="center", pad=[SP["1"], 0, 0, 0], sh="hug", sv="hug")
-    return F("Nominal", [T("NominalLabel", "Nominal tawaran", TEXT["sm"], W_REG, C["n900"]), inp, T("NominalPersen", "30% dari nilai barang", TEXT["sm"], W_REG, C["n600"])],
-             layout="horizontal", gap=SP["2"], cross="center", pad=[SP["1"], 0, 0, 0], sh="hug", sv="hug")
-def irr():
-    return F("TidakBisaDitarik", [icon("circle-alert", C["tol_red"]), T("TidakBisaTeks", "Tidak bisa ditarik kembali", TEXT["sm"], W_SEMI, C["tol_red"])],
-             layout="horizontal", gap=SP["2"], cross="center", pad=[SP["1"], 0, 0, 0])
-def judul(ic, col, text, wrap=True):
-    return F("Judul", [icon(ic, col), T("Pertanyaan", text, TEXT["md"], W_SEMI, C["n900"], wrap=True)], layout="horizontal", gap=SP["2"], cross="center", sh="fill", sv="hug")
-def blok(label, text, mono=True):
-    return F("Blok", [T("JalankanLabel", label, TEXT["xs"], W_REG, C["n600"]), T("Jalankan", text, TEXT["sm"], W_REG, C["n800"], mono=True, wrap=True)], layout="vertical", gap=SP["1"], sh="fill", sv="hug")
-def skel_lines(widths=(1.0, 0.6)):
-    return [F(f"Skel{i}", w=int(300 * f), h=14, sh="fixed", sv="fixed", fill=C["n100"], radius=R["sm"]) for i, f in enumerate(widths)]
-GATE = dict(layout="horizontal", gap=SP["8"], crossGap=SP["3"], wrap=True, cross="center", pad=[SP["4"], SP["6"], SP["4"], SP["6"]], radius=R["md"], w=1376, h=150, sh="fixed", sv="hug", kind="component")
-def tombol():
-    return F("Tombol", [], layout="horizontal", gap=SP["2"], crossGap=SP["2"], wrap=True, cross="center", w=200, h=48, sh="hug", sv="hug")
-def kiri(kids):
-    return F("Kiri", kids, layout="vertical", gap=SP["2"], w=520, h=140, sh="fill", sv="hug", minWidth=280)
-def tengah(kids, wide=False):
-    return F("Tengah", kids, layout="vertical", gap=SP["1"], w=480, h=100, sh="fill", sv="hug", minWidth=240, maxWidth=440)
-def ap_state(state):
-    yel = dict(fill=C["tint_yellow"], stroke=C["yellow"])
-    if state == "Menyiapkan":
-        return F("ApprovalPanel v4", [
-            kiri([judul("triangle-alert", C["tol_yellow"], "Menyiapkan yang akan dikirim…"),
-                  F("Blok", [T("JalankanLabel", "Yang dikirim ke marketplace", TEXT["xs"], W_REG, C["n600"])] + skel_lines(), layout="vertical", gap=SP["2"], sh="fill", sv="hug")]),
-            tengah([T("SetelahLabel", "Setelah ini", TEXT["xs"], W_REG, C["n600"])] + skel_lines((1.0,))), tombol()], **GATE, **yel)
-    if state in ("Siap", "Mengirim", "G3"):
-        return F("ApprovalPanel v4", [
-            kiri([judul("triangle-alert", C["tol_yellow"], TITLE_G2), blok("Yang dikirim ke marketplace", PAYLOAD_G2), kunci()]),
-            tengah([T("SetelahLabel", "Setelah ini", TEXT["xs"], W_REG, C["n600"]), T("Setelah", SETELAH_G2, TEXT["sm"], W_REG, C["n900"], wrap=True), nominal(), irr()]), tombol()], **GATE, **yel)
-    if state == "NominalSalah":
-        return F("ApprovalPanel v4", [
-            kiri([judul("triangle-alert", C["tol_yellow"], "Tawarkan refund Rp19.200 ke pembeli?"), blok("Yang dikirim ke marketplace", "returns.offer\n  return_sn 2612110204\n  nominal Rp19.200"), kunci()]),
-            tengah([T("SetelahLabel", "Setelah ini", TEXT["xs"], W_REG, C["n600"]),
-                    T("Setelah", "Pembeli bisa terima, tolak, atau minta nominal lain. Barang tidak perlu dikirim balik.", TEXT["sm"], W_REG, C["n900"], wrap=True),
-                    nominal(True), T("NominalPesan", "Nominal harus antara Rp1 dan Rp63.999.", TEXT["sm"], W_SEMI, C["tol_red"], wrap=True)]), tombol()], **GATE, **yel)
-    if state == "BelumTerkirim":
-        return F("ApprovalPanel v4", [
-            kiri([judul("circle-alert", C["tol_red"], "Belum terkirim. Marketplace tidak menjawab."),
-                  T("Pesan", "Marketplace tidak menjawab dalam 10 detik. Tidak ada yang berubah di marketplace, dan percobaan ini tercatat di riwayat keputusan.", TEXT["sm"], W_REG, C["n800"], wrap=True)]),
-            tengah([blok("Yang akan dikirim ulang", PAYLOAD_G2)]), tombol()], **GATE, fill=C["tint_red"], stroke=C["red"])
-    if state == "Kedaluwarsa":
-        return F("ApprovalPanel v4", [
-            kiri([judul("timer", C["n600"], "Persetujuan kedaluwarsa"),
-                  T("Pesan", "Persetujuan hanya berlaku 30 menit setelah disiapkan, supaya yang dikirim selalu sesuai data terbaru. Tidak ada yang dikirim ke marketplace.", TEXT["sm"], W_REG, C["n800"], wrap=True)]),
-            tombol()], **GATE, fill=C["n0"], stroke=C["n400"])
-    if state == "KasusBerubah":
-        return F("ApprovalPanel v4", [
-            kiri([judul("info", C["n600"], "Kasusnya berubah sejak saran ini dibuat"),
-                  T("Pesan", "Ada data baru di kasus ini, jadi persetujuan tadi dibatalkan dan tidak ada yang dikirim. Muat ulang untuk melihat saran dengan data terbaru.", TEXT["sm"], W_REG, C["n800"], wrap=True)]),
-            tombol()], **GATE, fill=C["n0"], stroke=C["n400"])
-    # HP: 358 px, ringkas
-    hp = dict(layout="vertical", gap=SP["2"], pad=[SP["3"], SP["4"], SP["3"], SP["4"]], radius=R["md"], w=358, h=200, sh="fixed", sv="hug", kind="component", **yel)
-    lihat = lambda t_, ic: F("Lihat", [T("LihatTeks", t_, TEXT["sm"], W_SEMI, C["tol_blue"]), icon(ic, C["tol_blue"], size=16)], layout="horizontal", gap=SP["1"], cross="center", sh="hug", sv="hug")
-    btns = F("Tombol", [], layout="horizontal", gap=SP["2"], cross="center", w=326, h=48, sh="fill", sv="hug")
-    if state == "HPTertutup":
-        return F("ApprovalPanel v4", [judul("triangle-alert", C["tol_yellow"], TITLE_G2), lihat("Lihat yang dikirim", "chevron-down"), nominal_hp(), irr(), btns], **hp)
-    return F("ApprovalPanel v4", [judul("triangle-alert", C["tol_yellow"], TITLE_G2), lihat("Sembunyikan", "chevron-up"), blok("Yang dikirim ke marketplace", PAYLOAD_G2), kunci(),
-                                  F("Setelah", [T("SetelahLabel", "Setelah ini", TEXT["xs"], W_REG, C["n600"]), T("Setelah", SETELAH_G2, TEXT["sm"], W_REG, C["n900"], wrap=True)],
-                                    layout="vertical", gap=SP["1"], sh="fill", sv="hug"), nominal_hp(), irr(), btns], **hp)
-def nominal_hp():
-    return F("Nominal", [T("NominalLabel", "Nominal tawaran", TEXT["sm"], W_REG, C["n900"]),
-                         F("NominalInput", [T("NominalIsi", "Rp 19.200", TEXT["md"], W_REG, C["n900"], tnum=True)], layout="horizontal", cross="center", pad=[0, SP["3"], 0, SP["3"]],
-                           fill=C["n0"], stroke=C["n200"], radius=R["md"], w=120, h=40, sh="fixed", sv="fixed"),
-                         T("NominalPersen", "30% dari nilai barang", TEXT["sm"], W_REG, C["n600"])], layout="horizontal", gap=SP["2"], cross="center", wrap=True, crossGap=SP["1"], pad=[SP["1"], 0, 0, 0], sh="fill", sv="hug")
-AP_STATES = ["Siap", "Menyiapkan", "Mengirim", "NominalSalah", "BelumTerkirim", "Kedaluwarsa", "KasusBerubah", "G3", "HPTertutup", "HPTerbuka"]
+# ================= ApprovalPanel v5 =================
+import panel as P
+section("ApprovalPanel v5", "State · Menyiapkan · Siap · Mengirim · NominalSalah · BelumTerkirim (merah tint, \"Coba lagi\" biru) · Kedaluwarsa · KasusBerubah (netral) · G3 (tiga tombol) · HPTertutup · HPTerbuka · v5: judul = pertanyaan, \"Yang akan dikirim\" = satu kalimat seller per aksi (tanpa nama method, return_sn, nama berkas, kode hash), baris kunci = gembok + \"Berlaku 29:59\" + tautan \"Lihat detail\" · \"Tidak bisa ditarik kembali\" tetap terlihat di HP")
 env.y = y
-ap_id, _ap_ids, ap_maps = env.vset("ApprovalPanel v4", [(f"State={s}", ap_state(s)) for s in AP_STATES], direction="vertical", gap=16, wrap_w=1600,
-    text_props={"Pertanyaan": (TITLE_G2, "Pertanyaan"), "Jalankan": (PAYLOAD_G2, "Jalankan"), "JalankanLabel": ("Yang dikirim ke marketplace", "JalankanLabel"),
-                "Setelah": (SETELAH_G2, "Setelah"), "Pesan": ("Marketplace tidak menjawab dalam 10 detik.", "Pesan"),
-                "NominalIsi": ("Rp 19.200", "NominalIsi"), "NominalPersen": ("30% dari nilai barang", ["NominalPersen", "NominalPesan"]),
-                "KunciKode": ("4d26064a,", "KunciKode"), "KunciTtl": ("29:59", "KunciTtl")},
-    bool_props={"TampilNominal": (False, "Nominal"), "TampilTidakBisaDitarik": (True, "TidakBisaDitarik"), "TampilKunci": (True, "Kunci")})
-# tombol per varian (instance Button bersarang: urutan = Approve/Primary, [Neutral], Reject)
-BTNS = {"Siap": [("Approve", "Ajukan banding"), ("Reject", "Batal")], "Menyiapkan": [("Approve", "Menyiapkan…"), ("Reject", "Batal")],
-        "Mengirim": [("Approve", "Mengirim…"), ("Reject", "Batal")], "NominalSalah": [("Approve", "Kirim tawaran Rp90.000"), ("Reject", "Batal")],
-        "BelumTerkirim": [("Primary", "Coba lagi"), ("Reject", "Batal")], "Kedaluwarsa": [("Primary", "Siapkan ulang"), ("Reject", "Batal")],
-        "KasusBerubah": [("Primary", "Muat ulang kasus")], "G3": [("Approve", "Setujui Rp25.600"), ("Neutral", "Ajukan banding"), ("Reject", "Batal")],
-        "HPTertutup": [("Approve", "Ajukan banding"), ("Reject", "Batal")], "HPTerbuka": [("Approve", "Ajukan banding"), ("Reject", "Batal")]}
-for s_, m in zip(AP_STATES, ap_maps):
-    for k, (st_, lb) in enumerate(BTNS[s_]):
-        i = nested(one(m, "Tombol"), BTN, {"State": st_, "Label": lb})
-        if s_.startswith("HP"):
-            b.do("node.set", {"ids": [i], "sizingH": "fill"})
-        elif (s_ in ("Menyiapkan",) and k == 0) or (s_ == "NominalSalah" and k == 0):
-            b.do("node.set", {"ids": [i], "opacity": 0.55})
-        elif s_ == "Mengirim":
-            b.do("node.set", {"ids": [i], "opacity": 0.75 if k == 0 else 0.55})
+ap_id, ap_maps = P.build_panel(env, nested)
 y = env.y
 advance(ap_id)
 
 # ================= GoogleButton =================
-section("GoogleButton", "1 komponen · tinggi 48 · pil · lebar penuh · warna netral (latar neutral.0, garis neutral.400, teks neutral.900) · slot logo 20 px KOSONG bergaris putus-putus: di aplikasi asli dipakai tombol resmi Google, logo tidak digambar")
+section("GoogleButton", "1 komponen · tinggi 48 · pil · lebar penuh · latar neutral.0, garis neutral.600 (warna terdekat di tokens.json ke #747775 pedoman Google), teks neutral.900 · logo \"G\" Google resmi 20 px (tidak boleh diubah ukuran atau warnanya) di sebelah kiri teks \"Masuk dengan Google\" · satu-satunya logo pihak ketiga (DESIGN.md keputusan 20)")
+from googlelogo import g_logo
 gb_spec = F("GoogleButton", [
-    F("SlotLogo", w=20, h=20, sh="fixed", sv="fixed", stroke=C["n400"], sw=1, radius=R["sm"], dashes=[3, 3]),
+    g_logo("LogoG"),
     T("Label", "Masuk dengan Google", TEXT["md"], W_SEMI, C["n900"])],
-    layout="horizontal", gap=SP["3"], main="center", cross="center", fill=C["n0"], stroke=C["n400"], radius=R["pill"], w=400, h=48, sh="fixed", sv="fixed", kind="component")
+    layout="horizontal", gap=SP["3"], main="center", cross="center", fill=C["n0"], stroke=C["n600"], radius=R["pill"], w=400, h=48, sh="fixed", sv="fixed", kind="component")
 gb_id, gbm = make_component(b, gb_spec, 64, y)
 b.do("component.addProperty", {"id": gb_id, "name": "Label", "type": "text", "layer": one(gbm, "Label"), "default": "Masuk dengan Google"})
 advance(gb_id)
@@ -579,12 +483,12 @@ def perm_item(icon_name, icon_col, text, text_col):
 def perm_col(name, title, items, icon_name, icon_col, text_col):
     return F(name, [T(name + "Judul", title, TEXT["sm"], W_SEMI, C["n900"], wrap=True),
                     F(name + "Daftar", [perm_item(icon_name, icon_col, t, text_col) for t in items], layout="vertical", gap=SP["3"], w=280, h=120, sh="fill", sv="hug")],
-             layout="vertical", gap=SP["3"], w=280, h=160, sh="fill", sv="hug")
+             layout="vertical", gap=SP["3"], w=280, h=160, sh="fill", sv="hug", minWidth=280)
 perm_spec = F("PermissionList", [
     perm_col("Bisa", "Yang bisa dilakukan ReturJaga", ["Melihat daftar dan detail retur", "Mengirim jawaban retur, hanya setelah kamu menekan setuju",
                                                        "Mengunggah bukti saat kamu mengajukan banding"], "check", C["tol_green"], C["n900"]),
     perm_col("Tidak", "Yang tidak bisa", ["Mengubah harga, stok, atau produk", "Menarik atau memindahkan saldo", "Membalas chat pembeli"], "x", C["n600"], C["n600"])],
-    layout="horizontal", gap=SP["6"], pad=SP["6"], cross="min", w=656, h=200, sh="fixed", sv="hug", kind="component")
+    layout="horizontal", gap=SP["6"], crossGap=SP["6"], wrap=True, pad=SP["6"], cross="min", w=656, h=200, sh="fixed", sv="hug", kind="component")
 perm_id, _ = make_component(b, perm_spec, 64, y)
 advance(perm_id)
 
@@ -595,9 +499,9 @@ def mk_card(state):
     info = F("Info", [T("Nama", "Shopee", TEXT["md"], W_SEMI, C["n900"]),
                       T("Status", "Rumah Rapi terhubung" if state in ("Terhubung", "Pengaturan") else "Belum terhubung", TEXT["sm"], W_REG, C["n600"]),
                       T("Sim", "Server tiruan, mengikuti format Shopee Returns API", TEXT["xs"], W_REG, C["n600"])],   # v4 keputusan #7: satu-satunya keterangan simulasi
-             layout="vertical", gap=0, w=300, h=60, sh="fill", sv="hug")
+             layout="vertical", gap=0, w=300, h=60, sh="fill", sv="hug", minWidth=200)
     kepala = F("Kepala", [logo, info] + ([] if state == "Terhubung" else [F("SlotTombol", layout="vertical", w=200, h=48, sh="hug", sv="hug")]),
-               layout="horizontal", gap=SP["4"], cross="center", pad=[SP["4"], SP["6"], SP["4"], SP["6"]], minHeight=80, w=656, h=80, sh="fill", sv="hug", **side(bottom=1))
+               layout="horizontal", gap=SP["4"], crossGap=SP["3"], wrap=True, cross="center", pad=[SP["4"], SP["6"], SP["4"], SP["6"]], minHeight=80, w=656, h=80, sh="fill", sv="hug", **side(bottom=1))
     if state == "Terhubung":
         badan = F("Sukses", [
             F("Lingkaran", [icon("check", C["tol_green"])], layout="horizontal", main="center", cross="center", fill=C["tint_green"], radius=R["pill"], w=40, h=40, sh="fixed", sv="fixed"),
@@ -659,12 +563,14 @@ advance(inst_set)
 b.do("node.set", {"ids": [bg], "height": y + 8})
 bg2 = b.create(F("Background kondisi", w=SHEET_W, h=9000, sh="fixed", sv="fixed", fill=C["n50"], x=1700, y=0))["id"]
 b.create(T("Title2", "Komponen kondisi layar (v4)", TEXT["xl"], W_SEMI, C["n900"], x=1764, y=48))
-b.create(T("Sub2", "StateBlock, Callout, Toast, Modal, NetBanner, Skeleton, DoneBar, ResultPanel, CheckFailedPanel, HistoryTable, FilterChip, Upload*, TelegramCode, TelegramPreview, CaseHistory. Data contoh sintetis.",
+b.create(T("Sub2", "ProcessStage, ProcessStep, ProcessRound, ProcessFold (v5), StateBlock, Callout, Toast, Modal, NetBanner, Skeleton, DoneBar, ResultPanel, CheckFailedPanel, HistoryTable, FilterChip, Upload*, TelegramCode, TelegramPreview, CaseHistory. Data contoh sintetis.",
            TEXT["sm"], W_REG, C["n600"], x=1764, y=84))
 env.x0, env.y = 1700, 136
 build_small(env)
 build_lists(env)
 build_upload_tg(env)
+from proses import build_process
+build_process(env)
 b.do("node.set", {"ids": [bg2], "height": env.y + 8})
 b.do("select.none", {})
 n = b.finish(OUT, os.path.join(DESIGN, "components-returjaga.figcraft"))
