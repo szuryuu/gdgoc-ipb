@@ -14,7 +14,7 @@ async function req(method, path, body) {
       body: body === undefined ? undefined : JSON.stringify(body)
     });
   } catch (e) {
-    throw new ApiError('network', 'Tidak bisa terhubung ke server.', { status: 0, retryable: true });
+    throw new ApiError('network', 'Tidak bisa tersambung. Periksa internetmu, lalu coba lagi.', { status: 0, retryable: true });
   }
   if (res.status === 204) return null;
   let data = null;
@@ -22,7 +22,7 @@ async function req(method, path, body) {
   if (!res.ok) {
     const err = (data && data.error) || {};
     throw new ApiError(err.code || (res.status >= 500 ? 'server_error' : 'unknown'),
-      err.message || `Permintaan gagal (${res.status}).`,
+      err.message || 'Belum bisa diproses. Coba lagi sebentar lagi.',
       { status: res.status, retryable: !!err.retryable, field: err.field });
   }
   return data;
@@ -92,7 +92,7 @@ export const httpApi = {
         try { data = JSON.parse(xhr.responseText); } catch (e) { /* bukan JSON */ }
         if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
         const err = (data && data.error) || {};
-        reject(new ApiError(err.code || 'server_error', err.message || 'Unggahan gagal.', { status: xhr.status, field: err.field }));
+        reject(new ApiError(err.code || 'server_error', err.message || 'Unggahan belum berhasil. Coba lagi sebentar lagi.', { status: xhr.status, field: err.field }));
       };
       xhr.send(fd);
     });

@@ -96,7 +96,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("GET /api/cases/{id}/thumb", s.authed(s.caseThumb))
 	for _, route := range notImplemented {
 		mux.Handle(route, s.authed(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
-			writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia di server.", false)
+			writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		}))
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
@@ -122,7 +122,7 @@ func requireXHR(next http.Handler) http.Handler {
 		default:
 			if strings.HasPrefix(r.URL.Path, "/api/") && r.Header.Get("X-Requested-With") != "returjaga" {
 				// "forbidden" tidak ada di tabel error docs/API.md; antarmuka menampilkannya sebagai galat umum.
-				writeError(w, http.StatusForbidden, "forbidden", "Permintaan ditolak.", false)
+				writeError(w, http.StatusForbidden, "forbidden", "Akses ditolak. Muat ulang halaman, lalu coba lagi.", false)
 				return
 			}
 		}
@@ -148,7 +148,7 @@ func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.Session)
 
 func (s *server) serverError(w http.ResponseWriter, what string, err error) {
 	s.Log.Error(what, "err", err)
-	writeError(w, http.StatusInternalServerError, "server_error", "Ada gangguan di server. Coba lagi.", true)
+	writeError(w, http.StatusInternalServerError, "server_error", "Ada gangguan sementara. Coba lagi.", true)
 }
 
 type apiError struct {
