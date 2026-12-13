@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#FAF8F3">
+<!-- "fixture" = data contoh di memori, "http" = backend sungguhan. Lihat docs/API.md -->
+<meta name="returjaga-api" content="fixture">
+<title>ReturJaga</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-layout="app">
+<a class="skip" href="#app">Lewati ke isi</a>
+<div class="net" id="net" role="alert" hidden><span>Koneksi terputus. Perubahan belum bisa dikirim ke marketplace.</span><button class="btn sm" id="netRetry" type="button">Coba lagi</button></div>
+<header class="bar" id="hdr" hidden></header>
+<main class="wrap" id="app" tabindex="-1"></main>
+<footer class="foot-sim" id="footDev" hidden>
+  <a href="#/kondisi">Docs</a>
+</footer>
+<div class="dock hide" id="dock" role="region" aria-label="Persetujuan" inert><div id="dockBox"></div></div>
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<div id="modal-root" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

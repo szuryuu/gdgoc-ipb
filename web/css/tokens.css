@@ -1,0 +1,75 @@
+/* DIHASILKAN dari design/tokens.json oleh design/tools/tokens_to_css.py. Jangan edit tangan. */
+:root {
+  color-scheme: light;
+
+  /* token kanonik */
+  --color-brand-blue: #4285F4;
+  --color-brand-red: #EA4335;
+  --color-brand-yellow: #FBBC04;
+  --color-brand-green: #34A853;
+  --color-text-on-light-blue: #1A73E8;
+  --color-text-on-light-red: #C5221F;
+  --color-text-on-light-yellow: #B06000;
+  --color-text-on-light-green: #188038;
+  --color-tint-blue: #E8F0FE;
+  --color-tint-red: #FCE8E6;
+  --color-tint-yellow: #FEF7E0;
+  --color-tint-green: #E6F4EA;
+  --color-text-on-dark-primary: #E8E4DC;
+  --color-text-on-dark-secondary: #CFCAC0;
+  --color-accent-on-dark-blue: #8AB4F8;
+  --color-accent-on-dark-green: #8FD19E;
+  --color-accent-on-dark-red: #F28B82;
+  --color-placeholder-media: #E9E3D8;
+  --color-placeholder-skeleton-highlight: #E9E5DC;
+  --color-placeholder-frame-strip: #E2DACB;
+  --color-neutral-0: #FFFFFF;
+  --color-neutral-50: #FAF8F3;
+  --color-neutral-100: #F1EEE7;
+  --color-neutral-200: #E2DED5;
+  --color-neutral-400: #A8A398;
+  --color-neutral-600: #6B675E;
+  --color-neutral-800: #34322D;
+  --color-neutral-900: #1C1B18;
+  --font-ui: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --border-strong: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+
+  /* nama pendek untuk app.css */
+  --bg: var(--color-neutral-50);
+  --sunk: var(--color-neutral-100);
+  --surf: var(--color-neutral-0);
+  --line: var(--color-neutral-200);
+  --n400: var(--color-neutral-400);
+  --muted: var(--color-neutral-600);
+  --n800: var(--color-neutral-800);
+  --ink: var(--color-neutral-900);
+  --blue: var(--color-brand-blue);
+  --blueT: var(--color-text-on-light-blue);
+  --blueTint: var(--color-tint-blue);
+  --yel: var(--color-brand-yellow);
+  --yelT: var(--color-text-on-light-yellow);
+  --yelTint: var(--color-tint-yellow);
+  --grn: var(--color-brand-green);
+  --grnT: var(--color-text-on-light-green);
+  --grnTint: var(--color-tint-green);
+  --red: var(--color-brand-red);
+  --redT: var(--color-text-on-light-red);
+  --redTint: var(--color-tint-red);
+}

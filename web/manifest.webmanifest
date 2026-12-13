@@ -1,0 +1,14 @@
+{
+  "name": "ReturJaga",
+  "short_name": "ReturJaga",
+  "description": "Periksa bukti retur dan jawab dengan persetujuanmu.",
+  "start_url": "./#/antrean",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF8F3",
+  "theme_color": "#FAF8F3",
+  "lang": "id",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
