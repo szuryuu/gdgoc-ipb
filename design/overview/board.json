@@ -1,0 +1,1928 @@
+[
+ {
+  "command": "page.rename",
+  "params": {
+   "id": 1,
+   "name": "Board"
+  }
+ },
+ {
+  "command": "page.setBackground",
+  "params": {
+   "color": "#E2DED5"
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s1-antrean.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 0,
+   "y": 134
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s2-berkas-r01.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 1600.0,
+   "y": 134
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s3-berkas-r01-g2.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 3200.0,
+   "y": 134
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s3-viewport.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 4800.0,
+   "y": 134
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s5b-r04-g3.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 0,
+   "y": 2043.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s9-r01-belum-terkirim.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 1600.0,
+   "y": 2043.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s10-r01-berhasil.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 3200.0,
+   "y": 2043.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s11-r01-kedaluwarsa.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 4800.0,
+   "y": 2043.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s12-r01-kasus-berubah.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 6400.0,
+   "y": 2043.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s13-r04-nominal-salah.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 8000.0,
+   "y": 2043.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s14-r04-menunggu-pembeli.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 9600.0,
+   "y": 2043.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s15-r06-keyakinan-rendah.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 0,
+   "y": 3477.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s16-r07-tanpa-video.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 1600.0,
+   "y": 3477.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s17-r02-pemeriksaan-gagal.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 3200.0,
+   "y": 3477.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s18-r05-banding-ditolak.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 4800.0,
+   "y": 3477.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s19-r08-selesai.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 6400.0,
+   "y": 3477.672
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s7-masuk.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 0,
+   "y": 5025.344
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s8a-hubungkan-belum.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 1600.0,
+   "y": 5025.344
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/s8b-hubungkan-terhubung.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 3200.0,
+   "y": 5025.344
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/m4-r01-hp.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 0,
+   "y": 6459.344
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/m4-r01-hp.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    3151
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 550.0,
+   "y": 6459.344
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "file.open",
+  "params": {
+   "path": "/home/sz/techleague/design/screens/m3-menu-akun.figcraft"
+  }
+ },
+ {
+  "command": "page.select",
+  "params": {
+   "id": 2971
+  }
+ },
+ {
+  "command": "select.set",
+  "params": {
+   "ids": [
+    2972
+   ]
+  }
+ },
+ {
+  "command": "edit.copy",
+  "params": {}
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ },
+ {
+  "command": "edit.paste",
+  "params": {
+   "parent": 1,
+   "x": 0,
+   "y": 7837.344
+  }
+ },
+ {
+  "command": "file.close",
+  "params": {
+   "index": 1,
+   "force": true
+  }
+ },
+ {
+  "command": "doc.switch",
+  "params": {
+   "index": 0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Kelompok · Alur utama",
+   "text": "Alur utama",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 32,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S1b Antrean retur",
+   "text": "S1b · Antrean retur",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 88
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S2 Kasus R-01",
+   "text": "S2 · Kasus R-01",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 1600.0,
+   "y": 88
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S3 Kasus R-01 + gerbang",
+   "text": "S3 · Kasus R-01 + gerbang",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 3200.0,
+   "y": 88
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S3 viewport 1440x900",
+   "text": "S3 · viewport 1440x900",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 4800.0,
+   "y": 88
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Kelompok · Panel persetujuan",
+   "text": "Panel persetujuan",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 32,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 1909.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S5b R-04 G3 pembeli minta Rp25.600",
+   "text": "S5b · R-04 G3 pembeli minta Rp25.600",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 1997.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S9 R-01 belum terkirim",
+   "text": "S9 · R-01 belum terkirim",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 1600.0,
+   "y": 1997.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S10 R-01 berhasil",
+   "text": "S10 · R-01 berhasil",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 3200.0,
+   "y": 1997.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S11 R-01 kedaluwarsa",
+   "text": "S11 · R-01 kedaluwarsa",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 4800.0,
+   "y": 1997.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S12 R-01 kasus berubah",
+   "text": "S12 · R-01 kasus berubah",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 6400.0,
+   "y": 1997.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S13 R-04 nominal salah",
+   "text": "S13 · R-04 nominal salah",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 8000.0,
+   "y": 1997.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S14 R-04 menunggu balasan pembeli",
+   "text": "S14 · R-04 menunggu balasan pembeli",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 9600.0,
+   "y": 1997.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Kelompok · Kasus khusus",
+   "text": "Kasus khusus",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 32,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 3343.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S15 R-06 keyakinan rendah",
+   "text": "S15 · R-06 keyakinan rendah",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 3431.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S16 R-07 tidak ada video packing",
+   "text": "S16 · R-07 tidak ada video packing",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 1600.0,
+   "y": 3431.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S17 R-02 pemeriksaan gagal",
+   "text": "S17 · R-02 pemeriksaan gagal",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 3200.0,
+   "y": 3431.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S18 R-05 banding ditolak",
+   "text": "S18 · R-05 banding ditolak",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 4800.0,
+   "y": 3431.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S19 R-08 selesai",
+   "text": "S19 · R-08 selesai",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 6400.0,
+   "y": 3431.672
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Kelompok · Masuk dan pengaturan",
+   "text": "Masuk dan pengaturan",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 32,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 4891.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S7 Masuk",
+   "text": "S7 · Masuk",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 4979.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S8a Hubungkan toko (belum terhubung)",
+   "text": "S8a · Hubungkan toko (belum terhubung)",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 1600.0,
+   "y": 4979.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · S8b Hubungkan toko (terhubung)",
+   "text": "S8b · Hubungkan toko (terhubung)",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 3200.0,
+   "y": 4979.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Kelompok · HP",
+   "text": "HP",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 32,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 6325.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · M4a R-01 HP panel tertutup",
+   "text": "M4a · R-01 HP panel tertutup",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 6413.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · M4b R-01 HP panel terbuka",
+   "text": "M4b · R-01 HP panel terbuka",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 550.0,
+   "y": 6413.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Kelompok · Lainnya",
+   "text": "Lainnya",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 32,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 7703.344
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Label · M3 Menu akun",
+   "text": "M3 · Menu akun",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 0,
+   "y": 7791.344
+  }
+ },
+ {
+  "command": "component.detach",
+  "params": {
+   "ids": [
+    4,
+    38,
+    53,
+    57,
+    62,
+    67,
+    82,
+    87,
+    102,
+    107,
+    122,
+    127,
+    145,
+    150,
+    167,
+    172,
+    192,
+    197,
+    216,
+    224,
+    226,
+    357,
+    379,
+    415,
+    418,
+    423,
+    491,
+    505,
+    528,
+    535,
+    542,
+    547,
+    555,
+    561,
+    567,
+    745,
+    767,
+    803,
+    806,
+    811,
+    879,
+    893,
+    916,
+    923,
+    930,
+    935,
+    943,
+    949,
+    955,
+    963,
+    992,
+    994,
+    1203,
+    1225,
+    1261,
+    1264,
+    1269,
+    1337,
+    1351,
+    1374,
+    1381,
+    1388,
+    1393,
+    1401,
+    1407,
+    1413,
+    1421,
+    1450,
+    1452,
+    1661,
+    1683,
+    1719,
+    1722,
+    1727,
+    1795,
+    1810,
+    1833,
+    1838,
+    1843,
+    1853,
+    1859,
+    1865,
+    1874,
+    1876,
+    1881,
+    1886,
+    1893,
+    1922,
+    1924,
+    1926,
+    2145,
+    2167,
+    2203,
+    2206,
+    2211,
+    2279,
+    2294,
+    2317,
+    2324,
+    2331
+   ]
+  }
+ },
+ {
+  "command": "component.detach",
+  "params": {
+   "ids": [
+    2336,
+    2344,
+    2350,
+    2356,
+    2365,
+    2367,
+    2374,
+    2386,
+    2388,
+    2587,
+    2609,
+    2645,
+    2648,
+    2653,
+    2721,
+    2736,
+    2754,
+    2760,
+    2766,
+    2775,
+    2777,
+    2782,
+    2787,
+    2794,
+    2799,
+    2801,
+    2974,
+    2996,
+    3032,
+    3035,
+    3040,
+    3108,
+    3123,
+    3146,
+    3153,
+    3160,
+    3165,
+    3173,
+    3179,
+    3185,
+    3194,
+    3196,
+    3203,
+    3211,
+    3213,
+    3408,
+    3430,
+    3466,
+    3469,
+    3474,
+    3542,
+    3557,
+    3580,
+    3587,
+    3594,
+    3599,
+    3607,
+    3613,
+    3619,
+    3628,
+    3630,
+    3637,
+    3645,
+    3837,
+    3859,
+    3895,
+    3898,
+    3903,
+    3971,
+    3986,
+    4009,
+    4016,
+    4021,
+    4026,
+    4036,
+    4042,
+    4048,
+    4057,
+    4059,
+    4066,
+    4091,
+    4093,
+    4305,
+    4327,
+    4363,
+    4366,
+    4371,
+    4439,
+    4454,
+    4470,
+    4477,
+    4483,
+    4489,
+    4498,
+    4500,
+    4505,
+    4512,
+    4685,
+    4707,
+    4743
+   ]
+  }
+ },
+ {
+  "command": "component.detach",
+  "params": {
+   "ids": [
+    4746,
+    4751,
+    4819,
+    4834,
+    4839,
+    4862,
+    4869,
+    4874,
+    4879,
+    4889,
+    4895,
+    4901,
+    4910,
+    4912,
+    4919,
+    4948,
+    4950,
+    5170,
+    5192,
+    5228,
+    5231,
+    5236,
+    5265,
+    5272,
+    5303,
+    5318,
+    5341,
+    5348,
+    5353,
+    5358,
+    5368,
+    5374,
+    5383,
+    5385,
+    5392,
+    5421,
+    5423,
+    5634,
+    5656,
+    5692,
+    5695,
+    5700,
+    5769,
+    5774,
+    5776,
+    5781,
+    5787,
+    5793,
+    5799,
+    5805,
+    5811,
+    5817,
+    5961,
+    5983,
+    6019,
+    6022,
+    6027,
+    6034,
+    6091,
+    6105,
+    6110,
+    6115,
+    6124,
+    6126,
+    6131,
+    6136,
+    6141,
+    6285,
+    6307,
+    6343,
+    6346,
+    6351,
+    6380,
+    6387,
+    6418,
+    6432,
+    6437,
+    6442,
+    6451,
+    6453,
+    6458,
+    6636,
+    6651,
+    6659,
+    6686,
+    6695,
+    6698,
+    6791,
+    6807,
+    6831,
+    6872,
+    6875,
+    6878,
+    6945,
+    6964,
+    6966,
+    7083,
+    7124,
+    7127,
+    7130
+   ]
+  }
+ },
+ {
+  "command": "component.detach",
+  "params": {
+   "ids": [
+    7197,
+    7229,
+    7231,
+    7360,
+    7394,
+    7409,
+    7413,
+    7418,
+    7423,
+    7438,
+    7443,
+    7458,
+    7463,
+    7478,
+    7483,
+    7501,
+    7506,
+    7523,
+    7528,
+    7548,
+    7553,
+    7572,
+    7580,
+    7582,
+    7584
+   ]
+  }
+ }
+]

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Layar ReturJaga</title>
+<style>
+:root{color-scheme:light;--bg:#FAF8F3;--surf:#FFFFFF;--sunk:#F1EEE7;--line:#E2DED5;--n400:#A8A398;--muted:#6B675E;--n800:#34322D;--ink:#1C1B18;
+--blue:#4285F4;--blueT:#1A73E8;--yelTint:#FEF7E0;--yelT:#B06000;--scrim:rgba(28,27,24,0.8)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif}
+h1,h2{margin:0;font-weight:600}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.bar{position:sticky;top:0;z-index:5;background:var(--surf);border-bottom:1px solid var(--line);padding:16px 32px}
+.bar h1{font-size:24px;line-height:32px}
+.bar p{margin:0;font-size:14px;color:var(--muted)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surf);font-size:14px;font-weight:600;color:var(--n800)}
+.chip span{font-weight:400;color:var(--muted);margin-left:4px}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--surf)}
+.chip[aria-pressed=true] span{color:var(--line)}
+main{padding:24px 32px 48px}
+section{margin-bottom:48px}
+section[hidden]{display:none}
+section h2{font-size:20px;line-height:28px;margin-bottom:12px}
+section h2 span{font-weight:400;color:var(--muted);font-size:14px;margin-left:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--min,320px),1fr));gap:24px}
+figure{margin:0;background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:12px}
+.thumb{display:block;width:100%;aspect-ratio:4/3;padding:0;border:0;border-radius:4px;background:var(--sunk);overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.none{display:grid;place-items:center;width:100%;height:100%;font-size:14px;color:var(--muted)}
+figcaption{margin-top:12px;font-size:14px;color:var(--n800)}
+figcaption b{display:block;font-weight:600;color:var(--ink);font-size:16px}
+.tag{display:inline-block;margin-top:4px;padding:0 8px;border-radius:999px;background:var(--yelTint);color:var(--yelT);font-size:12px;font-weight:600;line-height:20px}
+.tag.err{background:var(--sunk);color:var(--n800)}
+#lb{position:fixed;inset:0;z-index:20;background:var(--scrim);display:flex;flex-direction:column}
+#lb[hidden]{display:none}
+.lbbar{display:flex;gap:16px;align-items:center;padding:12px 16px;background:var(--surf);border-bottom:1px solid var(--line)}
+.lbbar .t{flex:1;font-size:14px;color:var(--n800)}
+.lbbar .t b{font-weight:600;color:var(--ink)}
+.lbbar button,.lbbar a{height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surf);font-size:14px;font-weight:600;color:var(--n800);display:inline-flex;align-items:center;text-decoration:none}
+.lbbody{flex:1;overflow:auto;padding:24px;display:flex}
+.lbbody img{margin:auto;display:block;background:var(--surf);max-width:none;flex:none}
+.lbbody img.fit{max-width:100%;height:auto}
+.empty{padding:48px 0;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="bar"><h1>Layar ReturJaga</h1><p id="meta"></p>
+<nav class="filters" id="filters" aria-label="Saring kelompok"></nav></header>
+<main id="main"></main>
+<div id="lb" hidden role="dialog" aria-modal="true" aria-label="Pratinjau layar">
+<div class="lbbar"><button id="prev" type="button" aria-label="Layar sebelumnya">&larr;</button><button id="next" type="button" aria-label="Layar berikutnya">&rarr;</button>
+<div class="t" id="cap"></div><button id="fit" type="button">Pas layar</button><a id="raw" target="_blank" rel="noopener">Buka PNG</a><button id="close" type="button">Tutup (Esc)</button></div>
+<div class="lbbody" id="body"></div></div>
+<script id="data" type="application/json">{"generated": "12 Des 2026, 18.07", "groups": [{"name": "Alur utama", "count": 4, "min": 320}, {"name": "Panel persetujuan", "count": 7, "min": 320}, {"name": "Kasus khusus", "count": 5, "min": 320}, {"name": "Masuk dan pengaturan", "count": 3, "min": 320}, {"name": "HP", "count": 1, "min": 200}, {"name": "Lainnya", "count": 1, "min": 320}], "screens": [{"stem": "s1-antrean", "group": "Alur utama", "code": "S1b", "name": "Antrean retur", "label": "S1b · Antrean retur", "png": "../screens/s1-antrean.png", "w": 1440, "h": 1358, "stale": false, "problems": []}, {"stem": "s2-berkas-r01", "group": "Alur utama", "code": "S2", "name": "Kasus R-01", "label": "S2 · Kasus R-01", "png": "../screens/s2-berkas-r01.png", "w": 1440, "h": 1114, "stale": false, "problems": []}, {"stem": "s3-berkas-r01-g2", "group": "Alur utama", "code": "S3", "name": "Kasus R-01 + gerbang", "label": "S3 · Kasus R-01 + gerbang", "png": "../screens/s3-berkas-r01-g2.png", "w": 1440, "h": 1376, "stale": false, "problems": []}, {"stem": "s3-viewport", "group": "Alur utama", "code": "S3", "name": "viewport 1440x900", "label": "S3 · viewport 1440x900", "png": "../screens/s3-viewport.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s5b-r04-g3", "group": "Panel persetujuan", "code": "S5b", "name": "R-04 G3 pembeli minta Rp25.600", "label": "S5b · R-04 G3 pembeli minta Rp25.600", "png": "../screens/s5b-r04-g3.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s9-r01-belum-terkirim", "group": "Panel persetujuan", "code": "S9", "name": "R-01 belum terkirim", "label": "S9 · R-01 belum terkirim", "png": "../screens/s9-r01-belum-terkirim.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s10-r01-berhasil", "group": "Panel persetujuan", "code": "S10", "name": "R-01 berhasil", "label": "S10 · R-01 berhasil", "png": "../screens/s10-r01-berhasil.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s11-r01-kedaluwarsa", "group": "Panel persetujuan", "code": "S11", "name": "R-01 kedaluwarsa", "label": "S11 · R-01 kedaluwarsa", "png": "../screens/s11-r01-kedaluwarsa.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s12-r01-kasus-berubah", "group": "Panel persetujuan", "code": "S12", "name": "R-01 kasus berubah", "label": "S12 · R-01 kasus berubah", "png": "../screens/s12-r01-kasus-berubah.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s13-r04-nominal-salah", "group": "Panel persetujuan", "code": "S13", "name": "R-04 nominal salah", "label": "S13 · R-04 nominal salah", "png": "../screens/s13-r04-nominal-salah.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s14-r04-menunggu-pembeli", "group": "Panel persetujuan", "code": "S14", "name": "R-04 menunggu balasan pembeli", "label": "S14 · R-04 menunggu balasan pembeli", "png": "../screens/s14-r04-menunggu-pembeli.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s15-r06-keyakinan-rendah", "group": "Kasus khusus", "code": "S15", "name": "R-06 keyakinan rendah", "label": "S15 · R-06 keyakinan rendah", "png": "../screens/s15-r06-keyakinan-rendah.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s16-r07-tanpa-video", "group": "Kasus khusus", "code": "S16", "name": "R-07 tidak ada video packing", "label": "S16 · R-07 tidak ada video packing", "png": "../screens/s16-r07-tanpa-video.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s17-r02-pemeriksaan-gagal", "group": "Kasus khusus", "code": "S17", "name": "R-02 pemeriksaan gagal", "label": "S17 · R-02 pemeriksaan gagal", "png": "../screens/s17-r02-pemeriksaan-gagal.png", "w": 1440, "h": 1014, "stale": false, "problems": []}, {"stem": "s18-r05-banding-ditolak", "group": "Kasus khusus", "code": "S18", "name": "R-05 banding ditolak", "label": "S18 · R-05 banding ditolak", "png": "../screens/s18-r05-banding-ditolak.png", "w": 1440, "h": 972, "stale": false, "problems": []}, {"stem": "s19-r08-selesai", "group": "Kasus khusus", "code": "S19", "name": "R-08 selesai", "label": "S19 · R-08 selesai", "png": "../screens/s19-r08-selesai.png", "w": 1440, "h": 796, "stale": false, "problems": []}, {"stem": "s7-masuk", "group": "Masuk dan pengaturan", "code": "S7", "name": "Masuk", "label": "S7 · Masuk", "png": "../screens/s7-masuk.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s8a-hubungkan-belum", "group": "Masuk dan pengaturan", "code": "S8a", "name": "Hubungkan toko (belum terhubung)", "label": "S8a · Hubungkan toko (belum terhubung)", "png": "../screens/s8a-hubungkan-belum.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "s8b-hubungkan-terhubung", "group": "Masuk dan pengaturan", "code": "S8b", "name": "Hubungkan toko (terhubung)", "label": "S8b · Hubungkan toko (terhubung)", "png": "../screens/s8b-hubungkan-terhubung.png", "w": 1440, "h": 900, "stale": false, "problems": []}, {"stem": "m4-r01-hp", "group": "HP", "code": "M4", "name": "R-01 di HP", "label": "M4 · R-01 di HP", "png": "../screens/m4-r01-hp.png", "w": 860, "h": 844, "stale": false, "problems": []}, {"stem": "m3-menu-akun", "group": "Lainnya", "code": "M3", "name": "Menu akun", "label": "M3 · Menu akun", "png": "../screens/m3-menu-akun.png", "w": 1440, "h": 1358, "stale": false, "problems": []}]}</script>
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('data').textContent), S = D.screens, filter = 'all', cur = -1, opener = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+  function tags(s) {
+    var t = '';
+    if (s.stale) t += '<span class="tag">perlu render ulang</span> ';
+    if (!s.png) t += '<span class="tag err">tanpa PNG</span> ';
+    if (s.problems.length && s.png) t += '<span class="tag err">' + esc(s.problems.join(', ')) + '</span>';
+    return t;
+  }
+  function draw() {
+    var main = $('main'), h = '';
+    D.groups.forEach(function (g) {
+      var items = S.map(function (s, i) { return [s, i]; }).filter(function (p) { return p[0].group === g.name; });
+      h += '<section data-g="' + esc(g.name) + '"><h2>' + esc(g.name) + '<span>' + items.length + ' layar</span></h2><div class="grid" style="--min:' + g.min + 'px">';
+      items.forEach(function (p) {
+        var s = p[0];
+        h += '<figure><button class="thumb" type="button" data-i="' + p[1] + '" aria-label="Lihat ' + esc(s.label) + '">' +
+          (s.png ? '<img loading="lazy" src="' + esc(s.png) + '" alt="' + esc(s.label) + '">' : '<span class="none">Tanpa PNG</span>') +
+          '</button><figcaption><b>' + esc(s.code) + '</b>' + esc(s.name) + '<br>' + tags(s) + '</figcaption></figure>';
+      });
+      h += '</div></section>';
+    });
+    main.innerHTML = h;
+    var f = '<button class="chip" type="button" data-f="all" aria-pressed="true">Semua<span>' + S.length + '</span></button>';
+    D.groups.forEach(function (g) { f += '<button class="chip" type="button" data-f="' + esc(g.name) + '" aria-pressed="false">' + esc(g.name) + '<span>' + g.count + '</span></button>'; });
+    $('filters').innerHTML = f;
+    var stale = S.filter(function (s) { return s.stale; }).length, none = S.filter(function (s) { return !s.png; }).length;
+    $('meta').textContent = S.length + ' layar, dibuat ' + D.generated + (stale ? ', ' + stale + ' perlu render ulang' : '') + (none ? ', ' + none + ' tanpa PNG' : '') + '.';
+    apply();
+  }
+  function apply() {
+    document.querySelectorAll('.chip').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-f') === filter)); });
+    document.querySelectorAll('section').forEach(function (s) { s.hidden = !(filter === 'all' || s.getAttribute('data-g') === filter); });
+  }
+  function visible() { return S.map(function (s, i) { return i; }).filter(function (i) { return filter === 'all' || S[i].group === filter; }); }
+  function show(i) {
+    cur = i; var s = S[i], v = visible(), pos = v.indexOf(i) + 1;
+    $('cap').innerHTML = '<b>' + esc(s.label) + '</b> &middot; ' + (s.w ? s.w + '&times;' + s.h + ' px &middot; ' : '') + pos + ' / ' + v.length + (s.stale ? ' &middot; perlu render ulang (PNG lebih lama daripada JSON)' : '');
+    $('body').innerHTML = s.png ? '<img src="' + esc(s.png) + '" alt="' + esc(s.label) + '">' : '<p class="empty">Layar ini belum punya PNG.</p>';
+    $('raw').style.display = s.png ? '' : 'none'; if (s.png) $('raw').href = s.png;
+    $('fit').textContent = 'Pas layar';
+  }
+  function open(i) { opener = document.activeElement; $('lb').hidden = false; show(i); $('close').focus(); }
+  function close() { $('lb').hidden = true; cur = -1; if (opener) opener.focus(); }
+  function step(d) { var v = visible(), p = v.indexOf(cur); if (p < 0) return; show(v[(p + d + v.length) % v.length]); }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-i],[data-f]') : null;
+    if (t && t.hasAttribute('data-i')) return open(+t.getAttribute('data-i'));
+    if (t && t.hasAttribute('data-f')) { filter = t.getAttribute('data-f'); return apply(); }
+    if (e.target === $('lb') || e.target === $('body')) close();
+  });
+  $('close').addEventListener('click', close); $('prev').addEventListener('click', function () { step(-1); }); $('next').addEventListener('click', function () { step(1); });
+  $('fit').addEventListener('click', function () { var im = $('body').querySelector('img'); if (!im) return; var f = im.classList.toggle('fit'); this.textContent = f ? 'Ukuran asli' : 'Pas layar'; });
+  document.addEventListener('keydown', function (e) {
+    if ($('lb').hidden) return;
+    if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+    else if (e.key === 'Tab') { var f = [].slice.call($('lb').querySelectorAll('button,a')).filter(function (x) { return x.offsetParent; }), a = f[0], z = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
+  });
+  draw();
+})();
+</script>
+</body>
+</html>

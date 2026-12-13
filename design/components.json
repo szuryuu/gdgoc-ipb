@@ -1,0 +1,2220 @@
+[
+ {
+  "command": "file.new",
+  "params": {}
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "Background",
+   "width": 1440,
+   "height": 4000,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "fixed"
+   },
+   "x": 0,
+   "y": 0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Title",
+   "text": "Komponen Dasar",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 24,
+    "fontWeight": 600,
+    "fill": "#1C1B18",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 48
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "Sub",
+   "text": "Tech League SoftDev — komponen UI, semua nilai dari design/tokens.json",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 84
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionTitle",
+   "text": "Button",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 600,
+    "fill": "#34322D",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 136
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionCaption",
+   "text": "State · 5 varian · tinggi 48 · pill · lebar mengikuti teks · property Label · Danger (v4): hanya untuk aksi destruktif di Modal Bahaya",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 12,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 240,
+   "y": 138
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "State=Primary",
+   "width": 132,
+   "height": 48,
+   "props": {
+    "fill": "#4285F4",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     24,
+     0,
+     24
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Simpan",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "fill": "#FFFFFF",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 64,
+   "y": 168
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "State=Approve",
+   "width": 132,
+   "height": 48,
+   "props": {
+    "fill": "#34A853",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     24,
+     0,
+     24
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Setujui",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "fill": "#FFFFFF",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 464,
+   "y": 168
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "State=Reject",
+   "width": 132,
+   "height": 48,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     24,
+     0,
+     24
+    ],
+    "stroke": "#EA4335",
+    "strokeWeight": 1,
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Tolak",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "fill": "#C5221F",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 864,
+   "y": 168
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "State=Neutral",
+   "width": 132,
+   "height": 48,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     24,
+     0,
+     24
+    ],
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Ubah",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 1264,
+   "y": 168
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "State=Danger",
+   "width": 132,
+   "height": 48,
+   "props": {
+    "fill": "#EA4335",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     24,
+     0,
+     24
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Putus koneksi",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "fill": "#FFFFFF",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 1664,
+   "y": 168
+  }
+ },
+ {
+  "command": "component.combineVariants",
+  "params": {
+   "ids": [
+    7,
+    9,
+    11,
+    13,
+    15
+   ]
+  }
+ },
+ {
+  "command": "object.rename",
+  "params": {
+   "ids": [
+    17
+   ],
+   "name": "Button"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    17
+   ],
+   "fill": "none",
+   "stroke": "none",
+   "layout": "horizontal",
+   "gap": 32,
+   "padding": 24,
+   "cornerRadius": 0,
+   "sizingH": "hug",
+   "sizingV": "hug",
+   "crossAlign": "min"
+  }
+ },
+ {
+  "command": "component.addProperty",
+  "params": {
+   "id": 17,
+   "name": "Label",
+   "type": "text",
+   "default": "Simpan"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 8,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 10,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 12,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 14,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 16,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 17,
+   "fields": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionTitle",
+   "text": "StatusBadge",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 600,
+    "fill": "#34322D",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 304.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionCaption",
+   "text": "Status · 6 varian (Neutral, v4: Kedaluwarsa dan Dibatalkan) · pill · tint + text-on-light · lebar mengikuti teks · property Label",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 12,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 240,
+   "y": 306.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Running",
+   "width": 84,
+   "height": 24,
+   "props": {
+    "fill": "#E8F0FE",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     12,
+     0,
+     12
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Berjalan",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#1A73E8",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 64,
+   "y": 336.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Pending",
+   "width": 84,
+   "height": 24,
+   "props": {
+    "fill": "#FEF7E0",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     12,
+     0,
+     12
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Menunggu",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#B06000",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 464,
+   "y": 336.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Approved",
+   "width": 84,
+   "height": 24,
+   "props": {
+    "fill": "#E6F4EA",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     12,
+     0,
+     12
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Disetujui",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#188038",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 864,
+   "y": 336.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Rejected",
+   "width": 84,
+   "height": 24,
+   "props": {
+    "fill": "#FCE8E6",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     12,
+     0,
+     12
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Ditolak",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#C5221F",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 1264,
+   "y": 336.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Failed",
+   "width": 84,
+   "height": 24,
+   "props": {
+    "fill": "#FCE8E6",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     12,
+     0,
+     12
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Gagal",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#C5221F",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 1664,
+   "y": 336.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Neutral",
+   "width": 84,
+   "height": 24,
+   "props": {
+    "fill": "#F1EEE7",
+    "sizingH": "hug",
+    "sizingV": "fixed",
+    "layout": "horizontal",
+    "padding": [
+     0,
+     12,
+     0,
+     12
+    ],
+    "cornerRadius": 999,
+    "mainAlign": "center",
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Kedaluwarsa",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 2064,
+   "y": 336.0
+  }
+ },
+ {
+  "command": "component.combineVariants",
+  "params": {
+   "ids": [
+    20,
+    22,
+    24,
+    26,
+    28,
+    30
+   ]
+  }
+ },
+ {
+  "command": "object.rename",
+  "params": {
+   "ids": [
+    32
+   ],
+   "name": "StatusBadge"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    32
+   ],
+   "fill": "none",
+   "stroke": "none",
+   "layout": "horizontal",
+   "gap": 32,
+   "padding": 24,
+   "cornerRadius": 0,
+   "sizingH": "hug",
+   "sizingV": "hug",
+   "crossAlign": "min"
+  }
+ },
+ {
+  "command": "component.addProperty",
+  "params": {
+   "id": 32,
+   "name": "Label",
+   "type": "text",
+   "default": "Berjalan"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 21,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 23,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 25,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 27,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 29,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 31,
+   "property": "Label",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 32,
+   "fields": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionTitle",
+   "text": "StepItem",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 600,
+    "fill": "#34322D",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 448.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionCaption",
+   "text": "Status · 4 varian · nomor, judul, tool (mono), StatusBadge · property Nomor, Judul, Tool",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 12,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 240,
+   "y": 450.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Running",
+   "width": 300,
+   "height": 76,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "horizontal",
+    "gap": 12,
+    "padding": 16,
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 8,
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "frame",
+     "name": "Nomor",
+     "width": 24,
+     "height": 24,
+     "props": {
+      "fill": "#E8F0FE",
+      "sizingH": "fixed",
+      "sizingV": "fixed",
+      "layout": "horizontal",
+      "cornerRadius": 999,
+      "mainAlign": "center",
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "NomorTeks",
+       "text": "1",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 12,
+        "fontWeight": 600,
+        "fill": "#1A73E8",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Body",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "gap": 4
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "Judul",
+       "text": "Baca aturan desain",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 14,
+        "fontWeight": 600,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "Tool",
+       "text": "file.read",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#6B675E",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    }
+   ],
+   "x": 64,
+   "y": 480.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Waiting",
+   "width": 300,
+   "height": 76,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "horizontal",
+    "gap": 12,
+    "padding": 16,
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 8,
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "frame",
+     "name": "Nomor",
+     "width": 24,
+     "height": 24,
+     "props": {
+      "fill": "#FEF7E0",
+      "sizingH": "fixed",
+      "sizingV": "fixed",
+      "layout": "horizontal",
+      "cornerRadius": 999,
+      "mainAlign": "center",
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "NomorTeks",
+       "text": "2",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 12,
+        "fontWeight": 600,
+        "fill": "#B06000",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Body",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "gap": 4
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "Judul",
+       "text": "Ubah tokens.json",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 14,
+        "fontWeight": 600,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "Tool",
+       "text": "file.write",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#6B675E",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    }
+   ],
+   "x": 464,
+   "y": 480.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Done",
+   "width": 300,
+   "height": 76,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "horizontal",
+    "gap": 12,
+    "padding": 16,
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 8,
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "frame",
+     "name": "Nomor",
+     "width": 24,
+     "height": 24,
+     "props": {
+      "fill": "#E6F4EA",
+      "sizingH": "fixed",
+      "sizingV": "fixed",
+      "layout": "horizontal",
+      "cornerRadius": 999,
+      "mainAlign": "center",
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "NomorTeks",
+       "text": "3",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 12,
+        "fontWeight": 600,
+        "fill": "#188038",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Body",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "gap": 4
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "Judul",
+       "text": "Render pratinjau",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 14,
+        "fontWeight": 600,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "Tool",
+       "text": "figcraft.render",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#6B675E",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    }
+   ],
+   "x": 864,
+   "y": 480.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Status=Failed",
+   "width": 300,
+   "height": 76,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "horizontal",
+    "gap": 12,
+    "padding": 16,
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 8,
+    "crossAlign": "center"
+   },
+   "children": [
+    {
+     "type": "frame",
+     "name": "Nomor",
+     "width": 24,
+     "height": 24,
+     "props": {
+      "fill": "#FCE8E6",
+      "sizingH": "fixed",
+      "sizingV": "fixed",
+      "layout": "horizontal",
+      "cornerRadius": 999,
+      "mainAlign": "center",
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "NomorTeks",
+       "text": "4",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 12,
+        "fontWeight": 600,
+        "fill": "#C5221F",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Body",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "gap": 4
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "Judul",
+       "text": "Kirim perubahan",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 14,
+        "fontWeight": 600,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "Tool",
+       "text": "git.push",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#6B675E",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    }
+   ],
+   "x": 1264,
+   "y": 480.0
+  }
+ },
+ {
+  "command": "component.combineVariants",
+  "params": {
+   "ids": [
+    35,
+    41,
+    47,
+    53
+   ]
+  }
+ },
+ {
+  "command": "object.rename",
+  "params": {
+   "ids": [
+    59
+   ],
+   "name": "StepItem"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    59
+   ],
+   "fill": "none",
+   "stroke": "none",
+   "layout": "horizontal",
+   "gap": 32,
+   "padding": 24,
+   "cornerRadius": 0,
+   "sizingH": "hug",
+   "sizingV": "hug",
+   "crossAlign": "min"
+  }
+ },
+ {
+  "command": "component.addProperty",
+  "params": {
+   "id": 59,
+   "name": "Nomor",
+   "type": "text",
+   "default": "1"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 37,
+   "property": "Nomor",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 43,
+   "property": "Nomor",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 49,
+   "property": "Nomor",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 55,
+   "property": "Nomor",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.addProperty",
+  "params": {
+   "id": 59,
+   "name": "Judul",
+   "type": "text",
+   "default": "Baca aturan desain"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 39,
+   "property": "Judul",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 45,
+   "property": "Judul",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 51,
+   "property": "Judul",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 57,
+   "property": "Judul",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.addProperty",
+  "params": {
+   "id": 59,
+   "name": "Tool",
+   "type": "text",
+   "default": "file.read"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 40,
+   "property": "Tool",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 46,
+   "property": "Tool",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 52,
+   "property": "Tool",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "component.bindProperty",
+  "params": {
+   "layer": 58,
+   "property": "Tool",
+   "field": "characters"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 32,
+   "parent": 35
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    60
+   ],
+   "properties": {
+    "Status": "Running",
+    "Label": "Berjalan"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 32,
+   "parent": 41
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    62
+   ],
+   "properties": {
+    "Status": "Pending",
+    "Label": "Menunggu"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 32,
+   "parent": 47
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    64
+   ],
+   "properties": {
+    "Status": "Approved",
+    "Label": "Selesai"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 32,
+   "parent": 53
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    66
+   ],
+   "properties": {
+    "Status": "Failed",
+    "Label": "Gagal"
+   }
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 59,
+   "fields": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionTitle",
+   "text": "ApprovalPanel",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 600,
+    "fill": "#34322D",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 642.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionCaption",
+   "text": "1 komponen · tint.yellow · aksi, target, ringkasan, bisa/tidak bisa ditarik kembali, 3 tombol (instance Button)",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 12,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 240,
+   "y": 644.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "ApprovalPanel",
+   "width": 520,
+   "height": 240,
+   "props": {
+    "fill": "#FEF7E0",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "gap": 12,
+    "padding": 16,
+    "cornerRadius": 8
+   },
+   "children": [
+    {
+     "type": "frame",
+     "name": "Header",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "horizontal",
+      "gap": 8,
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Icon triangle-alert",
+       "width": 20,
+       "height": 20,
+       "props": {
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "clip": false
+       },
+       "children": [
+        {
+         "type": "vector",
+         "name": "lucide/triangle-alert",
+         "x": 0,
+         "y": 0,
+         "path": "M 18.1083 15 l -6.6667 -11.6667 a 1.6667 1.6667 0 0 0 -2.9 0 l -6.6667 11.6667 A 1.6667 1.6667 0 0 0 3.3333 17.5 h 13.3333 a 1.6667 1.6667 0 0 0 1.4417 -2.5 M 10 7.5 v 3.3333 M 10 14.1667 h 0.0083",
+         "props": {
+          "fill": "none",
+          "stroke": "#B06000",
+          "strokeWeight": 2,
+          "strokeCap": "round",
+          "strokeJoin": "round"
+         }
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "name": "Action",
+       "text": "Butuh persetujuan kamu",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 14,
+        "fontWeight": 600,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Target",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "gap": 4
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "TargetLabel",
+       "text": "Target",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 12,
+        "fontWeight": 400,
+        "fill": "#6B675E",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "TargetValue",
+       "text": "design/tokens.json",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "frame",
+     "name": "Summary",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "gap": 4
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "SummaryLabel",
+       "text": "Perubahan",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 12,
+        "fontWeight": 400,
+        "fill": "#6B675E",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "SummaryBody",
+       "text": "Menambah 12 token warna ke color.brand. File cadangan dibuat otomatis.",
+       "props": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#34322D",
+        "textAutoResize": "height",
+        "sizingH": "fill"
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "name": "CancelStatus",
+     "text": "Tidak bisa ditarik kembali",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#C5221F",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "ActionsRow",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "horizontal",
+      "gap": 12,
+      "crossAlign": "center"
+     }
+    }
+   ],
+   "x": 64,
+   "y": 674.0
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 17,
+   "parent": 82
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    83
+   ],
+   "properties": {
+    "State": "Approve",
+    "Label": "Tulis perubahan"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 17,
+   "parent": 82
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    85
+   ],
+   "properties": {
+    "State": "Neutral",
+    "Label": "Ubah dulu"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 17,
+   "parent": 82
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    87
+   ],
+   "properties": {
+    "State": "Reject",
+    "Label": "Batal"
+   }
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 70,
+   "fields": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionTitle",
+   "text": "LogEntry",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 600,
+    "fill": "#34322D",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 951.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionCaption",
+   "text": "State · 2 varian · semua mono · error tampil apa adanya",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 12,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 240,
+   "y": 953.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "State=Ok",
+   "width": 380,
+   "height": 114,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "gap": 8,
+    "padding": 12,
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 8
+   },
+   "children": [
+    {
+     "type": "frame",
+     "name": "Row1",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "horizontal",
+      "gap": 8,
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "Time",
+       "text": "14:02:11",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#A8A398",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "ToolName",
+       "text": "file.write",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 600,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "name": "Input",
+     "text": "path: src/app.ts · baris: 12",
+     "props": {
+      "fontFamily": "JetBrains Mono",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#6B675E",
+      "textAutoResize": "height",
+      "sizingH": "fill"
+     }
+    },
+    {
+     "type": "text",
+     "name": "Result",
+     "text": "ok — file tertulis (2,1 KB)",
+     "props": {
+      "fontFamily": "JetBrains Mono",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#188038",
+      "textAutoResize": "height",
+      "sizingH": "fill"
+     }
+    },
+    {
+     "type": "text",
+     "name": "Duration",
+     "text": "durasi 340 ms",
+     "props": {
+      "fontFamily": "JetBrains Mono",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#A8A398",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 64,
+   "y": 983.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "State=Error",
+   "width": 380,
+   "height": 114,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "gap": 8,
+    "padding": 12,
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 8
+   },
+   "children": [
+    {
+     "type": "frame",
+     "name": "Row1",
+     "width": 100,
+     "height": 100,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "horizontal",
+      "gap": 8,
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "Time",
+       "text": "14:03:45",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#A8A398",
+        "textAutoResize": "widthAndHeight"
+       }
+      },
+      {
+       "type": "text",
+       "name": "ToolName",
+       "text": "git.push",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 600,
+        "fill": "#1C1B18",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "name": "Input",
+     "text": "remote: github.com/techleague/softdev",
+     "props": {
+      "fontFamily": "JetBrains Mono",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#6B675E",
+      "textAutoResize": "height",
+      "sizingH": "fill"
+     }
+    },
+    {
+     "type": "text",
+     "name": "Result",
+     "text": "error — ditolak: bukan pemilik branch",
+     "props": {
+      "fontFamily": "JetBrains Mono",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#C5221F",
+      "textAutoResize": "height",
+      "sizingH": "fill"
+     }
+    },
+    {
+     "type": "text",
+     "name": "Duration",
+     "text": "durasi 1,2 s",
+     "props": {
+      "fontFamily": "JetBrains Mono",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#A8A398",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 464,
+   "y": 983.0
+  }
+ },
+ {
+  "command": "component.combineVariants",
+  "params": {
+   "ids": [
+    91,
+    98
+   ]
+  }
+ },
+ {
+  "command": "object.rename",
+  "params": {
+   "ids": [
+    105
+   ],
+   "name": "LogEntry"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    105
+   ],
+   "fill": "none",
+   "stroke": "none",
+   "layout": "horizontal",
+   "gap": 32,
+   "padding": 24,
+   "cornerRadius": 0,
+   "sizingH": "hug",
+   "sizingV": "hug",
+   "crossAlign": "min"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 105,
+   "fields": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionTitle",
+   "text": "TextInput",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 600,
+    "fill": "#34322D",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 1193.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionCaption",
+   "text": "1 komponen · label 12 px · radius 8 · border neutral.200",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 12,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 240,
+   "y": 1195.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "TextInput",
+   "width": 320,
+   "height": 72,
+   "props": {
+    "fill": "none",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "gap": 8
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Label",
+     "text": "Nama file",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 12,
+      "fontWeight": 600,
+      "fill": "#34322D",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "Input",
+     "width": 320,
+     "height": 48,
+     "props": {
+      "fill": "#FFFFFF",
+      "sizingH": "fill",
+      "sizingV": "fixed",
+      "layout": "horizontal",
+      "padding": [
+       0,
+       12,
+       0,
+       12
+      ],
+      "stroke": "#E2DED5",
+      "strokeWeight": 1,
+      "cornerRadius": 8,
+      "crossAlign": "center"
+     },
+     "children": [
+      {
+       "type": "text",
+       "name": "Placeholder",
+       "text": "contoh: docs/panduan.md",
+       "props": {
+        "fontFamily": "JetBrains Mono",
+        "fontSize": 14,
+        "fontWeight": 400,
+        "fill": "#A8A398",
+        "textAutoResize": "widthAndHeight"
+       }
+      }
+     ]
+    }
+   ],
+   "x": 64,
+   "y": 1225.0
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 108,
+   "fields": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionTitle",
+   "text": "Card",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 14,
+    "fontWeight": 600,
+    "fill": "#34322D",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 64,
+   "y": 1336.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "text",
+   "name": "SectionCaption",
+   "text": "1 komponen · radius 8 · border 1 px · padding 16",
+   "props": {
+    "fontFamily": "Plus Jakarta Sans",
+    "fontSize": 12,
+    "fontWeight": 400,
+    "fill": "#6B675E",
+    "textAutoResize": "widthAndHeight"
+   },
+   "x": 240,
+   "y": 1338.0
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "component",
+   "name": "Card",
+   "width": 320,
+   "height": 136,
+   "props": {
+    "fill": "#FFFFFF",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "gap": 8,
+    "padding": 16,
+    "stroke": "#E2DED5",
+    "strokeWeight": 1,
+    "cornerRadius": 8
+   },
+   "children": [
+    {
+     "type": "text",
+     "name": "Title",
+     "text": "Ringkasan eksekusi",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 600,
+      "fill": "#1C1B18",
+      "textAutoResize": "widthAndHeight"
+     }
+    },
+    {
+     "type": "text",
+     "name": "Body",
+     "text": "12 langkah selesai, 1 gagal. Perubahan pada 4 file, 2 menunggu persetujuan.",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#6B675E",
+      "textAutoResize": "height",
+      "sizingH": "fill"
+     }
+    },
+    {
+     "type": "text",
+     "name": "Footer",
+     "text": "12 langkah · 3 menit 40 detik",
+     "props": {
+      "fontFamily": "Plus Jakarta Sans",
+      "fontSize": 14,
+      "fontWeight": 400,
+      "fill": "#A8A398",
+      "textAutoResize": "widthAndHeight"
+     }
+    }
+   ],
+   "x": 64,
+   "y": 1368.0
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 114,
+   "fields": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    2
+   ],
+   "height": 1554.0
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ }
+]

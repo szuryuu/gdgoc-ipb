@@ -1,0 +1,1202 @@
+[
+ {
+  "command": "component.list",
+  "params": {}
+ },
+ {
+  "command": "page.add",
+  "params": {
+   "name": "S1 Antrean"
+  }
+ },
+ {
+  "command": "page.setBackground",
+  "params": {
+   "color": "#FAF8F3"
+  }
+ },
+ {
+  "command": "node.create",
+  "params": {
+   "type": "frame",
+   "name": "S1b Antrean retur",
+   "width": 1440,
+   "height": 900,
+   "props": {
+    "fill": "#FAF8F3",
+    "sizingH": "fixed",
+    "sizingV": "hug",
+    "layout": "vertical",
+    "crossAlign": "center"
+   },
+   "x": 0,
+   "y": 0,
+   "children": [
+    {
+     "type": "frame",
+     "name": "SlotHeader",
+     "width": 1376,
+     "height": 65,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical"
+     }
+    },
+    {
+     "type": "frame",
+     "name": "Isi",
+     "width": 1376,
+     "height": 800,
+     "props": {
+      "fill": "none",
+      "sizingH": "fill",
+      "sizingV": "hug",
+      "layout": "vertical",
+      "padding": [
+       24,
+       32,
+       48,
+       32
+      ],
+      "maxWidth": 1376
+     },
+     "children": [
+      {
+       "type": "frame",
+       "name": "Antrean",
+       "width": 1200,
+       "height": 800,
+       "props": {
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "hug",
+        "layout": "vertical",
+        "gap": 32
+       },
+       "children": [
+        {
+         "type": "frame",
+         "name": "Kepala",
+         "width": 1200,
+         "height": 80,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 8
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "Judul",
+           "text": "Antrean retur",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 32,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "widthAndHeight"
+           }
+          },
+          {
+           "type": "text",
+           "name": "Ringkasan",
+           "text": "5 retur menunggu keputusanmu, 1 di antaranya tinggal kurang dari 2 jam.",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 16,
+            "fontWeight": 400,
+            "fill": "#34322D",
+            "textAutoResize": "height",
+            "sizingH": "fill"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Grup Paling mendesak",
+         "width": 1200,
+         "height": 200,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 12
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "GrupJudul Paling mendesak",
+           "text": "Paling mendesak",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 20,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "widthAndHeight"
+           }
+          },
+          {
+           "type": "frame",
+           "name": "SlotHero",
+           "width": 1200,
+           "height": 182,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical"
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Grup Perlu keputusanmu (4)",
+         "width": 1200,
+         "height": 200,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 12
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "GrupJudul Perlu keputusanmu (4)",
+           "text": "Perlu keputusanmu (4)",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 20,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "widthAndHeight"
+           }
+          },
+          {
+           "type": "frame",
+           "name": "RowsPerlu",
+           "width": 1200,
+           "height": 160,
+           "props": {
+            "fill": "#FFFFFF",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "stroke": "#E2DED5",
+            "strokeWeight": 1,
+            "cornerRadius": 8,
+            "clip": true
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Grup Sedang diproses (2)",
+         "width": 1200,
+         "height": 200,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 12
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "GrupJudul Sedang diproses (2)",
+           "text": "Sedang diproses (2)",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 20,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "widthAndHeight"
+           }
+          },
+          {
+           "type": "frame",
+           "name": "RowsProses",
+           "width": 1200,
+           "height": 160,
+           "props": {
+            "fill": "#FFFFFF",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "stroke": "#E2DED5",
+            "strokeWeight": 1,
+            "cornerRadius": 8,
+            "clip": true
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "Grup Selesai (1)",
+         "width": 1200,
+         "height": 200,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "gap": 12
+         },
+         "children": [
+          {
+           "type": "text",
+           "name": "GrupJudul Selesai (1)",
+           "text": "Selesai (1)",
+           "props": {
+            "fontFamily": "Plus Jakarta Sans",
+            "fontSize": 20,
+            "fontWeight": 600,
+            "fill": "#1C1B18",
+            "textAutoResize": "widthAndHeight"
+           }
+          },
+          {
+           "type": "frame",
+           "name": "RowsSelesai",
+           "width": 1200,
+           "height": 160,
+           "props": {
+            "fill": "#FFFFFF",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical",
+            "stroke": "#E2DED5",
+            "strokeWeight": 1,
+            "cornerRadius": 8,
+            "clip": true
+           }
+          }
+         ]
+        },
+        {
+         "type": "frame",
+         "name": "InstallWrap",
+         "width": 1200,
+         "height": 96,
+         "props": {
+          "fill": "none",
+          "sizingH": "fill",
+          "sizingV": "hug",
+          "layout": "vertical",
+          "padding": [
+           16,
+           0,
+           0,
+           0
+          ]
+         },
+         "children": [
+          {
+           "type": "frame",
+           "name": "SlotInstall",
+           "width": 1200,
+           "height": 80,
+           "props": {
+            "fill": "none",
+            "sizingH": "fill",
+            "sizingV": "hug",
+            "layout": "vertical"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 872,
+   "parent": 2973
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    2993
+   ],
+   "properties": {
+    "Alert": "Off",
+    "Store": "Normal",
+    "Active": "Antrean",
+    "Telegram": "Aktif",
+    "Layout": "Desktop"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    2993
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    2993
+   ],
+   "properties": {
+    "Jumlah": "5"
+   }
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 967,
+   "parent": 2981
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3019
+   ],
+   "properties": {
+    "Saran": "Saran: Terima retur. Video unboxing pembeli lengkap dan lampunya memang retak."
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3019
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3019,
+   "type": "text",
+   "name": "Saran"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3031,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3031
+   ],
+   "fontWeight": 400,
+   "start": 0,
+   "end": 80
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3019,
+   "type": "text",
+   "name": "Saran"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3031,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3031
+   ],
+   "fontWeight": 600,
+   "start": 7,
+   "end": 19
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1156,
+   "parent": 2984
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3040
+   ],
+   "properties": {
+    "Status": "Saran",
+    "Layout": "Desktop",
+    "Id": "R-01",
+    "Alasan": "Barang tidak lengkap",
+    "LastLabel": "Saran",
+    "LastValue": "Ajukan banding",
+    "Barang": "Botol minum 1 L + tutup",
+    "Nilai": "Rp89.000"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3040
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3040
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3040,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3045,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3045
+   ],
+   "properties": {
+    "Level": "Dekat",
+    "Sisa": "5 j 19 m",
+    "Keterangan": "sisa waktu respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3045
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3045,
+   "type": "text",
+   "name": "Keterangan"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3047,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3047
+   ],
+   "sizingH": "fill",
+   "textAutoResize": "height"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1156,
+   "parent": 2984
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3060
+   ],
+   "properties": {
+    "Status": "Saran",
+    "Layout": "Desktop",
+    "Id": "R-04",
+    "Alasan": "Warna tidak sesuai",
+    "LastLabel": "Saran",
+    "LastValue": "Tawarkan refund 30%",
+    "Barang": "Sarung bantal katun, sage",
+    "Nilai": "Rp64.000"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3060
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3060,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3065,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3065
+   ],
+   "properties": {
+    "Level": "Dekat",
+    "Sisa": "9 j 04 m",
+    "Keterangan": "sisa waktu respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3065
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3065,
+   "type": "text",
+   "name": "Keterangan"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3067,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3067
+   ],
+   "sizingH": "fill",
+   "textAutoResize": "height"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1156,
+   "parent": 2984
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3080
+   ],
+   "properties": {
+    "Status": "Saran",
+    "Layout": "Desktop",
+    "Id": "R-06",
+    "Alasan": "Barang rusak",
+    "LastLabel": "Saran",
+    "LastValue": "Tawarkan refund 30%",
+    "Barang": "Mangkuk keramik 18 cm",
+    "Nilai": "Rp72.000"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3080
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3080,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3085,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3085
+   ],
+   "properties": {
+    "Level": "Dekat",
+    "Sisa": "11 j 39 m",
+    "Keterangan": "sisa waktu respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3085
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3085,
+   "type": "text",
+   "name": "Keterangan"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3087,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3087
+   ],
+   "sizingH": "fill",
+   "textAutoResize": "height"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1156,
+   "parent": 2984
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3100
+   ],
+   "properties": {
+    "Status": "Saran",
+    "Layout": "Desktop",
+    "Id": "R-07",
+    "Alasan": "Barang tidak lengkap",
+    "LastLabel": "Saran",
+    "LastValue": "Refund harga 1 gelas",
+    "Barang": "Set gelas kaca isi 6",
+    "Nilai": "Rp96.000"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3100
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3100,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3105,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3105
+   ],
+   "properties": {
+    "Level": "Normal",
+    "Sisa": "1 hari",
+    "Keterangan": "sisa waktu respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3105
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3105,
+   "type": "text",
+   "name": "Keterangan"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3107,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3107
+   ],
+   "sizingH": "fill",
+   "textAutoResize": "height"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1156,
+   "parent": 2987
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3120
+   ],
+   "properties": {
+    "Status": "Biru",
+    "Layout": "Desktop",
+    "Id": "R-02",
+    "Alasan": "Salah ukuran",
+    "LastLabel": "Status",
+    "LastValue": "Sedang dicek",
+    "Barang": "Sandal rumah, ukuran 40",
+    "Nilai": "Rp55.000"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3120
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3120
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3120,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3125,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3125
+   ],
+   "properties": {
+    "Level": "Normal",
+    "Sisa": "1 h 3 j",
+    "Keterangan": "sisa waktu respons"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3125
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3125,
+   "type": "text",
+   "name": "Keterangan"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3127,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3127
+   ],
+   "sizingH": "fill",
+   "textAutoResize": "height"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1156,
+   "parent": 2987
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3142
+   ],
+   "properties": {
+    "Status": "Biru",
+    "Layout": "Desktop",
+    "Id": "R-05",
+    "Alasan": "Barang tidak diterima",
+    "LastLabel": "Status",
+    "LastValue": "Banding diproses",
+    "Barang": "Rak bumbu 2 susun",
+    "Nilai": "Rp112.000"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3142
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3142,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3147,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3147
+   ],
+   "properties": {
+    "Level": "Normal",
+    "Sisa": "—",
+    "Keterangan": "menunggu keputusan marketplace"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3147
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3147,
+   "type": "text",
+   "name": "Keterangan"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3149,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3149
+   ],
+   "sizingH": "fill",
+   "textAutoResize": "height"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 1156,
+   "parent": 2990
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3164
+   ],
+   "properties": {
+    "Status": "Hijau",
+    "Layout": "Desktop",
+    "Id": "R-08",
+    "Alasan": "Barang rusak",
+    "LastLabel": "Status",
+    "LastValue": "Selesai",
+    "Barang": "Kaus kaki katun isi 3",
+    "Nilai": "Rp45.000"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3164
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3164
+   ],
+   "strokeTopWeight": 0
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3164,
+   "type": "INSTANCE"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3169,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3169
+   ],
+   "properties": {
+    "Level": "Normal",
+    "Sisa": "—",
+    "Keterangan": "retur diterima, 10 Des"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3169
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "node.find",
+  "params": {
+   "root": 3169,
+   "type": "text",
+   "name": "Keterangan"
+  }
+ },
+ {
+  "command": "node.get",
+  "params": {
+   "id": 3171,
+   "fields": [
+    "name"
+   ]
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3171
+   ],
+   "sizingH": "fill",
+   "textAutoResize": "height"
+  }
+ },
+ {
+  "command": "instance.create",
+  "params": {
+   "component": 2354,
+   "parent": 2992
+  }
+ },
+ {
+  "command": "instance.setProperties",
+  "params": {
+   "ids": [
+    3186
+   ],
+   "properties": {
+    "State": "Default"
+   }
+  }
+ },
+ {
+  "command": "node.set",
+  "params": {
+   "ids": [
+    3186
+   ],
+   "sizingH": "fill"
+  }
+ },
+ {
+  "command": "select.none",
+  "params": {}
+ }
+]
