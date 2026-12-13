@@ -37,7 +37,8 @@ export async function render(ctx, app) {
 
   const go = $('#mkGo');
   if (go) go.addEventListener('click', async () => {
-    go.setAttribute('aria-busy', 'true'); go.disabled = true; go.textContent = 'Menunggu izin dari Shopee…';
+    go.setAttribute('aria-busy', 'true'); go.disabled = true;
+    go.innerHTML = '<span class="spin" aria-hidden="true"></span><span class="lbl">Menunggu Shopee…</span>';
     $('#cMsg').innerHTML = '';
     try {
       const r = await ctx.api.connectShop();

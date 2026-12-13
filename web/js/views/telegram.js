@@ -69,7 +69,7 @@ export async function render(ctx, app) {
       } catch (e) { if (ctx.handleError(e)) { clearInterval(poll); clearInterval(ttl); } }
     }, 3000);
     const dev = $('#devTg');
-    if (dev) dev.addEventListener('click', () => { ctx.api.dev.telegramConnect(); dev.disabled = true; dev.textContent = 'Menunggu pengecekan berikutnya…'; });
+    if (dev) dev.addEventListener('click', () => { ctx.api.dev.telegramConnect(); dev.disabled = true; dev.textContent = 'Menunggu pengecekan…'; });
   }
   start();
 }
