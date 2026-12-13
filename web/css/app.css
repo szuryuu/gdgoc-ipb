@@ -423,12 +423,16 @@ h3.sec{font-size:var(--text-lg);font-weight:600;margin:29px 0 12px}
 }
 
 /* ---------- masuk (halaman satu tugas: satu kolom 440 di tengah) ---------- */
-.auth-1{min-height:100vh;display:grid;place-items:center;padding:43px 29px;background:var(--bg)}
+/* Halaman masuk: satu layar penuh (100dvh, fallback 100vh), dikurangi NetBanner bila tampil. Footer alat uji disembunyikan di sini. */
+body[data-layout=auth]{min-height:100dvh}
+body[data-layout=auth] .foot-sim{display:none}
+.auth-1{min-height:calc(100vh - var(--net-h, 0px));min-height:calc(100dvh - var(--net-h, 0px));display:grid;place-items:center;padding:43px 29px;background:var(--bg)}
 .lg{width:100%;max-width:440px}
 .lg-brand{display:flex;justify-content:center;margin-bottom:29px}
 .lg h1{font-size:var(--text-2xl);line-height:1.25;font-weight:600;margin:0 0 8px;text-align:center}
 .lg>p{color:var(--muted);margin:0;text-align:center}
 #loginMsg{margin-top:16px}
+#loginMsg:empty{display:none}
 .lg .btn{width:100%}
 .gbtn{gap:12px;border-color:var(--muted)!important;color:var(--ink)!important;background:var(--surf)}
 .gbtn .gi{width:20px;height:20px;display:block}

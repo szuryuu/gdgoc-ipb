@@ -1,18 +1,18 @@
-import { $, esc, I, brand, errorText } from '../ui.js';
+import { $, esc, I, brand } from '../ui.js';
 import { GOOGLE_G } from '../google-g.js';
 import { setSession } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
 
 const ERRORS = {
   access_denied: { title: 'Masuk dibatalkan', text: 'Halaman Google ditutup sebelum selesai. Coba lagi, atau pakai toko contoh.' },
-  account_not_allowed: { title: 'Akun ini belum bisa dipakai', text: `Akun Google tersebut belum diizinkan masuk ke ${PRODUCT_NAME}. Coba akun lain.` },
-  server_error: { title: 'Masuk gagal', text: `Ada gangguan di server ${PRODUCT_NAME}. Coba lagi beberapa saat lagi.` }
+  account_not_allowed: { title: 'Akun ini belum bisa dipakai', text: `Akun Google ini belum diizinkan masuk ke ${PRODUCT_NAME}. Coba akun lain.` },
+  server_error: { title: 'Masuk gagal', text: `Ada gangguan di ${PRODUCT_NAME}. Datamu tetap aman. Coba lagi nanti.` }
 };
 
 export async function render(ctx, app) {
   const q = ctx.query;
-  const err = q.error ? (ERRORS[q.error] || { title: 'Masuk gagal', text: 'Coba lagi beberapa saat lagi.' }) : null;
-  const info = q.sesi === 'habis' ? 'Sesi kamu berakhir. Masuk lagi untuk melanjutkan.' : '';
+  const err = q.error ? (ERRORS[q.error] || { title: 'Masuk gagal', text: 'Ada yang tidak beres. Coba lagi dalam beberapa saat.' }) : null;
+  const info = q.sesi === 'habis' ? 'Masuk lagi untuk melanjutkan.' : '';
 
   app.innerHTML = `<div class="auth-1"><div class="lg">
     <div class="lg-brand">${brand('#/masuk')}</div>
@@ -51,8 +51,11 @@ export async function render(ctx, app) {
       setSession(await ctx.api.demoLogin());
       ctx.go('/antrean');
     } catch (e) {
-      const t = errorText(e);
-      $('#loginMsg').innerHTML = banner('err', 'Toko contoh belum bisa dibuka', t.text);
+      // Teks lokal supaya halaman ini bebas istilah teknis (errorText bersama dipakai halaman lain).
+      const t = e && e.code === 'network'
+        ? 'Koneksi terputus. Periksa internetmu, lalu coba lagi.'
+        : `Ada gangguan di ${PRODUCT_NAME}. Datamu tetap aman. Coba lagi nanti.`;
+      $('#loginMsg').innerHTML = banner('err', 'Toko contoh belum bisa dibuka', t);
       idle(demo, 'Coba dengan toko contoh');
       gIn.disabled = false;
       demo.focus();
