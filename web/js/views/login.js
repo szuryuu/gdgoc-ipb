@@ -1,4 +1,5 @@
 import { $, esc, I, brand, errorText } from '../ui.js';
+import { GOOGLE_G } from '../google-g.js';
 import { setSession } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
 
@@ -17,7 +18,7 @@ export async function render(ctx, app) {
     <div class="lg-brand">${brand('#/masuk')}</div>
     <h1>Masuk</h1><p>Pakai akun Google yang kamu gunakan untuk mengurus toko.</p>
     <div id="loginMsg">${err ? banner('err', err.title, err.text) : info ? banner('info', 'Sesi berakhir', info) : ''}</div>
-    <button class="btn gbtn" id="gIn" type="button"><span class="gi" title="Logo resmi Google dipasang di sini" aria-hidden="true"></span><span class="lbl">Masuk dengan Google</span></button>
+    <button class="btn gbtn" id="gIn" type="button">${GOOGLE_G}<span class="lbl">Masuk dengan Google</span></button>
     <div class="or">atau</div>
     <button class="btn" id="demoIn" type="button"><span class="lbl">Coba dengan toko contoh</span></button>
     <p class="hint">Tanpa akun. Berisi retur contoh yang bisa langsung kamu putuskan.</p>

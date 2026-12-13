@@ -225,6 +225,34 @@ func TestIndexModeAndStatic(t *testing.T) {
 	}
 }
 
+// Logo "G" Google di halaman masuk: SVG resmi yang ikut ter-embed di web/ dan disajikan lokal (200), bukan hotlink ke server Google.
+// Kalau berkas ini hilang dari web/js atau dari daftar go:embed, tombol masuk kehilangan logonya tanpa ada yang gagal.
+func TestGoogleLogoIsServedLocally(t *testing.T) {
+	e := newEnv(t, "http")
+	rec := e.do("GET", "/js/google-g.js", nil, false)
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("/js/google-g.js: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(body, "<svg") || !strings.Contains(body, "<mask") || !strings.Contains(body, "M29.3987 18.1814") {
+		t.Errorf("google-g.js tidak memuat SVG logo G")
+	}
+	svg := body[strings.Index(body, "<svg") : strings.LastIndex(body, "</svg>")+len("</svg>")]
+	for _, bad := range []string{"gstatic.com", "googleapis.com", "google.com", "<img", ".png", `href="http`, "url(http"} {
+		if strings.Contains(svg, bad) {
+			t.Errorf("logo tidak boleh memuat %q (harus SVG lokal, bukan gambar dari luar)", bad)
+		}
+	}
+	login := e.do("GET", "/js/views/login.js", nil, false).Body.String()
+	if !strings.Contains(login, "GOOGLE_G") || strings.Contains(login, "gstatic") || strings.Contains(login, ".png") {
+		t.Errorf("login.js harus memakai GOOGLE_G lokal")
+	}
+	// Berkas yang dirujuk mock tidak boleh bergantung pada jaringan: tidak ada URL gambar luar di CSS.
+	if css := e.do("GET", "/css/app.css", nil, false).Body.String(); strings.Contains(css, "url(http") {
+		t.Errorf("app.css memuat gambar dari luar")
+	}
+}
+
 func TestSessionUnauthenticated(t *testing.T) {
 	e := newEnv(t, "http")
 	errorShape(t, e.do("GET", "/api/session", nil, false), 401, "unauthenticated")
