@@ -1,0 +1,172 @@
+[
+  {
+    "return_sn": "2612110187",
+    "order_sn": "261209HC4P7R1D",
+    "reason": "MISSING_ITEM",
+    "text_reason": "Tutup botolnya tidak ada",
+    "status": "REQUESTED",
+    "buyer_username": "nadia",
+    "refund_amount": 89000,
+    "image": "bottle",
+    "item": {
+      "name": "Botol minum 1 L + tutup",
+      "price": 89000,
+      "qty": 1
+    },
+    "created_min_ago": 300,
+    "due_in_min": 320,
+    "order": {
+      "shipping_fee": 11000,
+      "shipped_min_ago": 3300
+    }
+  },
+  {
+    "return_sn": "2612110195",
+    "order_sn": "261210SD4N6P1M",
+    "reason": "WRONG_SIZE",
+    "text_reason": "Ukurannya kekecilan",
+    "status": "REQUESTED",
+    "buyer_username": "margit",
+    "refund_amount": 55000,
+    "image": "sandal",
+    "item": {
+      "name": "Sandal rumah, ukuran 40",
+      "price": 55000,
+      "qty": 1
+    },
+    "created_min_ago": 20,
+    "due_in_min": 1680,
+    "order": {
+      "shipping_fee": 9000,
+      "shipped_min_ago": 2900
+    }
+  },
+  {
+    "return_sn": "2612110172",
+    "order_sn": "261208LM2X9Q4C",
+    "reason": "ITEM_DAMAGED",
+    "text_reason": "Kap lampunya retak",
+    "status": "REQUESTED",
+    "buyer_username": "rudi",
+    "refund_amount": 149000,
+    "image": "lampcrack",
+    "item": {
+      "name": "Lampu meja LED",
+      "price": 149000,
+      "qty": 1
+    },
+    "created_min_ago": 180,
+    "due_in_min": 95,
+    "order": {
+      "shipping_fee": 14000,
+      "shipped_min_ago": 3100
+    }
+  },
+  {
+    "return_sn": "2612110204",
+    "order_sn": "261209SB7T3K8W",
+    "reason": "DIFFERENT_COLOR",
+    "text_reason": "Warnanya beda dari foto",
+    "status": "REQUESTED",
+    "buyer_username": "sinta",
+    "refund_amount": 64000,
+    "image": "pillowwarm",
+    "item": {
+      "name": "Sarung bantal katun, sage",
+      "price": 64000,
+      "qty": 1
+    },
+    "created_min_ago": 240,
+    "due_in_min": 545,
+    "order": {
+      "shipping_fee": 8000,
+      "shipped_min_ago": 3000
+    }
+  },
+  {
+    "return_sn": "2612090133",
+    "order_sn": "261205RB2C8H5T",
+    "reason": "NONRECEIPT",
+    "text_reason": "Paketnya tidak sampai",
+    "status": "SELLER_DISPUTE",
+    "buyer_username": "hario",
+    "refund_amount": 112000,
+    "image": "door",
+    "item": {
+      "name": "Rak bumbu 2 susun",
+      "price": 112000,
+      "qty": 1
+    },
+    "created_min_ago": 7400,
+    "due_in_min": 0,
+    "order": {
+      "shipping_fee": 15000,
+      "shipped_min_ago": 10000
+    },
+    "updated_min_ago": 4380
+  },
+  {
+    "return_sn": "2612110219",
+    "order_sn": "261210MK5R2V7J",
+    "reason": "ITEM_DAMAGED",
+    "text_reason": "Mangkuknya retak",
+    "status": "REQUESTED",
+    "buyer_username": "andi",
+    "refund_amount": 72000,
+    "image": "bowlcrack",
+    "item": {
+      "name": "Mangkuk keramik 18 cm",
+      "price": 72000,
+      "qty": 1
+    },
+    "created_min_ago": 120,
+    "due_in_min": 700,
+    "order": {
+      "shipping_fee": 12000,
+      "shipped_min_ago": 2800
+    }
+  },
+  {
+    "return_sn": "2612110226",
+    "order_sn": "261210GL8Q1N4S",
+    "reason": "MISSING_ITEM",
+    "text_reason": "Gelasnya cuma 5",
+    "status": "REQUESTED",
+    "buyer_username": "dito",
+    "refund_amount": 96000,
+    "image": "glasses5",
+    "item": {
+      "name": "Set gelas kaca isi 6",
+      "price": 96000,
+      "qty": 1
+    },
+    "created_min_ago": 60,
+    "due_in_min": 1500,
+    "order": {
+      "shipping_fee": 13000,
+      "shipped_min_ago": 2700
+    }
+  },
+  {
+    "return_sn": "2612080121",
+    "order_sn": "261204KK3P9L2E",
+    "reason": "ITEM_DAMAGED",
+    "text_reason": "Kaus kakinya sobek",
+    "status": "ACCEPTED",
+    "buyer_username": "puspa",
+    "refund_amount": 45000,
+    "image": "socks",
+    "item": {
+      "name": "Kaus kaki katun isi 3",
+      "price": 45000,
+      "qty": 1
+    },
+    "created_min_ago": 3100,
+    "due_in_min": 0,
+    "order": {
+      "shipping_fee": 7000,
+      "shipped_min_ago": 6000
+    },
+    "updated_min_ago": 2900
+  }
+]

@@ -1,0 +1,3 @@
+// Package mock adalah induk marketplace tiruan. Paket di bawahnya tidak boleh meng-import internal/app/...
+// (dijaga boundary_test.go), supaya mock tetap berperan sebagai pihak luar.
+package mock
