@@ -146,7 +146,7 @@ function buildApproval(c, option, amount) {
       { endpoint: 'returns.upload_proof', args: { return_sn: sn, files: [`paket-bukti-${sn}.pdf`, c.evidence.seller ? '2 potongan video packing' : 'foto pembeli'] } }
     ],
     effect: 'Marketplace akan meninjau banding ini. Dananya ditahan sampai ada keputusan.', irreversible: true, amount: null,
-    action: 'Ajukan banding', message: 'Banding terkirim bersama buktinya.'
+    action: 'Ajukan banding', message: 'Banding diajukan bersama buktinya.'
   };
   if (option === 'accept') return {
     gate: 'G1', title: `Terima retur dan kembalikan ${rp(c.item.price)} ke pembeli?`,

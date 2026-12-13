@@ -166,7 +166,7 @@ export function deriveTrace(c, audit = []) {
   };
   for (const s of c.steps || []) {
     const hit = STAGE_OF_TOOL.find(([re]) => re.test(s.tool || ''));
-    if (!hit || hit[1] === 5) continue;     // aksi tulis datang dari Riwayat keputusan, yang membawa waktu dan kode isinya
+    if (!hit || hit[1] === 5) continue;     // aksi tulis datang dari Riwayat keputusan, yang membawa waktu dan kode persetujuannya
     push({ stage: hit[1], kind: hit[2], status: STATUS_OF_STEP[s.status] || 'queued', label: s.label, tool: s.tool });
   }
   const mine = audit.filter(e => e.case_id === c.id).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

@@ -94,12 +94,12 @@ export function stateBlock({ icon = 'info', tone = '', title, text = '', actions
 }
 
 export function errorText(err) {
-  if (!err) return { title: 'Terjadi kesalahan', text: 'Coba lagi sebentar lagi.' };
-  if (err.code === 'network') return { title: 'Koneksi terputus', text: `${PRODUCT_NAME} tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.` };
-  if (err.code === 'rate_limited') return { title: 'Terlalu banyak permintaan', text: 'Tunggu beberapa detik, lalu coba lagi.' };
-  if (err.status === 501 || err.code === 'not_implemented') return { title: 'Bagian ini belum tersedia.', text: 'Fitur ini belum diaktifkan di server, jadi belum ada yang bisa ditampilkan. Datamu tetap aman.' };
-  if (err.status >= 500) return { title: 'Server sedang bermasalah', text: 'Datamu tetap aman. Coba lagi dalam beberapa detik.' };
-  return { title: 'Terjadi kesalahan', text: err.message || 'Coba lagi sebentar lagi.' };
+  if (!err) return { title: 'Belum bisa dimuat', text: 'Coba lagi sebentar lagi.' };
+  if (err.code === 'network') return { title: 'Koneksi terputus', text: `${PRODUCT_NAME} tidak bisa terhubung ke marketplace. Periksa internetmu, lalu coba lagi.` };
+  if (err.code === 'rate_limited') return { title: 'Kamu mencoba terlalu cepat', text: 'Tunggu beberapa detik, lalu coba lagi.' };
+  if (err.status === 501 || err.code === 'not_implemented') return { title: 'Bagian ini belum tersedia.', text: 'Fitur ini belum diaktifkan, jadi belum ada yang bisa ditampilkan. Datamu tetap aman.' };
+  if (err.status >= 500) return { title: 'Layanan sedang sibuk', text: 'Datamu tetap aman. Coba lagi dalam beberapa detik.' };
+  return { title: 'Belum bisa dimuat', text: err.message || 'Coba lagi sebentar lagi.' };
 }
 
 export function loadError(err, retryId = 'retry') {

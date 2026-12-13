@@ -19,7 +19,7 @@ function techRows(s) {
   if (s.params_ringkas) rows.push(['Parameter', `<span class="mono">${esc(s.params_ringkas)}</span>`]);
   if (s.result_ringkas) rows.push(['Hasil', esc(s.result_ringkas)]);
   if (s.confidence) rows.push(['Keyakinan', s.confidence === 'low' ? `<span class="tag-yel">Keyakinan rendah</span>` : esc(CONF[s.confidence] || s.confidence)]);
-  if (s.payload_hash) rows.push(['Kode kunci', `<span class="lockcode">${I('lock')}<span class="code" title="Kode isi penuh: ${esc(s.payload_hash)}">${esc(s.payload_hash.slice(0, 8))}</span></span>`]);
+  if (s.payload_hash) rows.push(['Kode persetujuan', `<span class="lockcode">${I('lock')}<span class="code" title="Kode persetujuan penuh: ${esc(s.payload_hash)}">${esc(s.payload_hash.slice(0, 8))}</span></span>`]);
   return rows;
 }
 

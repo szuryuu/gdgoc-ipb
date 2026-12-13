@@ -262,7 +262,7 @@ export async function render(ctx, app) {
         trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); },
         done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); load(true); refreshList(); },
         failed: f => { c.check_error = f.message; load(true); refreshList(); },
-        error: () => toast('Pembaruan langsung terputus. Muat ulang halaman untuk melihat hasilnya.', 'err')
+        error: () => toast('Pembaruan otomatis terputus. Muat ulang halaman untuk melihat hasil terbaru.', 'err')
       });
     }
   }

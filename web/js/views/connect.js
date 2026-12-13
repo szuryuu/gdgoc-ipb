@@ -26,7 +26,7 @@ export async function render(ctx, app) {
     <p>${PRODUCT_NAME} membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.</p>
     <div id="cMsg">${msg ? `<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(msg.title)}.</b> ${esc(msg.text)}</div></div>` : ''}</div>
     <div class="mk"><div class="hd"><span class="lo" aria-hidden="true">Logo</span>
-      <div><b>Shopee</b><small id="mkSt">${connected ? `${esc(s.shop.name)} terhubung` : 'Belum terhubung'}</small><small class="sim">Server tiruan, mengikuti format Shopee Returns API</small></div>
+      <div><b>Shopee</b><small id="mkSt">${connected ? `${esc(s.shop.name)} terhubung` : 'Belum terhubung'}</small><small class="sim">Simulasi: data rekaan mengikuti alur Shopee</small></div>
       <span id="mkAct">${connected && status !== 'ok' ? '<a class="btn" href="#/antrean">Kembali ke antrean</a>' : connected ? '' : `<button class="btn pri" id="mkGo">${msg ? 'Coba hubungkan lagi' : 'Hubungkan Shopee'}</button>`}</span></div>
       <div id="mkBody">${perm}</div>
       <div class="ft">${connected && status !== 'ok'

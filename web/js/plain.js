@@ -1,4 +1,4 @@
-// Bahasa seller untuk aksi tulis ke marketplace. Nama method (returns.confirm, dst.), return_sn, nama berkas, dan kode isi
+// Bahasa seller untuk aksi tulis ke marketplace. Nama method (returns.confirm, dst.), return_sn, nama berkas, dan kode persetujuan
 // tidak boleh muncul di teks biasa; semuanya hanya ada di detail teknis linimasa Proses.
 import { rp } from './ui.js';
 

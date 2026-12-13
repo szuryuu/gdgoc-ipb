@@ -13,7 +13,7 @@ export async function render(ctx, app) {
     <p>${PRODUCT_NAME} mengirim pesan ke Telegram-mu saat ada retur baru dan saat tenggat tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.</p>
     ${inner}
     <div class="tgprev" aria-label="Contoh pesan notifikasi"><div class="k">Contoh pesan</div>
-      <div class="bubble"><b>Retur baru: Lampu meja LED</b><br>Pembeli bilang kap lampunya retak. Saran: terima retur.<br>Sisa 1 jam 35 menit untuk menjawab.<br><span class="lnk">Buka kasus R-03</span></div></div>
+      <div class="bubble"><b>Retur baru: Lampu meja LED</b><br>Pembeli bilang kap lampunya retak. Saran: terima retur.<br>Sisa 1 j 35 m untuk menjawab.<br><span class="lnk">Buka kasus di ${PRODUCT_NAME}</span></div></div>
     <div class="acts end">${onboarding ? '<a class="btn" href="#/antrean">Lewati</a>' : '<a class="btn" href="#/antrean">Kembali ke antrean</a>'}</div></div>`;
 
   const connectedCard = () => `<div class="mk"><div class="okbox"><span class="c">${I('check')}</span><div><b>Telegram terhubung</b>
