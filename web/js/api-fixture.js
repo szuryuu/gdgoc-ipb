@@ -19,6 +19,7 @@ export const FLAGS = {
   'kosong': 'Toko belum punya retur sama sekali',
   'beres': 'Semua retur sudah dijawab (tidak ada yang menunggu keputusan atau sedang dicek)',
   'dicek': 'Tidak ada retur yang menunggu keputusan, sebagian masih dicek',
+  'tenang': 'Tidak ada retur yang mendesak (badge lonceng biru, tenggat semua > 2 jam)',
   'cek-gagal': 'Pemeriksaan kasus gagal di tengah jalan',
   'kirim-gagal': 'Aksi berikutnya ditolak marketplace (sekali)',
   'kedaluwarsa': 'Persetujuan berikutnya kedaluwarsa (sekali)',
@@ -246,6 +247,8 @@ export const fixtureApi = {
     if (on('kosong')) list = [];
     if (on('beres')) list = list.filter(c => c.status !== 'needs_decision' && c.status !== 'checking');
     if (on('dicek')) list = list.filter(c => c.status !== 'needs_decision');
+    if (on('tenang')) list = list.map(c => c.status === 'needs_decision' && c.deadline_at
+      ? { ...c, deadline_at: new Date(Date.now() + 3 * 3600e3).toISOString() } : c);
     return list.map(summary);
   },
   async getCase(id) {

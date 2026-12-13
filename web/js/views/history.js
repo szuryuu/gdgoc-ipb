@@ -1,4 +1,5 @@
 import { $, $$, esc, rp, I, fmtDate, stateBlock, loadError } from '../ui.js';
+import { setCases } from '../store.js';
 import { auditText } from '../plain.js';
 
 const RESULT = {
@@ -22,6 +23,7 @@ export async function render(ctx, app) {
     if (retry) retry.addEventListener('click', () => render(ctx, app));
     return;
   }
+  try { setCases(await ctx.api.listCases()); } catch (e) { /* jumlah di header diperbarui saat berikutnya */ }
   if (!ctx.isCurrent()) return;
   ctx.netOk();
 

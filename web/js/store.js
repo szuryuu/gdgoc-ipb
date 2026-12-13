@@ -12,11 +12,12 @@ export function needsDecision(cases) {
   return (cases || []).filter(c => c.status === 'needs_decision');
 }
 
+// Kasus perlu keputusan yang tenggatnya kurang dari 2 jam (badge merah di header).
+export function urgentCases(cases, now = Date.now()) {
+  return (cases || []).filter(c => c.status === 'needs_decision' && c.deadline_at && Date.parse(c.deadline_at) - now < 2 * 3600e3);
+}
+
 // Kasus perlu keputusan yang tenggatnya kurang dari 2 jam.
 export function mostUrgent(cases, now = Date.now()) {
-  const list = (cases || []).filter(c => c.status === 'needs_decision' && c.deadline_at)
-    .sort((a, b) => Date.parse(a.deadline_at) - Date.parse(b.deadline_at));
-  const top = list[0];
-  if (!top) return null;
-  return Date.parse(top.deadline_at) - now < 2 * 3600e3 ? top : null;
+  return urgentCases(cases, now).sort((a, b) => Date.parse(a.deadline_at) - Date.parse(b.deadline_at))[0] || null;
 }

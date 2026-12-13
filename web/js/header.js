@@ -1,5 +1,5 @@
 import { $, esc, I, brand, timeLeft, modal, toast } from './ui.js';
-import { store, needsDecision, mostUrgent, setSession } from './store.js';
+import { store, needsDecision, urgentCases, setSession } from './store.js';
 import { api } from './api.js';
 import { install } from './install.js';
 import { PRODUCT_NAME } from './brand.js';
@@ -7,15 +7,21 @@ import { PRODUCT_NAME } from './brand.js';
 export function mountHeader() {
   $('#hdr').innerHTML = `<div class="in">
     ${brand()}
-    <span class="store" id="hStore" hidden></span>
     <nav class="nav" aria-label="Menu utama">
       <a href="#/antrean" data-nav="q"><span class="long">Antrean retur</span><span class="short">Antrean</span> <span class="cnt" id="navCnt" hidden></span></a>
       <a href="#/unggah" data-nav="u"><span class="long">Unggah packing</span><span class="short">Unggah</span></a>
       <a href="#/riwayat" data-nav="h">Riwayat</a>
     </nav>
     <div class="right">
-      <a class="alert" id="alert" hidden>${I('timer')}<span class="t"><b id="alertT"></b><small id="alertS"></small></span></a>
       <a class="tg" id="hTg" href="#/telegram" hidden></a>
+      <div class="bell">
+        <button type="button" class="bellBtn" id="bellBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bellPop" aria-label="Notifikasi">${I('bell')}<span class="bellCnt" id="bellCnt" hidden></span></button>
+        <div class="bellPop" id="bellPop" role="menu" hidden>
+          <div class="bpHead">Perlu keputusanmu</div>
+          <div class="bpList" id="bpList"></div>
+          <a class="bpAll" href="#/antrean" role="menuitem">Lihat semua di antrean</a>
+        </div>
+      </div>
       <div class="menu">
         <button class="me" id="meBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pop"></button>
         <div class="pop" id="pop" role="menu" hidden>
@@ -34,6 +40,14 @@ export function mountHeader() {
   document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target)) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { close(); me.focus(); } });
   pop.addEventListener('click', e => { if (e.target.closest('a')) close(); });
+
+  const bp = $('#bellPop'), bb = $('#bellBtn');
+  const closeBell = () => { bp.hidden = true; bb.setAttribute('aria-expanded', 'false'); };
+  bb.addEventListener('click', e => { e.stopPropagation(); bp.hidden = !bp.hidden; bb.setAttribute('aria-expanded', String(!bp.hidden)); if (!bp.hidden) drawBell(); });
+  document.addEventListener('click', e => { if (!bp.hidden && !bp.contains(e.target)) closeBell(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !bp.hidden) { closeBell(); bb.focus(); } });
+  bp.addEventListener('click', e => { if (e.target.closest('a')) closeBell(); });
+
   $('#popInst').addEventListener('click', () => { close(); install.prompt(); });
   $('#popOut').addEventListener('click', async () => {
     close();
@@ -50,24 +64,34 @@ export function mountHeader() {
   });
 }
 
+function drawBell() {
+  const cases = store.cases || [];
+  const need = needsDecision(cases).sort((a, b) => Date.parse(a.deadline_at) - Date.parse(b.deadline_at));
+  const checking = cases.filter(c => c.status === 'checking').length;
+  const rows = need.slice(0, 5).map(c => {
+    const t = timeLeft(c.deadline_at);
+    return `<a class="bpRow" href="#/kasus/${esc(c.id)}" role="menuitem">
+      <span class="bpThumb">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ''}</span>
+      <span class="bpTxt"><span class="bpName">${esc(c.item.name)}</span><span class="bpSaran">${esc(c.suggestion ? c.suggestion.label : '')}</span></span>
+      <span class="bpTime${t && t.level === 'kritis' ? ' kritis' : ''}">sisa ${t ? t.short : '—'}</span>
+    </a>`;
+  }).join('');
+  $('#bpList').innerHTML = rows || `<div class="bpEmpty">Belum ada yang perlu kamu putuskan.${checking ? ` ${checking} retur sedang dicek.` : ''}</div>`;
+}
+
 export function updateHeader(path = '') {
   const s = store.session;
-  const hStore = $('#hStore');
-  if (!hStore) return;
-  if (s) {
-    hStore.hidden = false;
-    hStore.innerHTML = `<i>${esc(s.shop.initials)}</i>${esc(s.shop.name)}${s.shop.demo ? '<span class="tag">Toko contoh</span>' : ''}`;
-    $('#meBtn').textContent = s.user.initials;
-    $('#meBtn').setAttribute('aria-label', `Akun ${s.user.name}`);
-    $('#popName').textContent = s.user.name;
-    $('#popMail').textContent = s.user.email;
-    $('#popShop').textContent = s.shop.connected ? 'Shopee' : 'Belum';
-    $('#popTg').textContent = s.telegram.connected ? 'Aktif' : 'Belum';
-    const tg = $('#hTg');
-    tg.hidden = false;
-    tg.className = 'tg' + (s.telegram.connected ? '' : ' off');
-    tg.innerHTML = s.telegram.connected ? '<span class="dot"></span>Notifikasi Telegram aktif' : `${I('bell')}Hubungkan Telegram`;
-  }
+  if (!s) return;
+  $('#meBtn').textContent = s.user.initials;
+  $('#meBtn').setAttribute('aria-label', `Akun ${s.user.name}`);
+  $('#popName').textContent = s.user.name;
+  $('#popMail').textContent = s.user.email;
+  $('#popShop').textContent = s.shop.connected ? 'Shopee' : 'Belum';
+  $('#popTg').textContent = s.telegram.connected ? 'Aktif' : 'Belum';
+  const tg = $('#hTg');
+  tg.hidden = false;
+  tg.className = 'tg' + (s.telegram.connected ? '' : ' off');
+  tg.innerHTML = s.telegram.connected ? '<span class="dot"></span>Notifikasi Telegram aktif' : `${I('bell')}Hubungkan Telegram`;
 
   document.querySelectorAll('.nav a').forEach(a => a.removeAttribute('aria-current'));
   const key = path.startsWith('/kasus') || path === '/antrean' ? 'q' : path === '/unggah' ? 'u' : path === '/riwayat' ? 'h' : '';
@@ -75,22 +99,18 @@ export function updateHeader(path = '') {
   if (cur) cur.setAttribute('aria-current', 'page');
 
   const cases = store.cases;
-  const n = needsDecision(cases).length;
+  const need = needsDecision(cases);
+  const n = need.length;
   const cnt = $('#navCnt');
   cnt.hidden = !n;
   cnt.textContent = n;
   cnt.setAttribute('aria-label', `${n} menunggu keputusan`);
 
-  const a = $('#alert');
-  const urg = mostUrgent(cases);
-  const onIt = urg && (path === '/antrean' || path === `/kasus/${urg.id}`);
-  a.hidden = !urg || onIt;
-  if (urg && !onIt) {
-    const t = timeLeft(urg.deadline_at);
-    a.href = `#/kasus/${urg.id}`;
-    $('#alertT').textContent = t.over ? 'Waktu menjawab sudah habis' : `Sisa ${t.long} untuk menjawab`;
-    $('#alertS').textContent = `Retur ${urg.item.name}`;
-    a.title = 'Kalau waktunya habis, retur otomatis disetujui dan uang kembali penuh ke pembeli.';
-    a.setAttribute('aria-label', `${$('#alertT').textContent}, retur ${urg.item.name}. Buka kasus.`);
-  }
+  const urg = urgentCases(cases).length;
+  const bc = $('#bellCnt');
+  bc.hidden = !n;
+  bc.textContent = n;
+  bc.className = 'bellCnt ' + (urg ? 'b-red' : 'b-blue');
+  $('#bellBtn').setAttribute('aria-label', n ? `Notifikasi, ${n} perlu keputusan${urg ? `, ${urg} mendesak` : ''}` : 'Notifikasi');
+  if (!$('#bellPop').hidden) drawBell();   // ticker 30 dtk ikut menyegarkan sisa waktu di panel
 }
