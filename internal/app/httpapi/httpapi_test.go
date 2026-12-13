@@ -490,7 +490,7 @@ func TestNotImplementedRoutes(t *testing.T) {
 	cookies := e.login(t)
 	routes := []string{
 		"POST /api/shop/connect", "POST /api/shop/disconnect", "POST /api/telegram/link", "GET /api/telegram/status",
-		"GET /api/cases/R-01", "GET /api/cases/R-01/media/b.jpg", "POST /api/cases/R-01/recheck", "GET /api/cases/R-01/events", "POST /api/cases/R-01/approvals",
+		"GET /api/cases/R-01", "GET /api/cases/R-01/media/b.jpg", "POST /api/cases/R-01/recheck", "GET /api/cases/R-01/events", "GET /api/cases/R-01/trace", "POST /api/cases/R-01/approvals",
 		"POST /api/approvals/apr_1/approve", "POST /api/approvals/apr_1/cancel", "GET /api/audit", "POST /api/uploads",
 	}
 	for _, r := range routes {

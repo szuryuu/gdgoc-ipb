@@ -40,7 +40,7 @@ Setiap respons gagal (4xx/5xx) memakai bentuk ini:
 | 429  | `rate_limited`       | Terlalu sering                                              | Toast, coba lagi                                                  |
 | 502  | `marketplace_error`  | Marketplace menolak atau tidak menjawab                     | Panel: "Belum terkirim", tombol "Coba lagi" bila `retryable`      |
 | 500  | `server_error`       | Error lain                                                  | Halaman "Gagal memuat" dengan tombol "Coba lagi"                  |
-| 501  | `not_implemented`    | Rute belum dibuat (selama pengembangan)                     | Blok "Gagal memuat"                                               |
+| 501  | `not_implemented`    | Rute belum dibuat (selama pengembangan)                     | Blok "Bagian ini belum tersedia." (tanpa "Coba lagi")             |
 
 Kegagalan jaringan (fetch gagal) dipetakan antarmuka menjadi `code: "network"`.
 
@@ -427,3 +427,68 @@ Kolom: `order_sn` (teks), `file` (MP4 atau MOV, maksimal 100 MB).
 ```
 
 `matched = false` artinya nomor pesanan belum ada di data toko. Video tetap disimpan dan akan dicocokkan saat pesanan muncul.
+
+---
+
+## DRAF: trace kasus
+
+**Belum dibuat.** `GET /api/cases/{id}/trace` menjawab `501 not_implemented` sampai slice 3 (analisis oleh agen dan linimasa lewat SSE). Bentuk di bawah ini sudah dipakai antarmuka (bagian "Proses" di halaman kasus), jadi server cukup mengisinya; tampilan tidak perlu didesain ulang. Nama tool di contoh belum final.
+
+Satu catatan = satu langkah: panggilan tool, atau keputusan manusia.
+
+```json
+{
+  "case_id": "R-01",
+  "steps": [
+    {
+      "round": 1,
+      "stage": 2,
+      "step": 2,
+      "attempt": 1,
+      "kind": "read",
+      "status": "done",
+      "started_at": "2026-12-12T08:44:06Z",
+      "finished_at": "2026-12-12T08:44:07Z",
+      "label": "Buka video packing, detik 0:12–0:16",
+      "tool": "evidence.extract_frames",
+      "params_ringkas": "order_sn 261209HC4P7R1D, detik 0:12–0:16",
+      "result_ringkas": "5 potongan gambar diambil.",
+      "payload_hash": null
+    }
+  ]
+}
+```
+
+| Kolom | Arti |
+| ----- | ---- |
+| `round` | Putaran, mulai 1. Naik saat pembeli membalas tawaran dengan nominal lain: tahap 4 sampai 6 muncul lagi (G3) dengan `round` 2. Putaran lama tidak pernah diubah atau dihapus. |
+| `stage` | 1 Ambil data retur, 2 Periksa bukti, 3 Hitung pilihan, 4 Keputusanmu, 5 Kirim ke marketplace, 6 Tunggu hasil. Putaran 2 dan seterusnya hanya berisi tahap 4 sampai 6. |
+| `step` | Urutan langkah di dalam tahap, mulai 1. |
+| `attempt` | Percobaan ke-n untuk langkah yang sama (kirim ulang setelah gagal, "Siapkan ulang" setelah kedaluwarsa), mulai 1. Status tahap dihitung dari percobaan terakhir; percobaan lama tetap tampil. |
+| `kind` | `read` (baca), `analyze` (analisis), `write` (aksi tulis ke marketplace), `decision` (keputusan seller di gerbang G1/G2/G3), `wait` (menunggu pembeli atau marketplace). |
+| `status` | `queued`, `running`, `waiting` (menunggu seller), `done`, `failed`, `skipped`, `expired`, `cancelled`, `changed` (kasus berubah). |
+| `started_at`, `finished_at` | ISO 8601 UTC atau `null`. |
+| `label` | Kalimat untuk seller. Tidak memuat nama tool, `return_sn`, atau kode hash. |
+| `tool` | Nama tool atau method, atau `null` untuk `decision` dan `wait`. Hanya tampil di detail teknis. |
+| `params_ringkas` | Parameter penting dalam satu baris teks, atau `null`. |
+| `result_ringkas` | Ringkasan hasil dalam satu atau dua kalimat, atau `null`. |
+| `payload_hash` | SHA-256 penuh (64 hex) isi aksi yang disetujui, hanya untuk `write`. Antarmuka menampilkan 8 karakter pertama. |
+
+Kolom opsional: `gate` (`G1`, `G2`, `G3`, untuk `decision`), `confidence` (`high`, `medium`, `low`, untuk langkah yang mencatat temuan), `status_text` (kata status pengganti, mis. "Ditolak" untuk banding yang ditolak), `catatan` (catatan pendek untuk ringkasan tahap, mis. "tidak ada video packing").
+
+Tahap tidak disimpan: antarmuka mengelompokkan catatan per `round` dan `stage`. Tahap tanpa catatan tampil "Belum dimulai". Status tahap: ada `failed` jadi Gagal; ada `waiting` jadi Menunggu kamu; ada `running` jadi Berjalan; ada `expired`, `changed`, atau `cancelled` jadi status itu (netral); semua `done` atau `skipped` jadi Selesai (semua `skipped` jadi Dilewati); semua `queued` atau kosong jadi Belum dimulai.
+
+Selama tahap 4 menunggu, aksi tulis yang akan dikirim (tahap 5) boleh dikirim server sebagai `queued` dengan `payload_hash` dari persetujuan yang sedang terbuka; antarmuka menggantikannya dengan isi panel persetujuan yang aktif.
+
+### SSE
+
+Pada `GET /api/cases/{id}/events` ditambahkan event `trace` (event `step` lama tetap ada). Isinya satu catatan di atas; antarmuka mengganti catatan dengan `round`, `stage`, `step`, `attempt` yang sama, atau menambahkannya kalau belum ada.
+
+```
+event: trace
+data: {"round": 1, "stage": 2, "step": 2, "attempt": 1, "kind": "read", "status": "running", "started_at": "2026-12-12T08:44:06Z", "finished_at": null, "label": "Buka video packing, detik 0:12–0:16", "tool": "evidence.extract_frames", "params_ringkas": "order_sn 261209HC4P7R1D, detik 0:12–0:16", "result_ringkas": null, "payload_hash": null}
+```
+
+### Mode http sebelum slice 3
+
+Selama rute ini 501, antarmuka menurunkan trace dari data yang sudah ada: `CaseDetail.steps` (tahap 1 sampai 3), Riwayat keputusan `GET /api/audit` (tahap 4 dan 5: siapa menyetujui, kapan, hasilnya, kode isi), serta `status`, `offer`, `appeal`, dan `outcome` (tahap 6 dan putaran). Yang tidak punya data tampil "Belum dimulai", tidak dikarang. Selama `GET /api/cases/{id}` dan `GET /api/audit` juga 501, halaman kasus dan Riwayat menampilkan "Bagian ini belum tersedia.".

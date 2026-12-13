@@ -178,6 +178,7 @@ var notImplemented = []string{
 	"GET /api/cases/{id}/media/{name}",
 	"POST /api/cases/{id}/recheck",
 	"GET /api/cases/{id}/events",
+	"GET /api/cases/{id}/trace", // DRAF (docs/API.md "DRAF: trace kasus"): 501 sampai slice 3
 	"POST /api/cases/{id}/approvals",
 	"POST /api/approvals/{id}/approve",
 	"POST /api/approvals/{id}/cancel",
