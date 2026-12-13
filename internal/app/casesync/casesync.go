@@ -74,11 +74,19 @@ func (s *Syncer) Sync(ctx context.Context, shopID string) error {
 		return fmt.Errorf("kunci toko: %w", err)
 	}
 	for _, r := range all {
+		detail, err := client.GetReturnDetail(ctx, r.ReturnSN)
+		if err != nil {
+			return fmt.Errorf("ambil detail retur %s: %w", r.ReturnSN, err)
+		}
+		evidence, err := json.Marshal(detail.Evidence)
+		if err != nil {
+			return fmt.Errorf("susun daftar bukti %s: %w", r.ReturnSN, err)
+		}
 		m := mapReturn(r)
 		n, err := q.UpdateCaseFromSync(ctx, store.UpdateCaseFromSyncParams{
 			ShopID: shopID, ReturnSn: r.ReturnSN, OrderSn: r.OrderSN, Title: m.title, Reason: m.reason, ReasonCode: r.Reason,
 			ItemName: m.itemName, ItemPrice: m.itemPrice, ThumbUrl: m.thumb, BuyerMasked: m.buyer, DeadlineAt: m.deadline,
-			MarketplaceStatus: r.Status, Status: m.status, Outcome: m.outcome, SyncedAt: now,
+			MarketplaceStatus: r.Status, Status: m.status, Outcome: m.outcome, Evidence: evidence, SyncedAt: now,
 		})
 		if err != nil {
 			return err
@@ -94,7 +102,7 @@ func (s *Syncer) Sync(ctx context.Context, shopID string) error {
 			ShopID: shopID, ID: fmt.Sprintf("R-%02d", seq), Seq: seq, ReturnSn: r.ReturnSN, OrderSn: r.OrderSN, Title: m.title,
 			Reason: m.reason, ReasonCode: r.Reason, ItemName: m.itemName, ItemPrice: m.itemPrice, ThumbUrl: m.thumb,
 			Status: m.status, MarketplaceStatus: r.Status, DeadlineAt: m.deadline, Outcome: m.outcome, BuyerMasked: m.buyer,
-			History: m.history, CreatedAt: m.created, SyncedAt: now,
+			History: m.history, Evidence: evidence, CreatedAt: m.created, SyncedAt: now,
 		}); err != nil {
 			return err
 		}

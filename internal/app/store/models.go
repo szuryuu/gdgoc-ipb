@@ -75,6 +75,7 @@ type Case struct {
 	CheckError        pgtype.Text
 	CreatedAt         time.Time
 	SyncedAt          time.Time
+	Evidence          json.RawMessage
 }
 
 type CaseStep struct {

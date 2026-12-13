@@ -93,7 +93,9 @@ func New(d Deps) (http.Handler, error) {
 	})
 
 	mux.Handle("GET /api/cases", s.authed(s.listCases))
+	mux.Handle("GET /api/cases/{id}", s.authed(s.getCase))
 	mux.Handle("GET /api/cases/{id}/thumb", s.authed(s.caseThumb))
+	mux.Handle("GET /api/cases/{id}/media/{name}", s.authed(s.caseMedia))
 	for _, route := range notImplemented {
 		mux.Handle(route, s.authed(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
 			writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
@@ -174,8 +176,6 @@ var notImplemented = []string{
 	"POST /api/shop/disconnect",
 	"POST /api/telegram/link",
 	"GET /api/telegram/status",
-	"GET /api/cases/{id}",
-	"GET /api/cases/{id}/media/{name}",
 	"POST /api/cases/{id}/recheck",
 	"GET /api/cases/{id}/events",
 	"GET /api/cases/{id}/trace", // DRAF (docs/API.md "DRAF: trace kasus"): 501 sampai slice 3

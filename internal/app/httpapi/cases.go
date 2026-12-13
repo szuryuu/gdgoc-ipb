@@ -3,9 +3,11 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -115,4 +117,268 @@ func (s *server) caseThumb(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 2<<20))
+}
+
+// --- detail kasus (GET /api/cases/{id}) ---
+
+// caseDetail adalah CaseDetail di docs/API.md. Bagian yang belum dianalisis dikembalikan dalam bentuk yang
+// dikontrakkan: null untuk objek, [] untuk daftar — tidak dikarang.
+type caseDetail struct {
+	caseSummary
+	Revision   int32           `json:"revision"`
+	Buyer      buyer           `json:"buyer"`
+	Comparison json.RawMessage `json:"comparison"` // null selama belum dianalisis
+	Evidence   json.RawMessage `json:"evidence"`
+	Verdict    json.RawMessage `json:"verdict"` // null selama checking/check_failed
+	Options    json.RawMessage `json:"options"`
+	Findings   json.RawMessage `json:"findings"`
+	Steps      json.RawMessage `json:"steps"`
+	History    json.RawMessage `json:"history"`
+	Offer      json.RawMessage `json:"offer"`
+	Appeal     json.RawMessage `json:"appeal"`
+	CheckError *string         `json:"check_error,omitempty"` // hanya saat check_failed
+}
+
+type buyer struct {
+	Masked string `json:"masked"`
+}
+
+type caseStep struct {
+	Label  string `json:"label"`
+	Tool   string `json:"tool"`
+	Status string `json:"status"`
+	Ms     *int32 `json:"ms"`
+}
+
+// analysisJSON memetakan kolom jsonb analysis; terisi mulai slice 3 (agen).
+type analysisJSON struct {
+	Comparison json.RawMessage `json:"comparison"`
+	Evidence   json.RawMessage `json:"evidence"`
+	Verdict    json.RawMessage `json:"verdict"`
+	Options    json.RawMessage `json:"options"`
+	Findings   json.RawMessage `json:"findings"`
+}
+
+func detailSummary(c store.Case) caseSummary {
+	return newCaseSummary(store.ListCasesRow{
+		ID: c.ID, ReturnSn: c.ReturnSn, OrderSn: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
+		ItemName: c.ItemName, ItemPrice: c.ItemPrice, ThumbUrl: c.ThumbUrl, DeadlineAt: c.DeadlineAt,
+		Suggestion: c.Suggestion, Outcome: c.Outcome,
+	})
+}
+
+func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
+	d := caseDetail{
+		caseSummary: detailSummary(c),
+		Revision:    c.Revision,
+		Buyer:       buyer{Masked: c.BuyerMasked},
+		Verdict:     json.RawMessage("null"),
+		Options:     json.RawMessage("[]"),
+		Findings:    json.RawMessage("[]"),
+		History:     c.History,
+		Offer:       c.Offer,
+		Appeal:      c.Appeal,
+	}
+	if c.CheckError.Valid {
+		ce := c.CheckError.String
+		d.CheckError = &ce
+	}
+	if len(c.Analysis) > 0 && string(c.Analysis) != "null" {
+		var a analysisJSON
+		if err := json.Unmarshal(c.Analysis, &a); err == nil {
+			d.Comparison, d.Evidence = a.Comparison, a.Evidence
+			if a.Verdict != nil {
+				d.Verdict = a.Verdict
+			}
+			if a.Options != nil {
+				d.Options = a.Options
+			}
+			if a.Findings != nil {
+				d.Findings = a.Findings
+			}
+		}
+	}
+	if d.Evidence == nil {
+		d.Evidence = evidenceFromBuyer(c)
+	}
+	raw := json.RawMessage("[]")
+	if len(steps) > 0 {
+		out := make([]caseStep, 0, len(steps))
+		for _, st := range steps {
+			cs := caseStep{Label: st.Label, Tool: st.Tool, Status: st.Status}
+			if st.Ms.Valid {
+				v := st.Ms.Int32
+				cs.Ms = &v
+			}
+			out = append(out, cs)
+		}
+		raw, _ = json.Marshal(out)
+	}
+	d.Steps = raw
+	return d
+}
+
+type evidenceFile struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// evidenceFromBuyer membangun blok evidence saat analisis belum ada: foto pertama pembeli dari daftar bukti
+// marketplace (data asli), tanpa perbandingan dan tanpa video packing (evidence.seller null sesuai kontrak).
+func evidenceFromBuyer(c store.Case) json.RawMessage {
+	var files []evidenceFile
+	_ = json.Unmarshal(c.Evidence, &files)
+	ev := map[string]any{"buyer": nil, "seller": nil, "frames": []any{}, "note": ""}
+	for _, f := range files {
+		if f.Type != "image" || f.Name == "" {
+			continue
+		}
+		caption, sub := "", ""
+		if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
+			caption = "Kata pembeli: " + rest
+		}
+		if c.Status == "checking" {
+			sub = "Belum dicocokkan"
+		}
+		ev["buyer"] = map[string]any{
+			"label":      "Foto dari pembeli",
+			"meta":       fmt.Sprintf("foto 1 dari %d", len(files)),
+			"media":      "/api/cases/" + c.ID + "/media/" + url.PathEscape(f.Name),
+			"caption":    caption,
+			"sub":        sub,
+			"referenced": false,
+		}
+		break
+	}
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return json.RawMessage("null")
+	}
+	return b
+}
+
+func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	ctx := r.Context()
+	syncErr := s.syncer.Sync(ctx, sess.Shop.ID)
+	c, err := store.New(s.Pool).GetCase(ctx, store.GetCaseParams{ShopID: sess.Shop.ID, ID: r.PathValue("id")})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "Kasus tidak ditemukan.", false)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "baca kasus", err)
+		return
+	}
+	if syncErr != nil {
+		// Ada data lama di database: tampilkan itu daripada halaman gagal.
+		s.Log.Warn("sinkron dari marketplace gagal", "err", syncErr)
+	}
+	steps, err := store.New(s.Pool).GetCaseSteps(ctx, store.GetCaseStepsParams{ShopID: sess.Shop.ID, CaseID: c.ID})
+	if err != nil {
+		s.serverError(w, "baca langkah kasus", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newCaseDetail(c, steps))
+}
+
+// --- media bukti (GET /api/cases/{id}/media/{nama}) ---
+
+// maxEvidenceMedia membatasi berkas bukti yang diteruskan; sama dengan batas unggah video di docs/API.md.
+const maxEvidenceMedia = 100 << 20
+
+// mediaContentTypes: Content-Type diputuskan dari akhiran nama berkas lewat daftar ini,
+// bukan diteruskan dari marketplace.
+var mediaContentTypes = map[string]string{
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png":  "image/png",
+	".webp": "image/webp",
+	".svg":  "image/svg+xml",
+	".mp4":  "video/mp4",
+	".mov":  "video/quicktime",
+}
+
+// safeEvidenceName hanya mengizinkan nama berkas sederhana; jalur, path absolut, dan URL ditolak.
+// Gerbang utamanya tetap kecocokan nama dengan daftar bukti di database.
+func safeEvidenceName(name string) bool {
+	if name == "" || len(name) > 200 {
+		return false
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+		default:
+			return false
+		}
+	}
+	return !strings.HasPrefix(name, ".") && !strings.Contains(name, "..")
+}
+
+func hasEvidenceName(files []evidenceFile, name string) bool {
+	for _, f := range files {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	ctx := r.Context()
+	name := r.PathValue("name")
+	if !safeEvidenceName(name) {
+		writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
+		return
+	}
+	q := store.New(s.Pool)
+	c, err := q.GetCase(ctx, store.GetCaseParams{ShopID: sess.Shop.ID, ID: r.PathValue("id")})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "baca kasus", err)
+		return
+	}
+	var files []evidenceFile
+	if json.Unmarshal(c.Evidence, &files) != nil || !hasEvidenceName(files, name) {
+		// nama bukan bukti kasus ini (termasuk kasus toko lain: tidak terlihat sejak kueri per toko)
+		writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
+		return
+	}
+	ct, ok := mediaContentTypes[strings.ToLower(path.Ext(name))]
+	if !ok {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media", "Jenis berkas tidak didukung.", false)
+		return
+	}
+	shop, err := q.GetShop(ctx, sess.Shop.ID)
+	if err != nil {
+		s.serverError(w, "baca toko", err)
+		return
+	}
+	// Aplikasi mengambil berkas dari marketplace sendiri (return_sn + nama), tidak pernah memakai URL dari klien.
+	body, err := s.ReturnsFor(shop.MarketplaceShopID.String).GetEvidenceFile(ctx, c.ReturnSn, name)
+	if err != nil {
+		s.Log.Warn("bukti tidak bisa diambil dari marketplace", "case", c.ID, "name", name, "err", err)
+		writeError(w, http.StatusBadGateway, "marketplace_error", "Berkas bukti tidak bisa diambil.", true)
+		return
+	}
+	defer body.Close()
+	buf, err := io.ReadAll(io.LimitReader(body, maxEvidenceMedia+1))
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "marketplace_error", "Berkas bukti tidak bisa diambil.", true)
+		return
+	}
+	if len(buf) > maxEvidenceMedia {
+		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "Berkas bukti terlalu besar.", false)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", ct)
+	h.Set("Cache-Control", "private")
+	h.Set("X-Content-Type-Options", "nosniff")
+	// SVG dari luar bisa memuat skrip; kunci seperti thumb.
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(buf)
 }

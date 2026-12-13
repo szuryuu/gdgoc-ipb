@@ -269,6 +269,7 @@ CaseSummary ditambah:
 
 Catatan:
 
+- Selama kasus belum dianalisis (analisis kosong, `status = checking` atau belum pernah diperiksa): `comparison` dan `verdict` bernilai `null`, `suggestion` `null`, `options`/`findings`/`steps` kosong, dan `evidence` memuat foto pertama pembeli dari daftar bukti marketplace (label "Foto dari pembeli", `sub` "Belum dicocokkan") dengan `evidence.seller` `null`. Tidak ada data yang dikarang.
 - `evidence.seller` bernilai `null` kalau tidak ada video packing untuk pesanan itu. Antarmuka menampilkan kondisi "Tidak ada video packing".
 - `verdict.confidence`: `high`, `medium`, `low`. Kalau `low`, antarmuka menampilkan peringatan "Keyakinan rendah".
 - `verdict` bernilai `null` selama `status = checking` atau `check_failed`.
@@ -288,7 +289,13 @@ Gambar kecil kasus. Server mengambilnya dari marketplace lalu meneruskannya; but
 
 ### `GET /api/cases/{id}/media/{nama}`
 
-Gambar bukti untuk `evidence.*.media` pada CaseDetail. **Saat ini selalu `501 not_implemented`** sampai slice 2, bersama `GET /api/cases/{id}`.
+Berkas bukti untuk `evidence.*.media` pada CaseDetail. Server mengambilnya dari marketplace lalu meneruskannya; butuh sesi.
+
+- `200` dengan `Content-Type` dari daftar yang diizinkan (`.jpg`/`.jpeg`, `.png`, `.webp`, `.svg`, `.mp4`, `.mov`) — diputuskan dari nama berkas, bukan diteruskan dari marketplace. Header: `Cache-Control: private`, `X-Content-Type-Options: nosniff`, dan `Content-Security-Policy: sandbox` (SVG dari luar bisa memuat skrip).
+- `{nama}` hanya boleh nama berkas yang tercatat di daftar bukti kasus itu; `../`, path absolut, dan URL ditolak. Aplikasi tidak pernah mengikuti URL yang dikirim klien.
+- Batas ukuran 100 MB: `413 file_too_large`. Jenis di luar daftar: `415 unsupported_media`.
+- `404 not_found`: kasus tidak ada (termasuk kasus toko lain) atau `{nama}` bukan bukti kasus itu.
+- `502 marketplace_error`: berkas tidak bisa diambil dari marketplace.
 
 ### `GET /api/cases/{id}/events` (Server-Sent Events)
 
@@ -491,4 +498,4 @@ data: {"round": 1, "stage": 2, "step": 2, "attempt": 1, "kind": "read", "status"
 
 ### Mode http sebelum slice 3
 
-Selama rute ini 501, antarmuka menurunkan trace dari data yang sudah ada: `CaseDetail.steps` (tahap 1 sampai 3), Riwayat keputusan `GET /api/audit` (tahap 4 dan 5: siapa menyetujui, kapan, hasilnya, kode isi), serta `status`, `offer`, `appeal`, dan `outcome` (tahap 6 dan putaran). Yang tidak punya data tampil "Belum dimulai", tidak dikarang. Selama `GET /api/cases/{id}` dan `GET /api/audit` juga 501, halaman kasus dan Riwayat menampilkan "Bagian ini belum tersedia.".
+Selama rute ini 501, antarmuka menurunkan trace dari data yang sudah ada: `CaseDetail.steps` (tahap 1 sampai 3), Riwayat keputusan `GET /api/audit` (tahap 4 dan 5: siapa menyetujui, kapan, hasilnya, kode isi), serta `status`, `offer`, `appeal`, dan `outcome` (tahap 6 dan putaran). Yang tidak punya data tampil "Belum dimulai", tidak dikarang. Selama `GET /api/audit` juga 501, Riwayat menampilkan "Bagian ini belum tersedia.".

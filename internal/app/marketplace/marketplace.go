@@ -85,6 +85,31 @@ type envelope struct {
 	Response json.RawMessage `json:"response"`
 }
 
+// GetFile memanggil path dengan tanda tangan dan mengembalikan isi respons 200 sebagai berkas (bukan JSON).
+// Pemanggil wajib menutup hasilnya; kegagalan dijadikan *Error seperti Get.
+func (c *Client) GetFile(ctx context.Context, path string, q url.Values) (io.ReadCloser, error) {
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, SignedURL(c.BaseURL, path, c.Creds, now(), q), nil)
+	if err != nil {
+		return nil, &Error{Path: path, Err: err}
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, &Error{Path: path, Err: err}
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		var env envelope
+		_ = json.Unmarshal(body, &env)
+		return nil, &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message}
+	}
+	return resp.Body, nil
+}
+
 // Get memanggil path dengan tanda tangan dan mengisi out dari field "response".
 func (c *Client) Get(ctx context.Context, path string, q url.Values, out any) error {
 	now := time.Now

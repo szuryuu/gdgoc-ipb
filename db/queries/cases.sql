@@ -22,16 +22,18 @@ UPDATE cases SET
     marketplace_status = sqlc.arg(marketplace_status),
     status             = CASE WHEN sqlc.arg(marketplace_status) = 'REQUESTED' THEN status ELSE sqlc.arg(status) END,
     outcome            = CASE WHEN sqlc.arg(marketplace_status) = 'REQUESTED' THEN outcome ELSE sqlc.narg(outcome)::jsonb END,
+    evidence           = sqlc.arg(evidence),
     synced_at          = sqlc.arg(synced_at)
 WHERE shop_id = sqlc.arg(shop_id) AND return_sn = sqlc.arg(return_sn);
 
 -- name: InsertCase :exec
 INSERT INTO cases (shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price,
-                   thumb_url, status, marketplace_status, deadline_at, outcome, buyer_masked, history, created_at, synced_at)
+                   thumb_url, status, marketplace_status, deadline_at, outcome, buyer_masked, history, evidence,
+                   created_at, synced_at)
 VALUES (sqlc.arg(shop_id), sqlc.arg(id), sqlc.arg(seq), sqlc.arg(return_sn), sqlc.arg(order_sn), sqlc.arg(title),
         sqlc.arg(reason), sqlc.arg(reason_code), sqlc.arg(item_name), sqlc.arg(item_price), sqlc.narg(thumb_url),
         sqlc.arg(status), sqlc.arg(marketplace_status), sqlc.narg(deadline_at), sqlc.narg(outcome)::jsonb,
-        sqlc.arg(buyer_masked), sqlc.arg(history), sqlc.arg(created_at), sqlc.arg(synced_at));
+        sqlc.arg(buyer_masked), sqlc.arg(history), sqlc.arg(evidence), sqlc.arg(created_at), sqlc.arg(synced_at));
 
 -- name: ListCases :many
 SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome
@@ -41,3 +43,9 @@ ORDER BY seq;
 
 -- name: GetCaseThumbURL :one
 SELECT thumb_url FROM cases WHERE shop_id = $1 AND id = $2;
+
+-- name: GetCase :one
+SELECT * FROM cases WHERE shop_id = $1 AND id = $2;
+
+-- name: GetCaseSteps :many
+SELECT idx, label, tool, status, ms FROM case_steps WHERE shop_id = $1 AND case_id = $2 ORDER BY idx;

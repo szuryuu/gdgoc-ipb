@@ -22,7 +22,8 @@ func SeedCase(t testing.TB, pool *pgxpool.Pool, shopID, caseID, returnSN string)
 	now := time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
 	if err := q.InsertCase(ctx, store.InsertCaseParams{
 		ShopID: shopID, ID: caseID, Seq: 1, ReturnSn: returnSN, OrderSn: "O-" + returnSN, Title: "t", Reason: "r", ItemName: "i", ItemPrice: 89000,
-		Status: "needs_decision", MarketplaceStatus: "REQUESTED", History: json.RawMessage(`[]`), CreatedAt: now, SyncedAt: now,
+		Status: "needs_decision", MarketplaceStatus: "REQUESTED", History: json.RawMessage(`[]`), Evidence: json.RawMessage(`[]`),
+		CreatedAt: now, SyncedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ package returns
 import (
 	"context"
 	"errors"
+	"io"
 
 	"returjaga/internal/app/approval"
 )
@@ -40,6 +41,19 @@ type Item struct {
 	Amount    int    `json:"amount"`
 }
 
+// EvidenceFile adalah satu berkas bukti dari get_return_detail. Name dipakai get_evidence_file;
+// Type "image" (foto) atau "video".
+type EvidenceFile struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// ReturnDetail menambah daftar bukti pembeli pada Return.
+type ReturnDetail struct {
+	Return
+	Evidence []EvidenceFile `json:"evidence"`
+}
+
 // ListParams: PageNo berbasis 0; PageSize 0 = bawaan server.
 type ListParams struct {
 	PageNo, PageSize int
@@ -58,7 +72,9 @@ type Proof struct {
 // kedaluwarsa, atau sudah dipakai berarti ditolak. Penolakan terjadi di sini, bukan di prompt.
 type Client interface {
 	GetReturnList(ctx context.Context, p ListParams) ([]Return, error)
-	GetReturnDetail(ctx context.Context, returnSN string) (Return, error)
+	GetReturnDetail(ctx context.Context, returnSN string) (ReturnDetail, error)
+	// GetEvidenceFile mengambil isi satu berkas bukti; pemanggil wajib menutup hasilnya.
+	GetEvidenceFile(ctx context.Context, returnSN, name string) (io.ReadCloser, error)
 	GetReverseTrackingInfo(ctx context.Context, returnSN string) (Tracking, error)
 
 	Confirm(ctx context.Context, returnSN string, g approval.Grant) error                  // G1
@@ -74,8 +90,11 @@ type unimplemented struct{}
 func (unimplemented) GetReturnList(context.Context, ListParams) ([]Return, error) {
 	return nil, ErrNotImplemented
 }
-func (unimplemented) GetReturnDetail(context.Context, string) (Return, error) {
-	return Return{}, ErrNotImplemented
+func (unimplemented) GetReturnDetail(context.Context, string) (ReturnDetail, error) {
+	return ReturnDetail{}, ErrNotImplemented
+}
+func (unimplemented) GetEvidenceFile(context.Context, string, string) (io.ReadCloser, error) {
+	return nil, ErrNotImplemented
 }
 func (unimplemented) GetReverseTrackingInfo(context.Context, string) (Tracking, error) {
 	return Tracking{}, ErrNotImplemented

@@ -2,6 +2,7 @@ package returns
 
 import (
 	"context"
+	"io"
 	"net/url"
 	"strconv"
 
@@ -9,7 +10,7 @@ import (
 	"returjaga/internal/app/marketplace"
 )
 
-// MockClient memanggil marketplace tiruan (cmd/mock). Baru GetReturnList yang diisi.
+// MockClient memanggil marketplace tiruan (cmd/mock).
 type MockClient struct {
 	unimplemented
 	writer
@@ -38,4 +39,19 @@ func (c *MockClient) GetReturnList(ctx context.Context, p ListParams) ([]Return,
 		out.Return = []Return{}
 	}
 	return out.Return, nil
+}
+
+func (c *MockClient) GetReturnDetail(ctx context.Context, returnSN string) (ReturnDetail, error) {
+	var out ReturnDetail
+	if err := c.mp.Get(ctx, "/api/v2/returns/get_return_detail", url.Values{"return_sn": {returnSN}}, &out); err != nil {
+		return ReturnDetail{}, err
+	}
+	if out.Evidence == nil {
+		out.Evidence = []EvidenceFile{}
+	}
+	return out, nil
+}
+
+func (c *MockClient) GetEvidenceFile(ctx context.Context, returnSN, name string) (io.ReadCloser, error) {
+	return c.mp.GetFile(ctx, "/api/v2/returns/get_evidence_file", url.Values{"return_sn": {returnSN}, "name": {name}})
 }

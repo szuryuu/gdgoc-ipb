@@ -13,6 +13,92 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getCase = `-- name: GetCase :one
+SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence FROM cases WHERE shop_id = $1 AND id = $2
+`
+
+type GetCaseParams struct {
+	ShopID string
+	ID     string
+}
+
+func (q *Queries) GetCase(ctx context.Context, arg GetCaseParams) (Case, error) {
+	row := q.db.QueryRow(ctx, getCase, arg.ShopID, arg.ID)
+	var i Case
+	err := row.Scan(
+		&i.ShopID,
+		&i.ID,
+		&i.Seq,
+		&i.ReturnSn,
+		&i.OrderSn,
+		&i.Title,
+		&i.Reason,
+		&i.ReasonCode,
+		&i.ItemName,
+		&i.ItemPrice,
+		&i.ThumbUrl,
+		&i.Status,
+		&i.MarketplaceStatus,
+		&i.DeadlineAt,
+		&i.Suggestion,
+		&i.Outcome,
+		&i.Revision,
+		&i.BuyerMasked,
+		&i.Analysis,
+		&i.History,
+		&i.Offer,
+		&i.Appeal,
+		&i.CheckError,
+		&i.CreatedAt,
+		&i.SyncedAt,
+		&i.Evidence,
+	)
+	return i, err
+}
+
+const getCaseSteps = `-- name: GetCaseSteps :many
+SELECT idx, label, tool, status, ms FROM case_steps WHERE shop_id = $1 AND case_id = $2 ORDER BY idx
+`
+
+type GetCaseStepsParams struct {
+	ShopID string
+	CaseID string
+}
+
+type GetCaseStepsRow struct {
+	Idx    int32
+	Label  string
+	Tool   string
+	Status string
+	Ms     pgtype.Int4
+}
+
+func (q *Queries) GetCaseSteps(ctx context.Context, arg GetCaseStepsParams) ([]GetCaseStepsRow, error) {
+	rows, err := q.db.Query(ctx, getCaseSteps, arg.ShopID, arg.CaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCaseStepsRow
+	for rows.Next() {
+		var i GetCaseStepsRow
+		if err := rows.Scan(
+			&i.Idx,
+			&i.Label,
+			&i.Tool,
+			&i.Status,
+			&i.Ms,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCaseThumbURL = `-- name: GetCaseThumbURL :one
 SELECT thumb_url FROM cases WHERE shop_id = $1 AND id = $2
 `
@@ -52,11 +138,12 @@ func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
 
 const insertCase = `-- name: InsertCase :exec
 INSERT INTO cases (shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price,
-                   thumb_url, status, marketplace_status, deadline_at, outcome, buyer_masked, history, created_at, synced_at)
+                   thumb_url, status, marketplace_status, deadline_at, outcome, buyer_masked, history, evidence,
+                   created_at, synced_at)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11,
         $12, $13, $14, $15::jsonb,
-        $16, $17, $18, $19)
+        $16, $17, $18, $19, $20)
 `
 
 type InsertCaseParams struct {
@@ -77,6 +164,7 @@ type InsertCaseParams struct {
 	Outcome           json.RawMessage
 	BuyerMasked       string
 	History           json.RawMessage
+	Evidence          json.RawMessage
 	CreatedAt         time.Time
 	SyncedAt          time.Time
 }
@@ -100,6 +188,7 @@ func (q *Queries) InsertCase(ctx context.Context, arg InsertCaseParams) error {
 		arg.Outcome,
 		arg.BuyerMasked,
 		arg.History,
+		arg.Evidence,
 		arg.CreatedAt,
 		arg.SyncedAt,
 	)
@@ -197,8 +286,9 @@ UPDATE cases SET
     marketplace_status = $10,
     status             = CASE WHEN $10 = 'REQUESTED' THEN status ELSE $11 END,
     outcome            = CASE WHEN $10 = 'REQUESTED' THEN outcome ELSE $12::jsonb END,
-    synced_at          = $13
-WHERE shop_id = $14 AND return_sn = $15
+    evidence           = $13,
+    synced_at          = $14
+WHERE shop_id = $15 AND return_sn = $16
 `
 
 type UpdateCaseFromSyncParams struct {
@@ -214,6 +304,7 @@ type UpdateCaseFromSyncParams struct {
 	MarketplaceStatus string
 	Status            string
 	Outcome           json.RawMessage
+	Evidence          json.RawMessage
 	SyncedAt          time.Time
 	ShopID            string
 	ReturnSn          string
@@ -234,6 +325,7 @@ func (q *Queries) UpdateCaseFromSync(ctx context.Context, arg UpdateCaseFromSync
 		arg.MarketplaceStatus,
 		arg.Status,
 		arg.Outcome,
+		arg.Evidence,
 		arg.SyncedAt,
 		arg.ShopID,
 		arg.ReturnSn,

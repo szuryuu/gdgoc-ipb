@@ -1,6 +1,7 @@
 package casesync_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,12 +18,14 @@ import (
 	"returjaga/internal/testdb"
 )
 
-// fake hanya mengisi GetReturnList; method lain nil dan akan panik bila dipanggil.
+// fake hanya mengisi GetReturnList dan GetReturnDetail; method lain nil dan akan panik bila dipanggil.
 type fake struct {
 	returns.Client
-	mu  sync.Mutex
-	all []returns.Return
-	err error
+	mu        sync.Mutex
+	all       []returns.Return
+	err       error
+	detailErr error
+	evidence  map[string][]returns.EvidenceFile
 }
 
 func (f *fake) GetReturnList(_ context.Context, p returns.ListParams) ([]returns.Return, error) {
@@ -37,6 +40,21 @@ func (f *fake) GetReturnList(_ context.Context, p returns.ListParams) ([]returns
 	}
 	end := min(start+p.PageSize, len(f.all))
 	return append([]returns.Return(nil), f.all[start:end]...), nil
+}
+
+func (f *fake) GetReturnDetail(_ context.Context, sn string) (returns.ReturnDetail, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.detailErr != nil {
+		return returns.ReturnDetail{}, f.detailErr
+	}
+	for _, r := range f.all {
+		if r.ReturnSN == sn {
+			ev := append([]returns.EvidenceFile{}, f.evidence[sn]...)
+			return returns.ReturnDetail{Return: r, Evidence: ev}, nil
+		}
+	}
+	return returns.ReturnDetail{}, fmt.Errorf("return %s tidak dikenal", sn)
 }
 
 var t0 = time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
@@ -96,6 +114,51 @@ func TestSyncNumbersInArrivalOrderAndIsStable(t *testing.T) {
 	got = rows(t, pool)
 	if len(got) != 3 || got["R-03"].ReturnSn != "333" || got["R-01"].ReturnSn != "111" {
 		t.Fatalf("nomor harus tetap: %v", got)
+	}
+}
+
+func TestSyncStoresEvidence(t *testing.T) {
+	ctx := context.Background()
+	pool, f, s := setup(t, ret("111", "REQUESTED"))
+	f.evidence = map[string][]returns.EvidenceFile{"111": {{Name: "lampcrack.svg", Type: "image"}}}
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	var raw []byte
+	if err := pool.QueryRow(ctx, `SELECT evidence FROM cases WHERE id = 'R-01'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var got []returns.EvidenceFile
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "lampcrack.svg" || got[0].Type != "image" {
+		t.Fatalf("evidence = %v", got)
+	}
+
+	// sinkron ulang memperbarui daftar bukti (data marketplace, bukan hasil pemeriksaan)
+	f.evidence["111"] = []returns.EvidenceFile{{Name: "lampcrack2.svg", Type: "image"}}
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = pool.QueryRow(ctx, `SELECT evidence FROM cases WHERE id = 'R-01'`).Scan(&raw)
+	if !bytes.Contains(raw, []byte("lampcrack2.svg")) || bytes.Contains(raw, []byte("lampcrack.svg\"")) {
+		t.Fatalf("bukti harus mengikuti marketplace: %s", raw)
+	}
+}
+
+func TestSyncDetailFailureLeavesDataUntouched(t *testing.T) {
+	ctx := context.Background()
+	pool, f, s := setup(t, ret("111", "REQUESTED"))
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	f.detailErr = fmt.Errorf("detail retur tidak bisa diambil")
+	if err := s.Sync(ctx, "s1"); err == nil {
+		t.Fatal("kegagalan detail harus melaporkan galat")
+	}
+	if got := rows(t, pool); len(got) != 1 {
+		t.Fatalf("data lama harus utuh: %v", got)
 	}
 }
 

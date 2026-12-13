@@ -1,0 +1,242 @@
+package httpapi_test
+
+// Tes kontrak CaseDetail dan keamanan media bukti (slice 2):
+// bentuk data mengikuti docs/API.md, nama berkas divalidasi terhadap daftar bukti di database,
+// kasus toko lain 404, batas ukuran dan daftar Content-Type ditegakkan aplikasi.
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"returjaga/internal/app/httpapi"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/testdb"
+	"returjaga/web"
+)
+
+func detailKeys() map[string]string {
+	return map[string]string{
+		"id": "string", "return_sn": "string", "order_sn": "string", "title": "string", "reason": "string",
+		"item": "object", "thumb": "string|null", "status": "string", "deadline_at": "string|null",
+		"suggestion": "object|null", "outcome": "object|null", "revision": "integer",
+		"buyer": "object", "comparison": "null", "evidence": "object", "verdict": "null",
+		"options": "array", "findings": "array", "steps": "array", "history": "array",
+		"offer": "null", "appeal": "null",
+	}
+}
+
+func TestGetCaseDetailUnanalyzed(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false) // sinkron
+
+	rec := e.do("GET", "/api/cases/R-01", cookies, false)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	top := decode(t, rec)
+	shape(t, "", top, detailKeys())
+	shape(t, "buyer", top["buyer"].(map[string]any), map[string]string{"masked": "string"})
+	if top["revision"] != float64(1) || top["buyer"].(map[string]any)["masked"] != "n***a" {
+		t.Errorf("revision/buyer = %v %v", top["revision"], top["buyer"])
+	}
+
+	// bentuk yang dikontrakkan untuk kasus yang belum dianalisis: tidak dikarang
+	for _, k := range []string{"comparison", "verdict", "suggestion", "offer", "appeal"} {
+		if top[k] != nil {
+			t.Errorf("%s = %v, want null", k, top[k])
+		}
+	}
+	for _, k := range []string{"options", "findings", "steps"} {
+		if a := top[k].([]any); len(a) != 0 {
+			t.Errorf("%s = %v, want []", k, a)
+		}
+	}
+	if h := top["history"].([]any); len(h) != 1 {
+		t.Errorf("history = %v, want 1 entri dari marketplace", h)
+	}
+
+	// bukti pembeli dari daftar bukti marketplace (data asli), tanpa perbandingan dan tanpa video packing
+	ev := top["evidence"].(map[string]any)
+	shape(t, "evidence", ev, map[string]string{"buyer": "object|null", "seller": "null", "frames": "array", "note": "string"})
+	b := ev["buyer"].(map[string]any)
+	shape(t, "evidence.buyer", b, map[string]string{"label": "string", "meta": "string", "media": "string", "caption": "string", "sub": "string", "referenced": "bool"})
+	if b["label"] != "Foto dari pembeli" || b["meta"] != "foto 1 dari 1" || b["media"] != "/api/cases/R-01/media/bottle.svg" ||
+		b["caption"] != "Kata pembeli: tutup botolnya tidak ada" || b["sub"] != "Belum dicocokkan" || b["referenced"] != false {
+		t.Errorf("evidence.buyer = %v", b)
+	}
+
+	// R-08 selesai: outcome dari marketplace, sub bukti tidak bilang "Belum dicocokkan"
+	r8 := decode(t, e.do("GET", "/api/cases/R-08", cookies, false))
+	shape(t, "", r8, detailKeys())
+	if r8["status"] != "done" {
+		t.Fatalf("R-08: %v", r8)
+	}
+	out := r8["outcome"].(map[string]any)
+	if out["type"] != "accepted" || out["amount"] != float64(45000) {
+		t.Errorf("outcome R-08 = %v", out)
+	}
+	ev8 := r8["evidence"].(map[string]any)["buyer"].(map[string]any)
+	if ev8["sub"] != "" || ev8["media"] != "/api/cases/R-08/media/socks.svg" {
+		t.Errorf("bukti R-08 = %v", ev8)
+	}
+
+	// R-05: pembeli tidak melampirkan foto, jadi evidence.buyer null (bukan dikarang)
+	r5 := decode(t, e.do("GET", "/api/cases/R-05", cookies, false))
+	if r5["status"] != "appeal_in_progress" || r5["appeal"] != nil {
+		t.Fatalf("R-05: %v", r5)
+	}
+	ev5 := r5["evidence"].(map[string]any)
+	if ev5["buyer"] != nil {
+		t.Errorf("evidence.buyer R-05 = %v, want null", ev5["buyer"])
+	}
+}
+
+func TestGetCaseDetailNotFoundAndAuth(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false)
+	errorShape(t, e.do("GET", "/api/cases/R-99", cookies, false), 404, "not_found")
+	errorShape(t, e.do("GET", "/api/cases/R-01", nil, false), 401, "unauthenticated")
+
+	// kasus milik toko lain diperlakukan seperti tidak ada
+	testdb.SeedCase(t, e.pool, "shop_lain", "R-99", "LAIN-1")
+	errorShape(t, e.do("GET", "/api/cases/R-99", cookies, false), 404, "not_found")
+	errorShape(t, e.do("GET", "/api/cases/R-99/media/bottle.svg", cookies, false), 404, "not_found")
+}
+
+func TestCaseMedia(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false) // sinkron
+
+	rec := e.do("GET", "/api/cases/R-01/media/bottle.svg", cookies, false)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/svg+xml" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "private" {
+		t.Errorf("Cache-Control = %q, want private", cc)
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Errorf("header pengaman kurang: %v", rec.Header())
+	}
+	if !bytes.HasPrefix(rec.Body.Bytes(), []byte("<svg")) {
+		t.Errorf("isi bukan SVG: %.40q", rec.Body)
+	}
+
+	// nama yang tidak tercatat, lintas jalur, path absolut, dan URL: ditolak — baik 404 langsung
+	// maupun redirect pembersihan jalur ServeMux; tidak pernah 200 dengan isi berkas.
+	for _, name := range []string{"tidak-ada.svg", "..", "../cases.json", "a/../../b", "a%2Fb", "https://jahat.test/x.svg", "C:%5Cx", "?x=1"} {
+		rec := e.do("GET", "/api/cases/R-01/media/"+name, cookies, false)
+		if rec.Code != 404 && (rec.Code < 300 || rec.Code >= 400) {
+			t.Errorf("media/%s: status %d, want 404 atau redirect penolakan", name, rec.Code)
+		}
+		if bytes.Contains(rec.Body.Bytes(), []byte("<svg")) {
+			t.Errorf("media/%s: isi berkas tidak boleh keluar", name)
+		}
+	}
+	errorShape(t, e.do("GET", "/api/cases/R-01/media/bottle.svg", nil, false), 401, "unauthenticated")
+	errorShape(t, e.do("GET", "/api/cases/R-99/media/bottle.svg", cookies, false), 404, "not_found")
+
+	// akhiran di luar daftar yang diizinkan: 415, bukan diteruskan mentah dari mock
+	if _, err := e.pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"a.bin","type":"image"}]' WHERE id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
+	errorShape(t, e.do("GET", "/api/cases/R-01/media/a.bin", cookies, false), 415, "unsupported_media")
+}
+
+// Berkaitan dengan batas ukuran: berkas bukti di atas 100 MB ditolak sebelum dikirim ke klien.
+type bigFileClient struct{ returns.Client }
+
+func (bigFileClient) GetEvidenceFile(context.Context, string, string) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(make([]byte, 100<<20+1))), nil
+}
+
+func TestCaseMediaSizeLimit(t *testing.T) {
+	pool := testdb.New(t)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x",
+		ReturnsFor: func(string) returns.Client { return bigFileClient{} },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool}
+	cookies := e.login(t)
+	testdb.SeedCase(t, pool, "shop_demo_1", "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"besar.svg","type":"image"}]' WHERE id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
+	errorShape(t, e.do("GET", "/api/cases/R-01/media/besar.svg", cookies, false), 413, "file_too_large")
+}
+
+// Content-Type diputuskan dari daftar yang diizinkan, bukan diteruskan dari marketplace.
+func TestCaseMediaContentTypeFromAllowlist(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html") // harus diabaikan aplikasi
+		_, _ = w.Write([]byte("<svg>isi</svg>"))
+	}))
+	defer fake.Close()
+
+	pool := testdb.New(t)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x",
+		ReturnsFor: func(string) returns.Client {
+			return returns.NewMockClient(fake.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key}, nil)
+		},
+		MarketplaceBaseURL: fake.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool}
+	cookies := e.login(t)
+	testdb.SeedCase(t, pool, "shop_demo_1", "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"bottle.svg","type":"image"}]' WHERE id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do("GET", "/api/cases/R-01/media/bottle.svg", cookies, false)
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/svg+xml" || rec.Body.String() != "<svg>isi</svg>" {
+		t.Fatalf("%d %q %.30q", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+	}
+}
+
+// Marketplace yang tidak menjawab 200: 502 marketplace_error (retryable), tidak ada isi yang lolos.
+func TestCaseMediaMarketplaceError(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer fake.Close()
+
+	pool := testdb.New(t)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x",
+		ReturnsFor: func(string) returns.Client {
+			return returns.NewMockClient(fake.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key}, nil)
+		},
+		MarketplaceBaseURL: fake.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool}
+	cookies := e.login(t)
+	testdb.SeedCase(t, pool, "shop_demo_1", "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"bottle.svg","type":"image"}]' WHERE id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do("GET", "/api/cases/R-01/media/bottle.svg", cookies, false)
+	errorShape(t, rec, 502, "marketplace_error")
+	if decode(t, rec)["error"].(map[string]any)["retryable"] != true {
+		t.Errorf("harus retryable")
+	}
+}
