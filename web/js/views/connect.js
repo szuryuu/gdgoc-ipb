@@ -48,7 +48,7 @@ export async function render(ctx, app) {
     } catch (e) {
       if (ctx.handleError(e)) return;
       const t = errorText(e);
-      $('#cMsg').innerHTML = `<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(t.title)}.</b> ${esc(t.text)}</div></div>`;
+      $('#cMsg').innerHTML = `<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(t.title.replace(/\.$/, ''))}.</b> ${esc(t.text)}</div></div>`;
       go.removeAttribute('aria-busy'); go.disabled = false; go.textContent = 'Coba hubungkan lagi';
     }
   });

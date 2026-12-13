@@ -29,7 +29,7 @@ export async function render(ctx, app) {
     catch (e) {
       if (ctx.handleError(e)) return;
       const t = errorText(e);
-      app.innerHTML = frame(`<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(t.title)}.</b> ${esc(t.text)}</div></div>
+      app.innerHTML = frame(`<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(t.title.replace(/\.$/, ''))}.</b> ${esc(t.text)}</div></div>
         ${e.status === 501 ? '' : `<div class="acts"><button class="btn pri" id="tgRetry">Coba lagi</button></div>`}`);
       const retry = $('#tgRetry');
       if (retry) retry.addEventListener('click', start);
