@@ -1,0 +1,61 @@
+name: returjaga
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: returjaga
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env (jalankan make env)}
+      POSTGRES_DB: returjaga
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U returjaga -d returjaga"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Marketplace tiruan: sengaja hanya menerima variabel miliknya, bukan seluruh .env.
+  mock:
+    build:
+      context: .
+      dockerfile: deploy/mock.Dockerfile
+    environment:
+      MARKETPLACE_PARTNER_ID: ${MARKETPLACE_PARTNER_ID:?isi di .env}
+      MARKETPLACE_PARTNER_KEY: ${MARKETPLACE_PARTNER_KEY:?isi di .env}
+    ports:
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: deploy/app.Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://returjaga:${POSTGRES_PASSWORD}@postgres:5432/returjaga?sslmode=disable
+      MARKETPLACE_BASE_URL: http://mock:8081
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - appvar:/app/var
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  appvar:
