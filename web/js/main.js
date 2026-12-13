@@ -99,7 +99,8 @@ export async function route() {
     if (sessionError) {
       setLayout('focus');
       $('#app').innerHTML = `<div class="cx">${loadError(sessionError, 'bootRetry')}</div>`;
-      $('#bootRetry').addEventListener('click', async () => { await loadSession(); route(); });
+      const boot = $('#bootRetry');
+      if (boot) boot.addEventListener('click', async () => { await loadSession(); route(); });
       return;
     }
     return go('/masuk', true);
@@ -126,7 +127,8 @@ export async function route() {
     if (handleError(e)) return;
     console.error(e);
     app.innerHTML = `<div class="cx">${loadError(e, 'viewRetry')}</div>`;
-    $('#viewRetry').addEventListener('click', route);
+    const retry = $('#viewRetry');
+    if (retry) retry.addEventListener('click', route);
   }
   if (seq === renderSeq) {
     const h1 = app.querySelector('h1');

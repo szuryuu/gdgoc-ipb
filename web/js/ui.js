@@ -97,15 +97,24 @@ export function errorText(err) {
   if (!err) return { title: 'Terjadi kesalahan', text: 'Coba lagi sebentar lagi.' };
   if (err.code === 'network') return { title: 'Koneksi terputus', text: `${PRODUCT_NAME} tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.` };
   if (err.code === 'rate_limited') return { title: 'Terlalu banyak permintaan', text: 'Tunggu beberapa detik, lalu coba lagi.' };
+  if (err.status === 501 || err.code === 'not_implemented') return { title: 'Bagian ini belum tersedia.', text: 'Fitur ini belum diaktifkan di server, jadi belum ada yang bisa ditampilkan. Datamu tetap aman.' };
   if (err.status >= 500) return { title: 'Server sedang bermasalah', text: 'Datamu tetap aman. Coba lagi dalam beberapa detik.' };
   return { title: 'Terjadi kesalahan', text: err.message || 'Coba lagi sebentar lagi.' };
 }
 
 export function loadError(err, retryId = 'retry') {
   const t = errorText(err);
+  if (err && (err.status === 501 || err.code === 'not_implemented')) {
+    // Belum dibuat di server: bukan galat sementara, jadi tanpa "Coba lagi".
+    return stateBlock({
+      icon: 'info', title: t.title, text: t.text,
+      actions: '<a class="btn pri" href="#/antrean">Ke antrean retur</a>',
+      code: `Kode: ${err.code || 'not_implemented'} (${err.status || 501})`
+    });
+  }
   return stateBlock({
     icon: err && err.code === 'network' ? 'wifiOff' : 'server', tone: 'err', title: t.title, text: t.text,
-    actions: `<button class="btn pri" id="${retryId}">${I('refresh')}Coba lagi</button>`,
+    actions: `<button class="btn pri" id="${retryId}">Coba lagi</button>`,
     code: err && err.code ? `Kode: ${err.code}${err.status ? ' (' + err.status + ')' : ''}` : ''
   });
 }

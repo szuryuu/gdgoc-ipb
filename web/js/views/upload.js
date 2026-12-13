@@ -21,7 +21,7 @@ export async function render(ctx, app) {
         ${ctx.api.dev ? '<button type="button" class="linkbtn" id="devFile">Pakai video contoh (simulasi)</button>' : ''}
       </div>
       <div class="prog" id="prog" hidden><div class="bar"><i id="progBar"></i></div><span id="progTxt" aria-live="polite"></span></div>
-      <button class="btn pri" id="save" type="submit">${I('upload')}Simpan video</button>
+      <button class="btn pri" id="save" type="submit">Simpan video</button>
     </form>
     <div id="res" aria-live="polite"></div></div>`;
 

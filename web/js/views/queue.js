@@ -70,7 +70,8 @@ export async function render(ctx, app) {
   } catch (e) {
     if (!ctx.isCurrent() || ctx.handleError(e)) return;
     app.innerHTML = `<div class="qmax"><div class="qhead"><h1>Antrean retur</h1></div>${loadError(e)}</div>`;
-    $('#retry').addEventListener('click', () => render(ctx, app));
+    const retry = $('#retry');
+    if (retry) retry.addEventListener('click', () => render(ctx, app));
     return;
   }
   if (!ctx.isCurrent()) return;
@@ -83,8 +84,7 @@ export async function render(ctx, app) {
         icon: 'inbox', title: 'Belum ada retur',
         text: 'Retur baru akan muncul di sini begitu pembeli mengajukannya, dan kamu juga dapat notifikasi di Telegram. Sambil menunggu, unggah video packing supaya buktinya siap kalau nanti dibutuhkan.',
         actions: '<a class="btn pri" href="#/unggah">Unggah video packing</a>'
-      })}${installCard()}</div>`;
-    bindInstall();
+      })}</div>`;
     return;
   }
 

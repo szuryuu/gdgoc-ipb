@@ -180,7 +180,7 @@ export async function render(ctx, app) {
       right = `<div class="panel bad" role="alert"><div class="k">Pemeriksaan berhenti</div>
         <h2>${esc(failedTitle(c))}</h2>
         <p>${esc(c.check_error || 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.')} Belum ada saran, dan tidak ada yang dikirim ke marketplace.</p>
-        <div class="acts"><button class="btn pri" id="recheck">${I('refresh')}Periksa ulang</button>
+        <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button>
         <a class="btn" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">Unggah ulang video packing</a></div></div>`;
     } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
       const countered = c.offer && c.offer.counter;

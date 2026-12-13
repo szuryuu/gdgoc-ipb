@@ -28,7 +28,8 @@ export const FLAGS = {
   'toko-ditolak': 'Izin toko ditolak di halaman marketplace',
   'telegram-kedaluwarsa': 'Kode Telegram kedaluwarsa setelah 8 detik',
   'riwayat-kosong': 'Riwayat keputusan masih kosong',
-  'belum-terhubung': 'Akun sudah masuk, tapi toko belum terhubung'
+  'belum-terhubung': 'Akun sudah masuk, tapi toko belum terhubung',
+  'belum-tersedia': 'Server menjawab 501: rute kasus, persetujuan, dan riwayat belum dibuat'
 };
 const ONE_SHOT = new Set(['kirim-gagal', 'kedaluwarsa', 'berubah', 'unggah-gagal']);
 
@@ -56,6 +57,7 @@ async function guard({ auth = true, load = false } = {}) {
   if (on('offline')) throw new ApiError('network', 'Tidak bisa terhubung ke server.', { status: 0, retryable: true });
   if (auth && (on('sesi-habis') || !loggedIn)) throw new ApiError('unauthenticated', 'Sesi berakhir.', { status: 401 });
   if (load && on('gagal-muat')) throw new ApiError('server_error', 'Server tidak menjawab.', { status: 500, retryable: true });
+  if (load && on('belum-tersedia')) throw new ApiError('not_implemented', 'Rute ini belum tersedia di server.', { status: 501 });
 }
 
 const findCase = id => db.cases.find(c => c.id === String(id).toUpperCase());

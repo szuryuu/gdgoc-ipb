@@ -9,6 +9,7 @@ const PAGES = [
     ['#/antrean', 'Semua sudah dijawab', ['beres']],
     ['#/antrean', 'Belum ada yang perlu diputuskan, sebagian masih dicek', ['dicek']],
     ['#/antrean', 'Gagal memuat', ['gagal-muat']],
+    ['#/antrean', 'Belum tersedia di server, 501', ['belum-tersedia']],
     ['#/antrean', 'Memuat (lambat)', ['lambat']]
   ]],
   ['Kasus', [
@@ -22,7 +23,8 @@ const PAGES = [
     ['#/kasus/R-05', 'Banding diproses, dengan simulasi hasil (R-05)'],
     ['#/kasus/R-08', 'Selesai, retur diterima (R-08)'],
     ['#/kasus/R-99', 'Kasus tidak ditemukan'],
-    ['#/kasus/R-01', 'Gagal memuat kasus', ['gagal-muat']]
+    ['#/kasus/R-01', 'Gagal memuat kasus', ['gagal-muat']],
+    ['#/kasus/R-01', 'Belum tersedia di server, 501 (R-01)', ['belum-tersedia']]
   ]],
   ['Panel persetujuan', [
     ['#/kasus/R-01', 'Persetujuan ditolak marketplace, lalu coba lagi', ['kirim-gagal']],
@@ -38,7 +40,8 @@ const PAGES = [
     ['#/unggah?order=261210GL8Q1N4S', 'Unggah untuk pesanan tanpa video (dari R-07)'],
     ['#/riwayat', 'Riwayat keputusan'],
     ['#/riwayat', 'Riwayat kosong', ['riwayat-kosong']],
-    ['#/riwayat?hasil=failed', 'Riwayat, saring yang gagal']
+    ['#/riwayat?hasil=failed', 'Riwayat, saring yang gagal'],
+    ['#/riwayat', 'Riwayat belum tersedia di server, 501', ['belum-tersedia']]
   ]],
   ['Masuk dan pengaturan', [
     ['#/masuk', 'Halaman masuk'],
@@ -84,10 +87,10 @@ export async function render(ctx, app) {
       dev.reset();
       const flags = a.dataset.flags ? a.dataset.flags.split(',') : [];
       flags.forEach(f => dev.set(f, true));
+      if (a.dataset.extra === 'r04-g3') dev.offerThenCounter('R-04');
       if (a.dataset.extra === 'tg-reset') dev.telegramReset();
       if (a.dataset.extra === 'tg-on') dev.telegramConnect();
       try { setSession(await ctx.api.session()); } catch (err) { if (err.code === 'unauthenticated' && !flags.includes('sesi-habis')) setSession(null); }
-      if (a.dataset.extra === 'r04-g3') dev.offerThenCounter('R-04');
       setCases(null);
       location.hash = a.getAttribute('href');
     }));

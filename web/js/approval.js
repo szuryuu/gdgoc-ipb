@@ -134,24 +134,24 @@ export function createDock(ctx, hooks) {
       h = `${I('circleAlert')}<span id="gTitle" role="alert">${esc(t.title)}</span>`;
       body = `<p class="gtext">${esc(t.text)} Tidak ada yang berubah di marketplace, dan percobaan ini tercatat di riwayat keputusan.</p>`;
       side = `<div class="k">Yang akan dikirim ulang</div>${a ? plan(a, fallbackAmount()) : ''}`;
-      acts = `<button class="btn pri" id="gRetry">${I('refresh')}Coba lagi</button><button class="btn no" id="gNo">Batal</button>`;
+      acts = `<button class="btn pri" id="gRetry">Coba lagi</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'expired') {
       tone = 'gate muted';
       h = `${I('timer')}<span id="gTitle" role="alert">Persetujuan kedaluwarsa</span>`;
       body = `<p class="gtext">Persetujuan hanya berlaku 30 menit setelah disiapkan, supaya yang dikirim selalu sesuai data terbaru. Tidak ada yang dikirim ke marketplace.</p>`;
       side = '';
-      acts = `<button class="btn pri" id="gRedo">${I('refresh')}Siapkan ulang</button><button class="btn no" id="gNo">Batal</button>`;
+      acts = `<button class="btn pri" id="gRedo">Siapkan ulang</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'changed') {
       tone = 'gate muted';
       h = `${I('info')}<span id="gTitle" role="alert">Kasusnya berubah sejak saran ini dibuat</span>`;
       body = `<p class="gtext">Ada data baru di kasus ini, jadi persetujuan tadi dibatalkan dan tidak ada yang dikirim. Muat ulang untuk melihat saran dengan data terbaru.</p>`;
-      acts = `<button class="btn pri" id="gReload">${I('refresh')}Muat ulang kasus</button>`;
+      acts = `<button class="btn pri" id="gReload">Muat ulang kasus</button>`;
     } else if (p === 'prep-error') {
       tone = 'gate err';
       const t = errorText(st.error);
       h = `${I('circleAlert')}<span id="gTitle" role="alert">${esc(t.title)}</span>`;
       body = `<p class="gtext">${esc(t.text)}</p>`;
-      acts = `<button class="btn pri" id="gRedo">${I('refresh')}Coba lagi</button><button class="btn no" id="gNo">Batal</button>`;
+      acts = `${st.error.status === 501 ? '' : `<button class="btn pri" id="gRedo">Coba lagi</button>`}<button class="btn no" id="gNo">Batal</button>`;
     }
 
     const wasOpen = box.classList.contains('open');

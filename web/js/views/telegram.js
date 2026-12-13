@@ -30,8 +30,9 @@ export async function render(ctx, app) {
       if (ctx.handleError(e)) return;
       const t = errorText(e);
       app.innerHTML = frame(`<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(t.title)}.</b> ${esc(t.text)}</div></div>
-        <div class="acts"><button class="btn pri" id="tgRetry">${I('refresh')}Coba lagi</button></div>`);
-      $('#tgRetry').addEventListener('click', start);
+        ${e.status === 501 ? '' : `<div class="acts"><button class="btn pri" id="tgRetry">Coba lagi</button></div>`}`);
+      const retry = $('#tgRetry');
+      if (retry) retry.addEventListener('click', start);
       return;
     }
     if (!ctx.isCurrent()) return;
@@ -50,7 +51,7 @@ export async function render(ctx, app) {
       if (left <= 0) {
         clearInterval(poll); clearInterval(ttl);
         $('.tgbox').innerHTML = `<div class="callout yel" role="alert">${I('timer')}<div><b>Kodenya kedaluwarsa.</b> Kode hanya berlaku 15 menit supaya tidak bisa dipakai orang lain. Buat kode baru untuk mencoba lagi.</div></div>
-          <div class="acts"><button class="btn pri" id="tgNew">${I('refresh')}Buat kode baru</button></div>`;
+          <div class="acts"><button class="btn pri" id="tgNew">Buat kode baru</button></div>`;
         $('#tgNew').addEventListener('click', start);
       }
     };

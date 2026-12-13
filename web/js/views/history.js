@@ -18,7 +18,8 @@ export async function render(ctx, app) {
   catch (e) {
     if (!ctx.isCurrent() || ctx.handleError(e)) return;
     app.innerHTML = `<div class="qmax">${headHTML}${loadError(e)}</div>`;
-    $('#retry').addEventListener('click', () => render(ctx, app));
+    const retry = $('#retry');
+    if (retry) retry.addEventListener('click', () => render(ctx, app));
     return;
   }
   if (!ctx.isCurrent()) return;
