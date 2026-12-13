@@ -1,0 +1,186 @@
+// Package httpapi berisi handler HTTP aplikasi. Bentuk data dan kode error mengikuti docs/API.md.
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"returjaga/internal/app/auth"
+	"returjaga/internal/app/casesync"
+	"returjaga/internal/app/returns"
+)
+
+// Go dan image alpine tidak punya tipe MIME bawaan untuk berkas ini.
+func init() {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	_ = mime.AddExtensionType(".woff2", "font/woff2")
+}
+
+// indexMeta adalah penanda mode API pada web/index.html; New menggantinya sesuai Deps.WebAPIMode.
+const indexMeta = `<meta name="returjaga-api" content="fixture">`
+
+type Deps struct {
+	Static             fs.FS // berisi index.html di akarnya
+	Pool               *pgxpool.Pool
+	ReturnsFor         func(marketplaceShopID string) returns.Client // klien marketplace per toko
+	MarketplaceBaseURL string                                        // thumb hanya diambil dari host ini
+	MarketplaceShopID  string
+	WebAPIMode         string // "http" atau "fixture"
+	SessionSecret      string
+	SecureCookies      bool
+	Log                *slog.Logger
+	Now                func() time.Time // default time.Now
+	HTTP               *http.Client     // untuk mengambil thumb; default timeout 10 detik
+}
+
+type server struct {
+	Deps
+	auth   *auth.Manager
+	syncer *casesync.Syncer
+	index  []byte
+}
+
+func New(d Deps) (http.Handler, error) {
+	if d.WebAPIMode != "http" && d.WebAPIMode != "fixture" {
+		return nil, fmt.Errorf("WebAPIMode harus http atau fixture, bukan %q", d.WebAPIMode)
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	if d.HTTP == nil {
+		// Tidak mengikuti redirect: pemeriksaan host pada thumb tidak boleh dilewati lewat pengalihan.
+		d.HTTP = &http.Client{
+			Timeout:       10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
+	}
+	raw, err := fs.ReadFile(d.Static, "index.html")
+	if err != nil {
+		return nil, fmt.Errorf("baca index.html: %w", err)
+	}
+	if !bytes.Contains(raw, []byte(indexMeta)) {
+		return nil, errors.New("index.html tidak memuat " + indexMeta + "; mode API tidak bisa diatur")
+	}
+	s := &server{
+		Deps:   d,
+		auth:   &auth.Manager{Pool: d.Pool, Secret: []byte(d.SessionSecret), Secure: d.SecureCookies, Now: d.Now},
+		syncer: &casesync.Syncer{Pool: d.Pool, ReturnsFor: d.ReturnsFor, Now: d.Now},
+		index:  bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="returjaga-api" content="`+d.WebAPIMode+`">`), 1),
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("GET /{$}", s.serveIndex)
+
+	mux.HandleFunc("GET /api/session", s.getSession)
+	mux.HandleFunc("POST /api/session/demo", s.demoLogin)
+	mux.HandleFunc("POST /api/session/logout", s.logout)
+	mux.HandleFunc("GET /auth/google/start", func(w http.ResponseWriter, r *http.Request) {
+		// Google OAuth belum ada. Kontrak: kegagalan masuk kembali ke halaman masuk dengan ?error=server_error.
+		http.Redirect(w, r, "/#/masuk?error=server_error", http.StatusFound)
+	})
+
+	mux.Handle("GET /api/cases", s.authed(s.listCases))
+	mux.Handle("GET /api/cases/{id}/thumb", s.authed(s.caseThumb))
+	for _, route := range notImplemented {
+		mux.Handle(route, s.authed(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
+			writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia di server.", false)
+		}))
+	}
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak dikenal.", false)
+	})
+	mux.Handle("/", http.FileServerFS(d.Static))
+
+	return requireXHR(mux), nil
+}
+
+func (s *server) serveIndex(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(s.index)
+}
+
+// requireXHR: semua permintaan pengubah ke /api/ wajib membawa X-Requested-With: returjaga. Form lintas-situs
+// tidak bisa menambahkan header itu tanpa preflight CORS, jadi ini menutup CSRF bersama SameSite=Lax pada cookie.
+func requireXHR(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if strings.HasPrefix(r.URL.Path, "/api/") && r.Header.Get("X-Requested-With") != "returjaga" {
+				// "forbidden" tidak ada di tabel error docs/API.md; antarmuka menampilkannya sebagai galat umum.
+				writeError(w, http.StatusForbidden, "forbidden", "Permintaan ditolak.", false)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// authed menjalankan h hanya untuk pemanggil yang sudah masuk; selain itu 401 unauthenticated.
+func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.Session)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sess, err := s.auth.Lookup(r.Context(), r)
+		if errors.Is(err, auth.ErrNoSession) {
+			writeError(w, http.StatusUnauthorized, "unauthenticated", "Belum masuk.", false)
+			return
+		}
+		if err != nil {
+			s.serverError(w, "cari sesi", err)
+			return
+		}
+		h(w, r.WithContext(auth.WithSession(r.Context(), sess)), sess)
+	})
+}
+
+func (s *server) serverError(w http.ResponseWriter, what string, err error) {
+	s.Log.Error(what, "err", err)
+	writeError(w, http.StatusInternalServerError, "server_error", "Ada gangguan di server. Coba lagi.", true)
+}
+
+type apiError struct {
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Retryable bool   `json:"retryable"`
+	Field     string `json:"field,omitempty"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string, retryable bool) {
+	writeJSON(w, status, map[string]apiError{"error": {Code: code, Message: msg, Retryable: retryable}})
+}
+
+// notImplemented: rute yang dipanggil antarmuka tetapi belum ada handler-nya (balasan 501 bentuk error kontrak).
+var notImplemented = []string{
+	"POST /api/shop/connect",
+	"POST /api/shop/disconnect",
+	"POST /api/telegram/link",
+	"GET /api/telegram/status",
+	"GET /api/cases/{id}",
+	"GET /api/cases/{id}/media/{name}",
+	"POST /api/cases/{id}/recheck",
+	"GET /api/cases/{id}/events",
+	"POST /api/cases/{id}/approvals",
+	"POST /api/approvals/{id}/approve",
+	"POST /api/approvals/{id}/cancel",
+	"GET /api/audit",
+	"POST /api/uploads",
+}

@@ -1,0 +1,118 @@
+// Package marketplace berisi klien HTTP bertanda tangan HMAC-SHA256 gaya Shopee Open Platform v2,
+// dipakai bersama oleh adapter returns dan orders (mock maupun marketplace asli).
+//
+// Sengaja tidak memakai internal/mock/sign: mock berperan sebagai pihak luar, jadi kecocokan keduanya adalah ujinya.
+package marketplace
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Credentials: AccessToken boleh kosong (mock).
+type Credentials struct {
+	PartnerID, PartnerKey, ShopID, AccessToken string
+}
+
+// Sign: HMAC-SHA256(key, partner_id+api_path+timestamp+access_token+shop_id), hex.
+func Sign(key, partnerID, path, timestamp, accessToken, shopID string) string {
+	m := hmac.New(sha256.New, []byte(key))
+	m.Write([]byte(partnerID + path + timestamp + accessToken + shopID))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// SignedURL menyusun URL lengkap dengan partner_id, timestamp, sign, dan (bila ada) shop_id/access_token.
+func SignedURL(base, path string, cr Credentials, now time.Time, q url.Values) string {
+	if q == nil {
+		q = url.Values{}
+	}
+	ts := strconv.FormatInt(now.Unix(), 10)
+	q.Set("partner_id", cr.PartnerID)
+	q.Set("timestamp", ts)
+	if cr.ShopID != "" {
+		q.Set("shop_id", cr.ShopID)
+	}
+	if cr.AccessToken != "" {
+		q.Set("access_token", cr.AccessToken)
+	}
+	q.Set("sign", Sign(cr.PartnerKey, cr.PartnerID, path, ts, cr.AccessToken, cr.ShopID))
+	return strings.TrimRight(base, "/") + path + "?" + q.Encode()
+}
+
+// Error adalah kegagalan dari marketplace: HTTP bukan 200, atau field error pada pembungkus terisi.
+// Status 0 berarti tidak ada jawaban (jaringan putus, timeout).
+type Error struct {
+	Path    string
+	Status  int
+	Code    string
+	Message string
+	Err     error
+}
+
+func (e *Error) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("%s: %v", e.Path, e.Err)
+	}
+	return fmt.Sprintf("%s: status %d %s %s", e.Path, e.Status, e.Code, e.Message)
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+type Client struct {
+	BaseURL string
+	Creds   Credentials
+	HTTP    *http.Client
+	Now     func() time.Time // default time.Now
+}
+
+func NewClient(baseURL string, cr Credentials) *Client {
+	return &Client{BaseURL: baseURL, Creds: cr, HTTP: &http.Client{Timeout: 10 * time.Second}}
+}
+
+type envelope struct {
+	Error    string          `json:"error"`
+	Message  string          `json:"message"`
+	Response json.RawMessage `json:"response"`
+}
+
+// Get memanggil path dengan tanda tangan dan mengisi out dari field "response".
+func (c *Client) Get(ctx context.Context, path string, q url.Values, out any) error {
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, SignedURL(c.BaseURL, path, c.Creds, now(), q), nil)
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	var env envelope
+	if jerr := json.Unmarshal(body, &env); jerr != nil && resp.StatusCode == http.StatusOK {
+		return &Error{Path: path, Status: resp.StatusCode, Err: fmt.Errorf("respons bukan JSON: %w", jerr)}
+	}
+	if resp.StatusCode != http.StatusOK || env.Error != "" {
+		return &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message}
+	}
+	if err := json.Unmarshal(env.Response, out); err != nil {
+		return &Error{Path: path, Status: resp.StatusCode, Err: fmt.Errorf("field response tidak sesuai: %w", err)}
+	}
+	return nil
+}
