@@ -1,0 +1,48 @@
+# Variabel dari .env (bila ada) tersedia untuk semua target.
+-include .env
+export
+
+.PHONY: env dev down build test lint tokens sqlc migrate seed reset-demo
+
+env: ## buat .env dengan rahasia lokal acak (tidak menimpa)
+	./scripts/init-env.sh
+
+dev: env ## jalankan app, mock, dan postgres lewat docker compose
+	docker compose up --build
+
+down:
+	docker compose down
+
+build:
+	mkdir -p bin
+	go build -o bin/ ./cmd/app ./cmd/mock
+
+# Tes DB wajib jalan di sini (REQUIRE_DB): tanpa Postgres, tes gagal, bukan dilewati diam-diam.
+test: env
+	docker compose up -d --wait postgres
+	REQUIRE_DB=1 go test ./...
+
+lint:
+	go vet ./...
+	python3 design/tools/tokens_to_css.py --check
+	@test -z "$$(gofmt -l .)" || { echo "belum gofmt:"; gofmt -l .; exit 1; }
+
+tokens: ## hasilkan web/css/tokens.css dari design/tokens.json
+	python3 design/tools/tokens_to_css.py
+
+sqlc:
+	go tool sqlc generate
+
+# App memigrasi dirinya sendiri saat start; target ini untuk menjalankan migrasi tanpa app.
+migrate: env
+	docker compose up -d --wait postgres
+	@GOOSE_DRIVER=postgres GOOSE_DBSTRING="$$DATABASE_URL" go tool goose -dir db/migrations up
+
+# Mock memuat seed/cases.json saat start dan menghitung semua waktu dari sekarang, jadi seed ulang = mulai ulang mock.
+seed:
+	docker compose restart mock
+
+# Menghapus semua data lokal (volume database, var/, dan state mock), lalu menyiapkan ulang dari awal.
+reset-demo: env
+	docker compose down -v
+	docker compose up -d --build --wait

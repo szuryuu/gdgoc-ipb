@@ -1,0 +1,18 @@
+# rahasia dan konfigurasi lokal
+.env
+.env.*
+!.env.example
+
+# keluaran runtime dan build
+var/
+bin/
+*.test
+coverage*
+*.coverprofile
+
+# sampah sistem dan alat
+.DS_Store
+__pycache__/
+
+# keluaran skrip uji desain (lihat design/tools/gen_screen_test.py)
+design/_scratch/
