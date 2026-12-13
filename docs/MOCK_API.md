@@ -28,11 +28,15 @@ Gagal: `response` tidak ada, `error` terisi. `400 error_param` (parameter hilang
 | Endpoint | Parameter | `response` |
 |---|---|---|
 | `GET /api/v2/returns/get_return_list` | `page_no` (mulai 0), `page_size` (1–100, bawaan 20) | `{ "more": bool, "return": [Return] }` |
+| `GET /api/v2/returns/get_return_detail` | `return_sn` | `ReturnDetail` = `Return` ditambah `evidence` |
+| `GET /api/v2/returns/get_evidence_file` | `return_sn`, `name` | isi berkas bukti (bukan JSON); 404 `error_not_found` kalau `name` bukan bukti retur itu |
 | `GET /api/v2/order/get_order_detail` | `order_sn_list` (dipisah koma, maks. 50) | `{ "order_list": [Order] }`; pesanan tak dikenal tidak ikut dikembalikan |
 | `GET /media/{nama}.svg` | | gambar contoh, tanpa tanda tangan (URL publik seperti CDN) |
 | `GET /healthz` | | `{"ok":true}` |
 
 **Return**: `return_sn`, `order_sn`, `reason`, `text_reason`, `image` (URL), `refund_amount`, `currency` (`IDR`), `create_time`, `update_time`, `due_date` (0 = tanpa tenggat), `status`, `user.username`, `item[]` (`name`, `item_price`, `amount`).
+
+**ReturnDetail** menambah `evidence[]`: `{ "name": "bottle.svg", "type": "image" }`. `name` adalah nama berkas di `seed/media/` yang diambil lewat `get_evidence_file`; `type` `image` (foto) atau `video`. Sementara ini seed hanya berisi foto pembeli; R-05 (paket tidak sampai) sengaja tanpa bukti.
 
 **Order**: `order_sn`, `order_status`, `create_time`, `ship_time`, `actual_shipping_fee`, `total_amount`, `item_list[]` (`item_name`, `model_quantity_purchased`, `model_original_price`).
 
@@ -54,4 +58,4 @@ Status awal: enam retur `REQUESTED`, R-05 `SELLER_DISPUTE`, R-08 `ACCEPTED`. Kea
 - Nilai `reason`: `NONRECEIPT`, `ITEM_DAMAGED`, `MISSING_ITEM`, `DIFFERENT_COLOR`, `WRONG_SIZE`. Dua yang terakhir sengaja dibuat agar label antarmuka sama dengan fixture; kode asli Shopee kemungkinan berbeda.
 - `get_order_detail`: hanya sebagian field, dan `ship_time` sebagai nama waktu kirim.
 - Pesanan tak dikenal menghasilkan daftar kosong (bukan error).
-- Endpoint tulis (`confirm`, `offer`, `dispute`, `upload_proof`, `accept_offer`), `get_return_detail`, dan `get_reverse_tracking_info` belum ada di mock.
+- Endpoint tulis (`confirm`, `offer`, `dispute`, `upload_proof`, `accept_offer`) dan `get_reverse_tracking_info` belum ada di mock.

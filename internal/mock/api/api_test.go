@@ -18,10 +18,12 @@ import (
 )
 
 const (
-	listPath  = "/api/v2/returns/get_return_list"
-	orderPath = "/api/v2/order/get_order_detail"
-	partner   = "1000001"
-	key       = "kunci-uji"
+	listPath     = "/api/v2/returns/get_return_list"
+	detailPath   = "/api/v2/returns/get_return_detail"
+	evidencePath = "/api/v2/returns/get_evidence_file"
+	orderPath    = "/api/v2/order/get_order_detail"
+	partner      = "1000001"
+	key          = "kunci-uji"
 )
 
 var now = time.Unix(1_800_000_000, 0)
@@ -201,5 +203,109 @@ func TestMediaAndHealthz(t *testing.T) {
 	}
 	if rec := call(h, "/healthz", nil); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"ok":true}` {
 		t.Errorf("healthz: %d %q", rec.Code, rec.Body)
+	}
+}
+
+func TestReturnDetail(t *testing.T) {
+	h := handler(store(t))
+	var got struct {
+		Error string `json:"error"`
+		Response struct {
+			state.ReturnDetail
+		} `json:"response"`
+	}
+	rec := call(h, detailPath, signedQuery(key, partner, detailPath, now, url.Values{"return_sn": {"2612110187"}}))
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	d := got.Response.ReturnDetail
+	if d.ReturnSN != "2612110187" || d.TextReason != "Tutup botolnya tidak ada" || d.RefundAmount != 89000 || d.DueDate == 0 {
+		t.Errorf("detail salah: %+v", d)
+	}
+	if len(d.Evidence) != 1 || d.Evidence[0].Name != "bottle.svg" || d.Evidence[0].Type != "image" {
+		t.Errorf("evidence = %+v, want [bottle.svg image]", d.Evidence)
+	}
+	if len(d.Image) != 1 || !strings.HasPrefix(d.Image[0], "http://example.com/media/") {
+		t.Errorf("image detail harus URL absolut: %v", d.Image)
+	}
+
+	// R-05 (paket tidak sampai): pembeli tidak melampirkan bukti, daftar tetap [] bukan null.
+	rec = call(h, detailPath, signedQuery(key, partner, detailPath, now, url.Values{"return_sn": {"2612090133"}}))
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Response.Evidence == nil || len(got.Response.Evidence) != 0 {
+		t.Errorf("evidence R-05 = %#v, want []", got.Response.Evidence)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		q      url.Values
+		status int
+		code   string
+	}{
+		{"tanpa return_sn", signedQuery(key, partner, detailPath, now, nil), 400, "error_param"},
+		{"return_sn tak dikenal", signedQuery(key, partner, detailPath, now, url.Values{"return_sn": {"NOPE"}}), 400, "error_param"},
+		{"tanpa tanda tangan", url.Values{"return_sn": {"2612110187"}}, 400, "error_param"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := call(h, detailPath, tc.q)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, tc.status, rec.Body)
+		}
+			var env struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(rec.Body.Bytes(), &env)
+			if env.Error != tc.code {
+				t.Errorf("error = %q, want %q", env.Error, tc.code)
+			}
+		})
+	}
+}
+
+func TestEvidenceFile(t *testing.T) {
+	h := handler(store(t))
+	okQ := func(sn, name string) url.Values {
+		return signedQuery(key, partner, evidencePath, now, url.Values{"return_sn": {sn}, "name": {name}})
+	}
+
+	rec := call(h, evidencePath, okQ("2612110187", "bottle.svg"))
+	if rec.Code != 200 || rec.Body.String() != "<svg/>" {
+		t.Fatalf("status %d body %q", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/svg+xml" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		q      url.Values
+		status int
+		code   string
+	}{
+		{"nama bukan bukti retur itu", okQ("2612110187", "sandal.svg"), 404, "error_not_found"},
+		{"retur tak dikenal", okQ("NOPE", "bottle.svg"), 404, "error_not_found"},
+		{"tanpa bukti di retur", okQ("2612090133", "bottle.svg"), 404, "error_not_found"},
+		{"lintas jalur ditolak", okQ("2612110187", "../cases.json"), 404, "error_not_found"},
+		{"tanpa parameter", signedQuery(key, partner, evidencePath, now, nil), 400, "error_param"},
+		{"tanpa tanda tangan", url.Values{"return_sn": {"2612110187"}, "name": {"bottle.svg"}}, 400, "error_param"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := call(h, evidencePath, tc.q)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, tc.status, rec.Body)
+			}
+			var env struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(rec.Body.Bytes(), &env)
+			if env.Error != tc.code {
+				t.Errorf("error = %q, want %q", env.Error, tc.code)
+			}
+		})
 	}
 }

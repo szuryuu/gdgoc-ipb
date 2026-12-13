@@ -18,7 +18,13 @@
     "order": {
       "shipping_fee": 11000,
       "shipped_min_ago": 3300
-    }
+    },
+    "evidence": [
+      {
+        "name": "bottle.svg",
+        "type": "image"
+      }
+    ]
   },
   {
     "return_sn": "2612110195",
@@ -39,7 +45,13 @@
     "order": {
       "shipping_fee": 9000,
       "shipped_min_ago": 2900
-    }
+    },
+    "evidence": [
+      {
+        "name": "sandal.svg",
+        "type": "image"
+      }
+    ]
   },
   {
     "return_sn": "2612110172",
@@ -60,7 +72,13 @@
     "order": {
       "shipping_fee": 14000,
       "shipped_min_ago": 3100
-    }
+    },
+    "evidence": [
+      {
+        "name": "lampcrack.svg",
+        "type": "image"
+      }
+    ]
   },
   {
     "return_sn": "2612110204",
@@ -81,7 +99,13 @@
     "order": {
       "shipping_fee": 8000,
       "shipped_min_ago": 3000
-    }
+    },
+    "evidence": [
+      {
+        "name": "pillowwarm.svg",
+        "type": "image"
+      }
+    ]
   },
   {
     "return_sn": "2612090133",
@@ -103,7 +127,8 @@
       "shipping_fee": 15000,
       "shipped_min_ago": 10000
     },
-    "updated_min_ago": 4380
+    "updated_min_ago": 4380,
+    "evidence": []
   },
   {
     "return_sn": "2612110219",
@@ -124,7 +149,13 @@
     "order": {
       "shipping_fee": 12000,
       "shipped_min_ago": 2800
-    }
+    },
+    "evidence": [
+      {
+        "name": "bowlcrack.svg",
+        "type": "image"
+      }
+    ]
   },
   {
     "return_sn": "2612110226",
@@ -145,7 +176,13 @@
     "order": {
       "shipping_fee": 13000,
       "shipped_min_ago": 2700
-    }
+    },
+    "evidence": [
+      {
+        "name": "glasses5.svg",
+        "type": "image"
+      }
+    ]
   },
   {
     "return_sn": "2612080121",
@@ -167,6 +204,12 @@
       "shipping_fee": 7000,
       "shipped_min_ago": 6000
     },
-    "updated_min_ago": 2900
+    "updated_min_ago": 2900,
+    "evidence": [
+      {
+        "name": "socks.svg",
+        "type": "image"
+      }
+    ]
   }
 ]

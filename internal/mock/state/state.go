@@ -8,6 +8,7 @@ package state
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -19,6 +20,19 @@ type Item struct {
 
 type User struct {
 	Username string `json:"username"`
+}
+
+// Evidence adalah satu berkas bukti pada get_return_detail. Name dipakai get_evidence_file;
+// Type "image" (foto) atau "video".
+type Evidence struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// ReturnDetail menambah daftar bukti pembeli pada Return (get_return_detail).
+type ReturnDetail struct {
+	Return
+	Evidence []Evidence `json:"evidence"`
 }
 
 // Return adalah satu entri get_return_list. Image berisi path relatif (/media/x.svg); api menambah alamat server.
@@ -55,8 +69,9 @@ type Order struct {
 }
 
 type Store struct {
-	returns []Return
-	orders  map[string]Order
+	returns  []Return
+	orders   map[string]Order
+	evidence map[string][]Evidence
 }
 
 type seedCase struct {
@@ -68,6 +83,7 @@ type seedCase struct {
 	BuyerUsername string `json:"buyer_username"`
 	RefundAmount  int64  `json:"refund_amount"`
 	Image         string `json:"image"`
+	Evidence      []Evidence `json:"evidence"`
 	Item          struct {
 		Name  string `json:"name"`
 		Price int64  `json:"price"`
@@ -89,7 +105,7 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		return nil, fmt.Errorf("seed: %w", err)
 	}
 	at := func(min int) int64 { return now.Add(time.Duration(min) * time.Minute).Unix() }
-	s := &Store{orders: map[string]Order{}}
+	s := &Store{orders: map[string]Order{}, evidence: map[string][]Evidence{}}
 	for _, c := range seeds {
 		if c.ReturnSN == "" || c.OrderSN == "" || c.Status == "" {
 			return nil, fmt.Errorf("seed: return_sn, order_sn, dan status wajib ada (%q)", c.ReturnSN)
@@ -107,6 +123,13 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		if c.Image != "" {
 			img = []string{"/media/" + c.Image + ".svg"}
 		}
+		// Nama bukti dipakai sebagai nama berkas pada get_evidence_file: tidak boleh memuat jalur.
+		for _, e := range c.Evidence {
+			if e.Name == "" || e.Type == "" || strings.ContainsAny(e.Name, "/\\") || strings.Contains(e.Name, "..") {
+				return nil, fmt.Errorf("seed: bukti %q pada retur %s tidak sah", e.Name, c.ReturnSN)
+			}
+		}
+		s.evidence[c.ReturnSN] = append([]Evidence{}, c.Evidence...)
 		s.returns = append(s.returns, Return{
 			ReturnSN: c.ReturnSN, OrderSN: c.OrderSN, Reason: c.Reason, TextReason: c.TextReason, Image: img,
 			RefundAmount: c.RefundAmount, Currency: "IDR", CreateTime: created, UpdateTime: updated, DueDate: due,
@@ -145,4 +168,30 @@ func (s *Store) Order(sn string) (Order, bool) {
 	}
 	o, ok := s.orders[sn]
 	return o, ok
+}
+
+// Detail mengembalikan detail retur bersama daftar bukti; retur tak dikenal menghasilkan false.
+func (s *Store) Detail(sn string) (ReturnDetail, bool) {
+	if s == nil {
+		return ReturnDetail{}, false
+	}
+	for _, r := range s.returns {
+		if r.ReturnSN == sn {
+			return ReturnDetail{Return: r, Evidence: s.evidence[sn]}, true
+		}
+	}
+	return ReturnDetail{}, false
+}
+
+// HasEvidence: nama berkas bukti hanya sah bila tercatat pada retur itu.
+func (s *Store) HasEvidence(sn, name string) bool {
+	if s == nil {
+		return false
+	}
+	for _, e := range s.evidence[sn] {
+		if e.Name == name {
+			return true
+		}
+	}
+	return false
 }

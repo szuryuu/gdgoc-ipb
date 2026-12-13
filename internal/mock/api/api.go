@@ -9,8 +9,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
+	"mime"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -133,6 +136,53 @@ func New(c Config) http.Handler {
 			}
 		}
 		ok(w, map[string]any{"order_list": orders})
+	}))
+
+	// Detail retur: sama dengan entri daftar, ditambah daftar bukti foto/video pembeli.
+	mux.Handle("GET /api/v2/returns/get_return_detail", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		sn := r.URL.Query().Get("return_sn")
+		if sn == "" {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn wajib ada")
+			return
+		}
+		d, found := c.Store.Detail(sn)
+		if !found {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
+			return
+		}
+		base := baseURL(r)
+		for i := range d.Image {
+			d.Image[i] = base + d.Image[i]
+		}
+		ok(w, d)
+	}))
+
+	// Isi satu berkas bukti (bukan JSON). Nama harus tercatat di daftar bukti retur itu.
+	mux.Handle("GET /api/v2/returns/get_evidence_file", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		sn, name := q.Get("return_sn"), q.Get("name")
+		if sn == "" || name == "" {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn dan name wajib ada")
+			return
+		}
+		if !c.Store.HasEvidence(sn, name) {
+			fail(w, http.StatusNotFound, "error_not_found", "berkas bukti tidak ada")
+			return
+		}
+		f, err := c.Media.Open(name)
+		if err != nil {
+			fail(w, http.StatusNotFound, "error_not_found", "berkas bukti tidak ada")
+			return
+		}
+		defer f.Close()
+		if info, err := f.Stat(); err == nil {
+			w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+		}
+		if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+			w.Header().Set("Content-Type", ct)
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.Copy(w, f)
 	}))
 
 	if c.Media != nil {
