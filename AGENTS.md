@@ -8,6 +8,17 @@ Berlaku untuk semua pekerjaan di `~/techleague` (desain dan kode).
 2. `design/tokens.json` — satu-satunya sumber warna, font, ukuran, spasi, radius.
 3. `design/components.json` — komponen dasar. Pakai ulang, jangan membuat varian baru.
 
+## Alur kerja UI: FigCraft dulu
+
+Setiap perubahan UI (layar, komponen, teks yang tampil, tata letak) dikerjakan dengan urutan ini. Jangan lompat ke `web/`.
+
+1. **Perbarui FigCraft.** Ubah komponen dan layar yang terdampak lewat skrip di `design/tools/`, untuk desktop 1280 dan mobile 390, termasuk semua state-nya (normal, memuat, kosong, gagal, dan state khusus fiturnya). Catat keputusan desain baru di `design/DESIGN.md` dengan nomor lanjutan.
+2. **Render ke `design/`.** Hasil render tetap di-ignore git (`design/**/*.png`). Lihat gambarnya dan cek terhadap daftar "Dilarang".
+3. **Baru ubah `web/`**, supaya sama persis dengan desain: komponen yang sama, token yang sama, teks yang sama.
+4. **Bandingkan berdampingan.** Render FigCraft vs tangkapan layar `web/` (simpan di `var/`, tidak di-commit), desktop dan mobile. Selisih yang tersisa wajib disebut di laporan; jangan disembunyikan.
+
+Kalau desain dan `web/` berbeda dan kamu tidak bisa menyamakannya, berhenti dan laporkan. Jangan memperbaiki satu sisi diam-diam.
+
 ## Aturan
 
 - Jangan menambah warna, font, ukuran, atau radius di luar `tokens.json`. Kalau butuh nilai baru, berhenti dan tanyakan.
