@@ -1,0 +1,31 @@
+# Roadmap
+
+Hanya butir "Berikutnya" yang sudah diprioritaskan. Sisanya belum diurutkan.
+
+## Berikutnya: toko demo per sesi
+
+**Masalah.** Semua sesi demo berbagi satu toko (`shop_demo_1`, konstanta `auth.DemoShopID`) dan satu set kasus. Keputusan satu pengunjung mengubah antrean pengunjung lain. Ini harus beres sebelum juri diberi akses.
+
+**Sasaran.** Tiap "Coba dengan toko contoh" membuat toko sendiri dengan 8 retur contoh sendiri. Tidak ada kasus, persetujuan, atau riwayat yang terlihat lintas sesi.
+
+**Sudah siap.**
+- `shop_id` ada di semua tabel (`sessions`, `cases`, `case_steps`, `approvals`, `audit_entries`, `uploads`, `telegram_links`) dan di semua kueri; handler selalu memakai `session.Shop.ID`.
+- Klien marketplace dibuat per toko lewat `casesync.Syncer.ReturnsFor(marketplace_shop_id)`, bukan satu klien global.
+- Nomor tampilan (R-01, R-02, ...) dihitung per toko (`shops.case_seq`); ada tes dua toko.
+
+**Yang perlu dikerjakan.**
+- `auth.LoginDemo`: buat toko `shop_demo_<acak>` dengan `marketplace_shop_id` unik per sesi; hapus `DemoShopID` dan `Deps.MarketplaceShopID` yang tunggal.
+- Mock: keadaan per `shop_id` (sekarang satu `state.Store` global dan `shop_id` pada request diabaikan). Seed dimuat saat toko itu pertama kali dipanggil.
+- Pembersihan: hapus toko demo beserta datanya (`ON DELETE CASCADE` sudah ada) saat sesinya kedaluwarsa; batasi jumlah toko demo aktif.
+- Batas laju `POST /api/session/demo` (`429 rate_limited`, sudah ada di kontrak).
+- Tes: dua sesi demo tidak saling melihat kasus, persetujuan, dan riwayat; `make reset-demo` tetap menghapus semuanya.
+
+## Sesudahnya (belum diurutkan)
+
+- Verifikasi bentuk mock terhadap `docs/shopee-returns-reference.md` (menunggu dari pemilik produk), lalu perbarui `docs/MOCK_API.md`.
+- `GET /api/cases/{id}` (CaseDetail) dan rute media bukti, analisis bukti oleh agen, hitungan tiga pilihan, linimasa langkah lewat SSE.
+- Persetujuan G1/G2/G3 lewat HTTP dan panggilan tulis ke mock (`confirm`, `offer`, `dispute`, `upload_proof`, `accept_offer`); penegakan di adapter sudah ada.
+- Paket bukti PDF (`signintech/gopdf` >= v0.39.1).
+- Unggah video packing dan ekstraksi frame.
+- Google OAuth, hubungkan toko, notifikasi Telegram, penjadwal tenggat.
+- State machine retur, webhook, dan panel simulator pada mock.

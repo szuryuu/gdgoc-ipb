@@ -1,0 +1,415 @@
+# Kontrak API aplikasi ReturJaga
+
+Kontrak antara antarmuka (`web/`) dan layanan aplikasi (`app/`). Antarmuka **tidak pernah** memanggil marketplace langsung.
+
+- Semua respons JSON memakai `snake_case`.
+- Semua waktu dalam ISO 8601 UTC (`2026-12-12T08:30:00Z`). Antarmuka yang menghitung sisa waktu.
+- Semua nominal dalam rupiah, bilangan bulat.
+- Autentikasi lewat cookie sesi (`HttpOnly`, `SameSite=Lax`). Semua `POST` mengirim header `X-Requested-With: returjaga`.
+
+`web/js/api-fixture.js` mengembalikan bentuk data yang **sama persis** dengan dokumen ini. Kalau backend mengubah bentuk data, ubah dokumen ini dan fixture-nya di commit yang sama.
+
+---
+
+## Error
+
+Setiap respons gagal (4xx/5xx) memakai bentuk ini:
+
+```json
+{
+  "error": {
+    "code": "approval_expired",
+    "message": "Persetujuan sudah kedaluwarsa.",
+    "retryable": false
+  }
+}
+```
+
+| HTTP | `code`               | Arti                                                        | Yang dilakukan antarmuka                                          |
+| ---- | -------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------- |
+| 401  | `unauthenticated`    | Sesi habis atau belum masuk                                 | Modal "Sesi berakhir", lalu ke halaman masuk                      |
+| 403  | `forbidden`          | Permintaan tulis tanpa header `X-Requested-With: returjaga` | Toast galat umum (seharusnya tidak pernah terjadi dari antarmuka) |
+| 403  | `shop_not_connected` | Toko belum dihubungkan                                      | Ke halaman hubungkan toko                                         |
+| 404  | `not_found`          | Kasus atau persetujuan tidak ada                            | Halaman "Kasus tidak ditemukan"                                   |
+| 409  | `approval_expired`   | Token persetujuan lewat 30 menit                            | Panel: "Persetujuan kedaluwarsa", tombol "Siapkan ulang"          |
+| 409  | `case_changed`       | Kasus berubah sejak saran dibuat (`revision` beda)          | Panel: "Kasusnya berubah", tombol "Muat ulang kasus"              |
+| 409  | `approval_used`      | Token sudah dipakai                                         | Muat ulang kasus                                                  |
+| 413  | `file_too_large`     | Video > 100 MB                                              | Pesan di form unggah                                              |
+| 415  | `unsupported_media`  | Bukan MP4/MOV                                               | Pesan di form unggah                                              |
+| 422  | `invalid_input`      | Input salah, `field` menyebut kolomnya                      | Pesan di kolom terkait                                            |
+| 429  | `rate_limited`       | Terlalu sering                                              | Toast, coba lagi                                                  |
+| 502  | `marketplace_error`  | Marketplace menolak atau tidak menjawab                     | Panel: "Belum terkirim", tombol "Coba lagi" bila `retryable`      |
+| 500  | `server_error`       | Error lain                                                  | Halaman "Gagal memuat" dengan tombol "Coba lagi"                  |
+| 501  | `not_implemented`    | Rute belum dibuat (selama pengembangan)                     | Blok "Gagal memuat"                                               |
+
+Kegagalan jaringan (fetch gagal) dipetakan antarmuka menjadi `code: "network"`.
+
+---
+
+## Sesi dan akun
+
+### `GET /api/session`
+
+```json
+{
+  "user": {
+    "name": "Dewi Wulandari",
+    "email": "dewi@rumahrapi.test",
+    "initials": "DW"
+  },
+  "shop": {
+    "id": "shop_demo_1",
+    "name": "Rumah Rapi",
+    "initials": "RR",
+    "marketplace": "shopee",
+    "connected": true,
+    "demo": false
+  },
+  "telegram": { "connected": true }
+}
+```
+
+`401 unauthenticated` kalau belum masuk.
+
+### `POST /api/session/demo`
+
+Masuk sebagai toko contoh tanpa akun. Respons sama dengan `GET /api/session`, dengan `shop.demo = true`.
+
+### `GET /auth/google/start`
+
+Navigasi browser biasa (bukan fetch). Setelah Google selesai, server mengarahkan ke:
+
+- berhasil, toko belum terhubung: `/#/hubungkan`
+- berhasil, toko sudah terhubung: `/#/antrean`
+- gagal: `/#/masuk?error=<code>` dengan `code` salah satu dari `access_denied` (dibatalkan pengguna), `account_not_allowed`, `server_error`
+
+### `POST /api/session/logout`
+
+`204`.
+
+---
+
+## Toko
+
+### `POST /api/shop/connect`
+
+```json
+{ "authorize_url": "https://mock.returjaga.test/authorize?..." }
+```
+
+Antarmuka mengarahkan browser ke `authorize_url`. Setelah selesai, server mengarahkan ke `/#/hubungkan?status=<status>`: `ok`, `denied` (seller menolak izin), atau `expired` (halaman izin kedaluwarsa).
+
+### `POST /api/shop/disconnect`
+
+`204`.
+
+---
+
+## Telegram
+
+### `POST /api/telegram/link`
+
+```json
+{
+  "deep_link": "https://t.me/ReturJagaBot?start=K7Q2M9",
+  "code": "K7Q2M9",
+  "expires_at": "2026-12-12T08:45:00Z"
+}
+```
+
+### `GET /api/telegram/status`
+
+```json
+{ "connected": false }
+```
+
+Antarmuka memanggil ini tiap 3 detik selama halaman Telegram terbuka.
+
+---
+
+## Kasus
+
+### `GET /api/cases`
+
+```json
+{ "cases": [ CaseSummary, ... ] }
+```
+
+**CaseSummary**
+
+```json
+{
+  "id": "R-01",
+  "return_sn": "2612110187",
+  "order_sn": "261209HC4P7R1D",
+  "title": "Pembeli bilang tutup botolnya tidak ada",
+  "reason": "Barang tidak lengkap",
+  "item": { "name": "Botol minum 1 L + tutup", "price": 89000 },
+  "thumb": "/api/cases/R-01/thumb",
+  "status": "needs_decision",
+  "deadline_at": "2026-12-12T13:50:00Z",
+  "suggestion": {
+    "option": "dispute",
+    "label": "Ajukan banding",
+    "reason": "Di video packing detik 0:14 tutupnya jelas ikut masuk kardus"
+  },
+  "outcome": null
+}
+```
+
+| `status`             | Label di antarmuka       |
+| -------------------- | ------------------------ |
+| `checking`           | Sedang dicek             |
+| `check_failed`       | Pemeriksaan gagal        |
+| `needs_decision`     | Perlu keputusanmu        |
+| `waiting_buyer`      | Menunggu balasan pembeli |
+| `appeal_in_progress` | Banding diproses         |
+| `done`               | Selesai                  |
+
+`thumb` selalu URL milik aplikasi (`/api/cases/{id}/thumb`), bukan URL marketplace, karena browser tidak boleh memanggil marketplace langsung. Begitu juga `evidence.*.media` (`/api/cases/{id}/media/{nama}`).
+
+`outcome` (hanya untuk `done`): `null` atau `{ "type": "accepted" | "partial_refund" | "appeal_won" | "appeal_lost" | "auto_accepted", "amount": 89000, "at": "..." }`.
+
+`suggestion.option`: `accept`, `partial`, `dispute`, atau `accept_offer` (setelah pembeli meminta nominal lain). `null` kalau belum ada saran.
+
+### `GET /api/cases/{id}`
+
+CaseSummary ditambah:
+
+```json
+{
+  "revision": 3,
+  "buyer": { "masked": "n***a" },
+  "comparison": { "label": "Tidak cocok", "tone": "mismatch" },
+  "evidence": {
+    "buyer": {
+      "label": "Foto dari pembeli",
+      "meta": "foto 1 dari 1",
+      "media": "https://.../a.jpg",
+      "caption": "Kata pembeli: tutupnya tidak ada",
+      "sub": "Foto hanya menampilkan botol",
+      "referenced": false
+    },
+    "seller": {
+      "label": "Video packing kamu",
+      "meta": "0:14 / 0:31",
+      "media": "https://.../b.jpg",
+      "caption": "Detik 0:14: tutup dimasukkan ke kardus",
+      "sub": "Botol dan tutup masuk paket yang sama",
+      "referenced": true
+    },
+    "frames": [
+      { "t": "0:02", "referenced": false },
+      { "t": "0:14", "referenced": true }
+    ],
+    "note": "Detik yang ditandai biru dipakai sebagai bukti."
+  },
+  "verdict": {
+    "title": "Ajukan banding",
+    "text": "Di video packing detik 0:14 tutupnya jelas ikut masuk kardus...",
+    "confidence": "high",
+    "facts": [
+      { "value": "Kuat", "label": "bukti kamu" },
+      { "value": "Rp0", "label": "rugi kalau menang" }
+    ]
+  },
+  "options": [
+    {
+      "key": "accept",
+      "title": "Terima retur",
+      "loss": 89000,
+      "evidence": "Tanpa bukti, hari ini",
+      "note": "...",
+      "recommended": false
+    },
+    {
+      "key": "partial",
+      "title": "Tawarkan refund 30%",
+      "loss": 26700,
+      "evidence": "Sedang, 1–2 hari kerja",
+      "note": "...",
+      "recommended": false,
+      "default_amount": 26700
+    },
+    {
+      "key": "dispute",
+      "title": "Ajukan banding",
+      "loss": 0,
+      "evidence": "Kuat, 5–7 hari kerja",
+      "note": "...",
+      "recommended": true
+    }
+  ],
+  "findings": [
+    {
+      "side": "seller",
+      "text": "Di video packing detik 0:14 tutupnya ikut dikemas",
+      "source": "video packing 0:14",
+      "clarity": "high"
+    }
+  ],
+  "steps": [
+    {
+      "label": "Ambil detail retur",
+      "tool": "returns.get_return_detail",
+      "status": "done",
+      "ms": 300
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-12-09T03:04:00Z",
+      "text": "Kamu mengajukan banding.",
+      "tool": "returns.dispute"
+    }
+  ],
+  "offer": null
+}
+```
+
+Catatan:
+
+- `evidence.seller` bernilai `null` kalau tidak ada video packing untuk pesanan itu. Antarmuka menampilkan kondisi "Tidak ada video packing".
+- `verdict.confidence`: `high`, `medium`, `low`. Kalau `low`, antarmuka menampilkan peringatan "Keyakinan rendah".
+- `verdict` bernilai `null` selama `status = checking` atau `check_failed`.
+- `check_error` (teks) hanya ada saat `status = check_failed`, berisi alasan pemeriksaan berhenti. Langkah yang gagal ditandai `steps[].status = "failed"`.
+- `findings[].side`: `seller` (menguatkan posisi seller), `buyer`, `neutral`. `clarity`: `high` (jelas), `medium` (cukup jelas), `low` (kurang jelas).
+- `offer` setelah tawaran dikirim: `{ "amount": 19200, "sent_at": "...", "counter": null }`, dengan `status = waiting_buyer`. Kalau pembeli meminta nominal lain, server mengisi `"counter": { "amount": 25600, "at": "..." }`, mengubah `status` kembali ke `needs_decision`, memperbarui `deadline_at`, dan mengisi `suggestion.option = "accept_offer"`.
+- `appeal` untuk `appeal_in_progress`: `{ "submitted_at": "...", "files": 3, "expected_at": "..." }`.
+- `options[].key` untuk gerbang G3 tidak ada di sini. G3 muncul dari `offer.counter`.
+
+### `GET /api/cases/{id}/events` (Server-Sent Events)
+
+Dipakai selama `status = checking`.
+
+```
+event: step
+data: {"index": 2, "label": "Cari video packing", "tool": "evidence.find_packing_media", "status": "running"}
+
+event: step
+data: {"index": 2, "label": "Cari video packing", "tool": "evidence.find_packing_media", "status": "done", "ms": 100}
+
+event: done
+data: {"status": "needs_decision"}
+
+event: failed
+data: {"index": 4, "message": "Video packing tidak bisa dibaca."}
+```
+
+### `POST /api/cases/{id}/recheck`
+
+`202`. Kasus kembali ke `checking`.
+
+---
+
+## Persetujuan
+
+### `POST /api/cases/{id}/approvals`
+
+Body:
+
+```json
+{ "option": "accept" | "partial" | "dispute" | "accept_offer", "amount": 26700, "revision": 3 }
+```
+
+`amount` hanya untuk `partial` (wajib, 1 sampai harga barang dikurangi 1) dan `accept_offer` (harus sama dengan `offer.counter.amount`).
+
+Respons **ApprovalRequest**:
+
+```json
+{
+  "id": "apr_8f2c",
+  "gate": "G2",
+  "title": "Ajukan banding untuk retur Botol minum 1 L + tutup, lengkap dengan buktinya?",
+  "calls": [
+    {
+      "endpoint": "returns.dispute",
+      "args": {
+        "return_sn": "2612110187",
+        "reason": "barang dikirim sesuai pesanan"
+      }
+    },
+    {
+      "endpoint": "returns.upload_proof",
+      "args": {
+        "return_sn": "2612110187",
+        "files": ["paket-bukti-2612110187.pdf", "2 potongan video packing"]
+      }
+    }
+  ],
+  "effect": "Marketplace akan meninjau banding ini. Dananya ditahan sampai ada keputusan.",
+  "irreversible": true,
+  "amount": null,
+  "payload_hash": "3f9a2c71e0b4…(64 hex)",
+  "expires_at": "2026-12-12T09:00:00Z"
+}
+```
+
+| `option`       | Gerbang | Panggilan                                 |
+| -------------- | ------- | ----------------------------------------- |
+| `accept`       | G1      | `returns.confirm`                         |
+| `partial`      | G1      | `returns.offer`                           |
+| `dispute`      | G2      | `returns.dispute`, `returns.upload_proof` |
+| `accept_offer` | G3      | `returns.accept_offer`                    |
+
+### `POST /api/approvals/{id}/approve`
+
+Body: `{ "payload_hash": "<64 hex>" }`. `payload_hash` adalah SHA-256 penuh (64 karakter hex) dari isi aksi yang dikanonikkan. Antarmuka hanya **menampilkan** 8 karakter pertama, tapi selalu mengirim nilai penuh. Server menerbitkan token, adapter memverifikasi, lalu memanggil marketplace.
+
+Berhasil:
+
+```json
+{ "status": "sent", "message": "Banding terkirim bersama buktinya.", "case": CaseDetail }
+```
+
+Gagal: `409 approval_expired`, `409 case_changed`, `409 approval_used`, `502 marketplace_error`.
+
+### `POST /api/approvals/{id}/cancel`
+
+`204`. Dicatat di riwayat sebagai "Dibatalkan".
+
+---
+
+## Riwayat keputusan
+
+### `GET /api/audit`
+
+```json
+{
+  "entries": [
+    {
+      "id": "aud_31",
+      "at": "2026-12-12T08:31:00Z",
+      "case_id": "R-01",
+      "item": "Botol minum 1 L + tutup",
+      "action": "Ajukan banding",
+      "endpoints": ["returns.dispute", "returns.upload_proof"],
+      "amount": null,
+      "approved_by": "Dewi Wulandari",
+      "result": "sent",
+      "payload_hash": "3f9a2c71e0b4…(64 hex)"
+    }
+  ]
+}
+```
+
+`result`: `sent`, `failed`, `expired`, `cancelled`.
+
+---
+
+## Unggah video packing
+
+### `POST /api/uploads` (multipart)
+
+Kolom: `order_sn` (teks), `file` (MP4 atau MOV, maksimal 100 MB).
+
+```json
+{
+  "order_sn": "261211KQ8M3T2B",
+  "matched": true,
+  "case_id": null,
+  "duration_s": 27
+}
+```
+
+`matched = false` artinya nomor pesanan belum ada di data toko. Video tetap disimpan dan akan dicocokkan saat pesanan muncul.
