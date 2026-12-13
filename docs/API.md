@@ -5,7 +5,7 @@ Kontrak antara antarmuka (`web/`) dan layanan aplikasi (`app/`). Antarmuka **tid
 - Semua respons JSON memakai `snake_case`.
 - Semua waktu dalam ISO 8601 UTC (`2026-12-12T08:30:00Z`). Antarmuka yang menghitung sisa waktu.
 - Semua nominal dalam rupiah, bilangan bulat.
-- Autentikasi lewat cookie sesi (`HttpOnly`, `SameSite=Lax`). Semua `POST` mengirim header `X-Requested-With: returjaga`.
+- Autentikasi lewat cookie sesi (`HttpOnly`, `SameSite=Lax`). Semua permintaan yang mengubah data (`POST`, `PUT`, `PATCH`, `DELETE`) ke `/api/` wajib mengirim header `X-Requested-With: returjaga`; tanpa itu server menjawab `403 forbidden`. `GET` tidak butuh header ini.
 
 `web/js/api-fixture.js` mengembalikan bentuk data yang **sama persis** dengan dokumen ini. Kalau backend mengubah bentuk data, ubah dokumen ini dan fixture-nya di commit yang sama.
 
@@ -28,7 +28,7 @@ Setiap respons gagal (4xx/5xx) memakai bentuk ini:
 | HTTP | `code`               | Arti                                                        | Yang dilakukan antarmuka                                          |
 | ---- | -------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------- |
 | 401  | `unauthenticated`    | Sesi habis atau belum masuk                                 | Modal "Sesi berakhir", lalu ke halaman masuk                      |
-| 403  | `forbidden`          | Permintaan tulis tanpa header `X-Requested-With: returjaga` | Toast galat umum (seharusnya tidak pernah terjadi dari antarmuka) |
+| 403  | `forbidden`          | POST/PUT/PATCH/DELETE ke `/api/` tanpa `X-Requested-With`   | Toast galat umum (seharusnya tidak pernah terjadi dari antarmuka) |
 | 403  | `shop_not_connected` | Toko belum dihubungkan                                      | Ke halaman hubungkan toko                                         |
 | 404  | `not_found`          | Kasus atau persetujuan tidak ada                            | Halaman "Kasus tidak ditemukan"                                   |
 | 409  | `approval_expired`   | Token persetujuan lewat 30 menit                            | Panel: "Persetujuan kedaluwarsa", tombol "Siapkan ulang"          |
@@ -166,7 +166,7 @@ Antarmuka memanggil ini tiap 3 detik selama halaman Telegram terbuka.
 | `appeal_in_progress` | Banding diproses         |
 | `done`               | Selesai                  |
 
-`thumb` selalu URL milik aplikasi (`/api/cases/{id}/thumb`), bukan URL marketplace, karena browser tidak boleh memanggil marketplace langsung. Begitu juga `evidence.*.media` (`/api/cases/{id}/media/{nama}`).
+`thumb` adalah string URL atau `null`. `null` berarti marketplace tidak punya gambar untuk retur itu; antarmuka menampilkan kotak placeholder. Kalau ada, isinya URL milik aplikasi (`/api/cases/{id}/thumb`), bukan URL marketplace, karena browser tidak boleh memanggil marketplace langsung. Begitu juga `evidence.*.media` (`/api/cases/{id}/media/{nama}`).
 
 `outcome` (hanya untuk `done`): `null` atau `{ "type": "accepted" | "partial_refund" | "appeal_won" | "appeal_lost" | "auto_accepted", "amount": 89000, "at": "..." }`.
 
@@ -277,6 +277,18 @@ Catatan:
 - `offer` setelah tawaran dikirim: `{ "amount": 19200, "sent_at": "...", "counter": null }`, dengan `status = waiting_buyer`. Kalau pembeli meminta nominal lain, server mengisi `"counter": { "amount": 25600, "at": "..." }`, mengubah `status` kembali ke `needs_decision`, memperbarui `deadline_at`, dan mengisi `suggestion.option = "accept_offer"`.
 - `appeal` untuk `appeal_in_progress`: `{ "submitted_at": "...", "files": 3, "expected_at": "..." }`.
 - `options[].key` untuk gerbang G3 tidak ada di sini. G3 muncul dari `offer.counter`.
+
+### `GET /api/cases/{id}/thumb`
+
+Gambar kecil kasus. Server mengambilnya dari marketplace lalu meneruskannya; butuh sesi. **Sudah tersedia (slice 1).**
+
+- `200` dengan `Content-Type: image/*`. Responsnya dikunci (`X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`) karena SVG dari luar bisa memuat skrip.
+- `404 not_found`: kasus tidak ada, atau `thumb` bernilai `null`.
+- `502 marketplace_error`: gambar tidak bisa diambil dari marketplace.
+
+### `GET /api/cases/{id}/media/{nama}`
+
+Gambar bukti untuk `evidence.*.media` pada CaseDetail. **Saat ini selalu `501 not_implemented`** sampai slice 2, bersama `GET /api/cases/{id}`.
 
 ### `GET /api/cases/{id}/events` (Server-Sent Events)
 
