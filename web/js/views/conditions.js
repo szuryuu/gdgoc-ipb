@@ -1,6 +1,7 @@
 // Daftar semua kondisi antarmuka, hanya di mode data contoh. Untuk desainer, penguji, dan agen FigCraft.
 import { $, $$, esc, toast, modal } from '../ui.js';
 import { setSession, setCases } from '../store.js';
+import { startOnboarding } from '../onboarding.js';
 
 const PAGES = [
   ['Antrean', [
@@ -61,6 +62,7 @@ const PAGES = [
     ['#/telegram', 'Telegram sudah terhubung', [], 'tg-on']
   ]],
   ['Lainnya', [
+    ['#/antrean', 'Onboarding (panduan sorotan)', [], 'onboarding'],
     ['#/halaman-yang-tidak-ada', 'Halaman tidak ditemukan (404)'],
     ['#/antrean', 'Koneksi putus', ['offline']],
     ['#/antrean', 'Sesi habis di tengah jalan', ['sesi-habis']]
@@ -84,6 +86,12 @@ export async function render(ctx, app) {
     $$('[data-flag]').forEach(cb => cb.addEventListener('change', () => dev.set(cb.dataset.flag, cb.checked)));
     $$('.cond-list a').forEach(a => a.addEventListener('click', async e => {
       e.preventDefault();
+      if (a.dataset.extra === 'onboarding') {
+        dev.reset();
+        setCases(null);
+        startOnboarding({ reset: true });
+        return;
+      }
       const net = document.getElementById('net'); if (net) net.hidden = true;
       dev.reset();
       const flags = a.dataset.flags ? a.dataset.flags.split(',') : [];

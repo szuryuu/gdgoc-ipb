@@ -12,6 +12,7 @@ import * as telegramView from './views/telegram.js';
 import * as notFoundView from './views/notfound.js';
 import * as conditionsView from './views/conditions.js';
 import { PRODUCT_NAME } from './brand.js';
+import { autoStartIfNeeded } from './onboarding.js';
 
 // layout: app = header + footer, focus = tanpa header (onboarding), auth = halaman masuk
 const ROUTES = [
@@ -134,6 +135,7 @@ export async function route() {
     if (retry) retry.addEventListener('click', route);
   }
   if (seq === renderSeq) {
+    if (path === '/antrean') autoStartIfNeeded();
     const h1 = app.querySelector('h1');
     if (h1 && document.activeElement === document.body) { h1.setAttribute('tabindex', '-1'); }
   }
