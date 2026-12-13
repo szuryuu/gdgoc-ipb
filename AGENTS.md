@@ -21,6 +21,8 @@ Aplikasi PWA untuk seller marketplace yang menangani retur. Mencocokkan bukti pe
 - Status: "Perlu keputusanmu" / "Sedang dicek" / "Menunggu balasan pembeli" / "Banding diproses" / "Selesai".
 - Tidak ada kata "agen" atau "AI" pada teks yang tampil untuk seller.
 - Kode kasus R-0x hanya di baris meta; nama produk selalu dari konstanta `PRODUCT_NAME` (web) / `ProductName` (Go), jangan ditulis langsung.
+- Istilah di glosarium teks seller:
+  - **Kode persetujuan**: kode pendek di Riwayat keputusan (dan detail teknis Proses) yang memastikan yang dikirim ke marketplace sama persis dengan yang disetujui seller.
 
 ## Arti warna
 
