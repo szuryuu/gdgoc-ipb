@@ -46,18 +46,17 @@ export async function render(ctx, app) {
     const rows = list.map(e => {
       const r = RESULT[e.result] || [e.result, ''];
       return `<tr>
-        <td class="nowrap" data-label="Waktu">${esc(fmtDate(e.at))}</td>
+        <td class="nowrap" data-label="Waktu">${esc(fmtDate(e.at))}<div class="by">oleh ${esc(e.approved_by)}</div></td>
         <td data-label="Kasus"><div><a href="#/kasus/${esc(e.case_id)}"><span class="mono">${esc(e.case_id)}</span></a><div class="s">${esc(e.item)}</div></div></td>
         <td data-label="Aksi">${esc(auditText(e))}</td>
         <td class="num" data-label="Nominal">${e.amount != null ? rp(e.amount) : '—'}</td>
-        <td data-label="Disetujui oleh">${esc(e.approved_by)}</td>
         <td data-label="Hasil"><span><span class="badge ${r[1]}">${esc(r[0])}</span></span></td>
-        <td class="mono s" data-label="Kode persetujuan" title="${esc(e.payload_hash)}">${esc(e.payload_hash.slice(0, 8))}</td>
-        <td class="nowrap" data-label="Proses"><a href="#/kasus/${esc(e.case_id)}?tahap=5&amp;putaran=${roundOf(e)}">Lihat proses</a></td></tr>`;
+        <td class="code" data-label="Kode persetujuan" title="${esc(e.payload_hash)}">${esc(e.payload_hash.slice(0, 8))}</td>
+        <td class="proses" data-label="Proses"><a href="#/kasus/${esc(e.case_id)}?tahap=5&amp;putaran=${roundOf(e)}">Lihat proses</a></td></tr>`;
     }).join('');
     $('#hist').innerHTML = list.length
       ? `<div class="tablewrap"><table class="tbl"><caption class="sr">Riwayat keputusan, ${list.length} baris</caption>
-          <thead><tr><th scope="col">Waktu</th><th scope="col">Kasus</th><th scope="col">Aksi</th><th scope="col" class="num">Nominal</th><th scope="col">Disetujui oleh</th><th scope="col">Hasil</th><th scope="col">Kode persetujuan</th><th scope="col">Proses</th></tr></thead>
+          <thead><tr><th scope="col">Waktu</th><th scope="col">Kasus</th><th scope="col">Aksi</th><th scope="col" class="num">Nominal</th><th scope="col">Hasil</th><th scope="col" title="Kode persetujuan" aria-label="Kode persetujuan">Kode</th><th scope="col"><span class="sr">Proses</span></th></tr></thead>
           <tbody>${rows}</tbody></table></div>`
       : stateBlock({ icon: 'search', title: 'Tidak ada aksi dengan status ini', actions: '<button class="btn" id="clearF">Tampilkan semua</button>' });
     $$('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));
