@@ -98,15 +98,21 @@ html.ob-open.ob-dock #dock {
   font-size: var(--text-sm);
   color: var(--n800);
 }
+/* Gambar pembuka/penutup: full-bleed ke tepi atas/kiri/kanan kartu.
+   Kartu punya padding 18px dan garis 1px, jadi margin -19px menembus keduanya
+   sampai persis di tepi luar kartu. */
 .ob-media {
-  display: grid;
-  place-items: center;
-  margin-bottom: 12px;
+  margin: -19px -19px 12px;
 }
 .ob-media img {
   display: block;
-  max-width: 100%;
-  height: auto;
+  width: 100%;
+  height: auto;   /* menimpa atribut height="320" dari ui.js supaya aspect-ratio berlaku */
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: 50% 45%;
+  max-height: 40vh;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 .ob-acts {
   display: flex;
@@ -118,9 +124,4 @@ html.ob-open.ob-dock #dock {
 .ob-nav {
   display: flex;
   gap: 8px;
-}
-@media (max-width: 640px) {
-  .ob-media img {
-    max-width: 200px;
-  }
 }

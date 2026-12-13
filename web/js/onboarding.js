@@ -37,6 +37,10 @@ function markSeen() {
 // Maskot dekoratif dari ui.js (assets/mascot/): hanya di kartu pembuka/penutup, tidak berbicara.
 const MASCOT_SIZE = 320;
 
+// Tanda hubung U+2011 (non-breaking): "packing-mu" tidak boleh patah baris di tanda hubungnya,
+// dan teks tetap bisa disalin apa adanya.
+const NBH = '\u2011';
+
 const byDeadline = (a, b) => Date.parse(a.deadline_at || '9999') - Date.parse(b.deadline_at || '9999');
 const MOBILE = () => matchMedia('(max-width:640px)').matches;
 const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
@@ -49,7 +53,7 @@ const queueReady = () => !!$('#app .hero, #app .rows, #app .calm, #app .state');
 const STEPS = [
   {
     title: 'Retur dicek, kamu yang memutuskan.',
-    body: `${PRODUCT_NAME} membandingkan bukti pembeli dengan video packing-mu, lalu menyiapkan saran. Tidak ada yang dikirim ke Shopee sebelum kamu setuju.`,
+    body: `${PRODUCT_NAME} membandingkan bukti pembeli dengan video packing${NBH}mu, lalu menyiapkan saran. Tidak ada yang dikirim ke Shopee sebelum kamu setuju.`,
     mascot: 'left',
     before: async () => {
       if (!/^#\/antrean/.test(location.hash)) location.hash = '#/antrean';
@@ -301,8 +305,8 @@ function finish() {
 async function drawCard(st) {
   const media = st.mascot;
   cardEl.classList.toggle('ob-big', !!media);
-  cardEl.innerHTML = `<div class="ob-scroll">${media ? `<div class="ob-media">${mascot(st.mascot, MASCOT_SIZE, true)}</div>` : ''}
-    <p class="ob-step" id="obStep"></p>
+  cardEl.innerHTML = `${media ? `<div class="ob-media">${mascot(st.mascot, MASCOT_SIZE, true)}</div>` : ''}
+    <div class="ob-scroll"><p class="ob-step" id="obStep"></p>
     <h2 id="obTitle"></h2>
     <p class="ob-body" id="obBody"></p></div>
     <div class="ob-acts">
