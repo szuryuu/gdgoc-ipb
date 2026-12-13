@@ -1,4 +1,5 @@
 import { $, $$, esc, rp, I, fmtDate, stateBlock, loadError } from '../ui.js';
+import { auditText } from '../plain.js';
 
 const RESULT = {
   sent: ['Terkirim', 'b-grn'],
@@ -32,6 +33,8 @@ export async function render(ctx, app) {
     return;
   }
 
+  // Putaran tempat entri ini terjadi: naik setiap kali ada aksi terkirim sebelumnya di kasus yang sama (tawaran lalu balasan pembeli).
+  const roundOf = e => 1 + entries.filter(x => x.case_id === e.case_id && x.result === 'sent' && Date.parse(x.at) < Date.parse(e.at)).length;
   let filter = FILTERS.some(f => f[0] === ctx.query.hasil) ? ctx.query.hasil : 'all';
   const count = k => k === 'all' ? entries.length : entries.filter(e => e.result === k).length;
 
@@ -42,15 +45,16 @@ export async function render(ctx, app) {
       return `<tr>
         <td class="nowrap" data-label="Waktu">${esc(fmtDate(e.at))}</td>
         <td data-label="Kasus"><div><a href="#/kasus/${esc(e.case_id)}"><span class="mono">${esc(e.case_id)}</span></a><div class="s">${esc(e.item)}</div></div></td>
-        <td data-label="Aksi"><div>${esc(e.action)}<div class="s mono">${e.endpoints.map(esc).join(', ')}</div></div></td>
+        <td data-label="Aksi">${esc(auditText(e))}</td>
         <td class="num" data-label="Nominal">${e.amount != null ? rp(e.amount) : '—'}</td>
         <td data-label="Disetujui oleh">${esc(e.approved_by)}</td>
         <td data-label="Hasil"><span><span class="badge ${r[1]}">${esc(r[0])}</span></span></td>
-        <td class="mono s" data-label="Kode isi" title="${esc(e.payload_hash)}">${esc(e.payload_hash.slice(0, 8))}</td></tr>`;
+        <td class="mono s" data-label="Kode isi" title="${esc(e.payload_hash)}">${esc(e.payload_hash.slice(0, 8))}</td>
+        <td class="nowrap" data-label="Proses"><a href="#/kasus/${esc(e.case_id)}?tahap=5&amp;putaran=${roundOf(e)}">Lihat proses</a></td></tr>`;
     }).join('');
     $('#hist').innerHTML = list.length
       ? `<div class="tablewrap"><table class="tbl"><caption class="sr">Riwayat keputusan, ${list.length} baris</caption>
-          <thead><tr><th scope="col">Waktu</th><th scope="col">Kasus</th><th scope="col">Aksi</th><th scope="col" class="num">Nominal</th><th scope="col">Disetujui oleh</th><th scope="col">Hasil</th><th scope="col">Kode isi</th></tr></thead>
+          <thead><tr><th scope="col">Waktu</th><th scope="col">Kasus</th><th scope="col">Aksi</th><th scope="col" class="num">Nominal</th><th scope="col">Disetujui oleh</th><th scope="col">Hasil</th><th scope="col">Kode isi</th><th scope="col">Proses</th></tr></thead>
           <tbody>${rows}</tbody></table></div>`
       : stateBlock({ icon: 'search', title: 'Tidak ada aksi dengan status ini', actions: '<button class="btn" id="clearF">Tampilkan semua</button>' });
     $$('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));

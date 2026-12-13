@@ -1,5 +1,6 @@
 // Implementasi API sungguhan. Bentuk data: docs/API.md.
 import { ApiError } from './errors.js';
+import { deriveTrace } from './trace.js';
 
 const HEADERS = { 'Accept': 'application/json', 'X-Requested-With': 'returjaga' };
 
@@ -45,10 +46,24 @@ export const httpApi = {
   getCase: id => req('GET', `/api/cases/${encodeURIComponent(id)}`),
   recheck: id => req('POST', `/api/cases/${encodeURIComponent(id)}/recheck`),
 
+  // DRAF (docs/API.md "DRAF: trace kasus"). Selama server menjawab 501, linimasa diisi dari data kasus dan Riwayat keputusan
+  // yang sudah ada; tahap yang belum punya data tampil "belum dimulai", tidak dikarang.
+  async getTrace(id, c) {
+    try {
+      return await req('GET', `/api/cases/${encodeURIComponent(id)}/trace`);
+    } catch (e) {
+      if (e.code !== 'not_implemented') throw e;
+      let audit = [];
+      try { audit = await httpApi.audit(); } catch (x) { /* riwayat belum tersedia: langkah yang butuh datanya belum dimulai */ }
+      return { case_id: id, derived: true, steps: deriveTrace(c, audit) };
+    }
+  },
+
   watchCase(id, on) {
     const es = new EventSource(`/api/cases/${encodeURIComponent(id)}/events`, { withCredentials: true });
     const parse = fn => e => { try { fn(JSON.parse(e.data)); } catch (x) { /* abaikan event rusak */ } };
     es.addEventListener('step', parse(on.step || (() => {})));
+    es.addEventListener('trace', parse(on.trace || (() => {})));      // DRAF: satu catatan trace per kejadian
     es.addEventListener('done', parse(d => { es.close(); (on.done || (() => {}))(d); }));
     es.addEventListener('failed', parse(d => { es.close(); (on.failed || (() => {}))(d); }));
     es.onerror = () => { if (es.readyState === EventSource.CLOSED && on.error) on.error(); };

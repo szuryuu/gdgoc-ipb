@@ -2,6 +2,9 @@
 // Bentuk data dan kode error sama dengan docs/API.md, jadi tampilan tidak perlu diubah saat pindah ke api-http.js.
 import { ApiError } from './errors.js';
 import { makeFixtures, STANDARD_STEPS } from './fixtures.js';
+import { PRODUCT_NAME } from './brand.js';
+import { analysisSteps, remainingPlan, decisionStep, writeSteps, GATE_OF } from './fixtures-trace.js';
+import { OPTION_NAME } from './plain.js';
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
@@ -56,6 +59,49 @@ async function guard({ auth = true, load = false } = {}) {
 }
 
 const findCase = id => db.cases.find(c => c.id === String(id).toUpperCase());
+
+// ---------- trace kasus (DRAF di docs/API.md). Server nanti yang mengisi; di sini diubah mengikuti tiap aksi. ----------
+const trace = c => (db.trace[c.id] = db.trace[c.id] || []);
+const curRound = c => Math.max(1, ...trace(c).map(s => s.round));
+const nowIso = () => new Date().toISOString();
+const latest = (c, round, stage, step = 1) => trace(c).filter(s => s.round === round && s.stage === stage && s.step === step)
+  .reduce((a, s) => (!a || s.attempt >= a.attempt ? s : a), null);
+function decide(c, status, label, extra = {}) {
+  const s = latest(c, curRound(c), 4);
+  if (s && s.status === 'waiting') Object.assign(s, { status, label, finished_at: nowIso(), ...extra });
+}
+// Kasus yang menunggu keputusan selalu punya satu langkah "menunggu persetujuanmu" di putaran terakhir (juga setelah kedaluwarsa atau dibatalkan).
+function ensureWaiting(c) {
+  if (c.status !== 'needs_decision') return;
+  const r = curRound(c), s = latest(c, r, 4);
+  if (s && (s.status === 'waiting' || s.status === 'done')) return;
+  trace(c).push(decisionStep(r, 'Menunggu persetujuanmu', { attempt: s ? s.attempt + 1 : 1, started_at: nowIso() }));
+}
+const optionName = ap => (ap.option === 'partial' || ap.option === 'accept_offer' ? `${OPTION_NAME[ap.option]} ${rp(ap.amount)}` : OPTION_NAME[ap.option]);
+const AKSI = { accept: 'confirm', partial: 'offer', dispute: 'dispute', accept_offer: 'accept_offer' };
+function addWrites(c, r, ap, status) {
+  const ws = writeSteps(c, r, AKSI[ap.option], ap.option === 'accept' ? c.item.price : ap.amount, ap.payload_hash, nowIso(), status);
+  ws.forEach(w => {
+    w.gate = GATE_OF[ap.option];
+    w.attempt = 1 + Math.max(0, ...trace(c).filter(x => x.round === r && x.stage === 5 && x.step === w.step).map(x => x.attempt));
+  });
+  trace(c).push(...ws);
+}
+function approveStep(c, ap) {
+  const s = latest(c, curRound(c), 4);
+  if (s && s.status === 'done') return;
+  decide(c, 'done', `Kamu menyetujui: ${optionName(ap)}`, { gate: GATE_OF[ap.option], params_ringkas: `gerbang ${GATE_OF[ap.option]}, pilihan ${ap.option}`, result_ringkas: `Disetujui oleh ${db.session.user.name}.` });
+}
+function traceSent(ap, c) {
+  const r = curRound(c);
+  approveStep(c, ap);
+  addWrites(c, r, ap, 'done');
+  const w = (label, status, result) => trace(c).push({ round: r, stage: 6, step: 1, attempt: 1, kind: 'wait', status, started_at: nowIso(), finished_at: status === 'done' ? nowIso() : null, label,
+    tool: null, params_ringkas: null, result_ringkas: result, payload_hash: null });
+  if (ap.option === 'partial') w('Menunggu balasan pembeli', 'running', 'Pembeli bisa menerima, menolak, atau minta nominal lain.');
+  else if (ap.option === 'dispute') w('Menunggu keputusan banding', 'running', 'Perkiraan keputusan keluar dalam 5–7 hari kerja.');
+  else w('Retur selesai di marketplace', 'done', ap.option === 'accept' ? `Dana ${rp(c.item.price)} dikembalikan penuh ke pembeli.` : `${rp(ap.amount)} dikirim ke pembeli. Kasus selesai.`);
+}
 function summary(c) {
   const { id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome } = c;
   return clone({ id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome });
@@ -128,6 +174,7 @@ function addAudit(ap, c, result) {
 
 function applyApproval(ap, c) {
   const now = new Date().toISOString();
+  traceSent(ap, c);
   const sent = ap.calls.map(x => ({ label: 'Dikirim setelah kamu setuju', tool: x.endpoint, status: 'done', ms: 400 }));
   c.steps = c.steps.concat(sent);
   c.revision += 1;
@@ -187,7 +234,7 @@ export const fixtureApi = {
   async telegramLink() {
     await guard();
     const ttl = on('telegram-kedaluwarsa') ? 8000 : 15 * 60000;
-    return { deep_link: 'https://t.me/ReturJagaBot?start=K7Q2M9', code: 'K7Q2M9', expires_at: new Date(Date.now() + ttl).toISOString() };
+    return { deep_link: `https://t.me/${PRODUCT_NAME}Bot?start=K7Q2M9`, code: 'K7Q2M9', expires_at: new Date(Date.now() + ttl).toISOString() };
   },
   async telegramStatus() { await guard(); return { connected: tgConnected }; },
 
@@ -212,37 +259,56 @@ export const fixtureApi = {
     c.status = 'checking';
     delete c.check_error;
     c.steps = STANDARD_STEPS.map(([label, tool]) => ({ label, tool, status: 'queued', ms: null }));
+    db.trace[c.id] = analysisSteps(c, Date.now(), -60000, 'running');
     return null;
+  },
+
+  async getTrace(id) {
+    await guard({ load: true });
+    const c = findCase(id);
+    if (!c || on('kosong')) throw new ApiError('not_found', `Kasus ${id} tidak ditemukan.`, { status: 404 });
+    return { case_id: c.id, steps: clone(trace(c)) };
   },
 
   watchCase(id, cb) {
     const c = findCase(id);
     const timers = [];
     if (!c || c.status !== 'checking') return () => {};
-    const failAt = on('cek-gagal') ? 4 : -1;
-    let t = 400;
-    STANDARD_STEPS.forEach(([label, tool, ms], index) => {
+    const plan = remainingPlan(c);
+    const emit = st => cb.trace && cb.trace(clone(st));
+    const upsert = (p, patch) => {
+      const list = trace(c);
+      let st = list.find(x => x.round === 1 && x.stage === p.stage && x.step === p.step);
+      if (!st) { st = { ...p }; list.push(st); }
+      Object.assign(st, patch);
+      emit(st);
+      return st;
+    };
+    let t = 500;
+    plan.forEach((p, i) => {
+      const fails = on('cek-gagal') && i === 0;
       timers.push(setTimeout(() => {
-        if (index === failAt) {
+        if (c.status !== 'checking') return;
+        upsert(p, { status: 'running', started_at: p.started_at || nowIso() });
+      }, t));
+      t += 750;
+      timers.push(setTimeout(() => {
+        if (c.status !== 'checking') return;
+        if (fails) {
+          const msg = 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.';
           c.status = 'check_failed';
-          c.check_error = 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.';
-          c.steps[index] = { label, tool, status: 'failed', ms: null };
-          for (let k = index + 1; k < c.steps.length; k++) c.steps[k].status = 'queued';
-          cb.failed && cb.failed({ index, message: 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.' });
+          c.check_error = msg;
+          upsert(p, { status: 'failed', finished_at: nowIso(), result_ringkas: 'Video tidak bisa dibaca. Berkasnya mungkin rusak atau terpotong.' });
+          cb.failed && cb.failed({ index: i, message: msg, stage: p.stage });
           timers.forEach(clearTimeout);
           return;
         }
-        c.steps[index] = { label, tool, status: 'running', ms: null };
-        cb.step && cb.step({ index, label, tool, status: 'running' });
-      }, t));
-      t += 650;
-      timers.push(setTimeout(() => {
-        if (c.status !== 'checking') return;
-        c.steps[index] = { label, tool, status: 'done', ms };
-        cb.step && cb.step({ index, label, tool, status: 'done', ms });
-        if (index === STANDARD_STEPS.length - 1) {
+        upsert(p, { status: 'done', finished_at: nowIso() });
+        if (i === plan.length - 1) {
           if (c._after) Object.assign(c, clone(c._after));
+          c.steps = STANDARD_STEPS.map(([label, tool, ms]) => ({ label, tool, status: 'done', ms }));
           c.status = 'needs_decision'; c.revision += 1;
+          ensureWaiting(c);
           cb.done && cb.done({ status: 'needs_decision' });
         }
       }, t));
@@ -263,6 +329,7 @@ export const fixtureApi = {
       if (!c.offer || !c.offer.counter) throw new ApiError('invalid_input', 'Pembeli belum meminta nominal lain.', { status: 422 });
       amount = c.offer.counter.amount;
     }
+    ensureWaiting(c);
     const base = buildApproval(c, option, amount);
     const id2 = 'apr_' + (++seq).toString(16);
     const ap = { id: id2, option, case_id: c.id, revision, ...base };
@@ -281,6 +348,7 @@ export const fixtureApi = {
     const c = findCase(ap.case_id);
     if (consume('kedaluwarsa') || Date.parse(ap.expires_at) < Date.now()) {
       addAudit(ap, c, 'expired');
+      decide(c, 'expired', `Persetujuan kedaluwarsa: ${optionName(ap)}`, { result_ringkas: 'Tidak ada yang dikirim ke marketplace.' });
       throw new ApiError('approval_expired', 'Persetujuan sudah lewat 30 menit.', { status: 409 });
     }
     if (consume('berubah')) {
@@ -288,10 +356,13 @@ export const fixtureApi = {
       c.history.unshift({ at: new Date().toISOString(), text: 'Pembeli menambahkan foto baru.', tool: null });
     }
     if (ap.revision !== c.revision || ap.payload_hash !== payloadHash) {
+      decide(c, 'changed', 'Persetujuan dibatalkan: kasus berubah', { result_ringkas: 'Ada data baru di kasus ini, jadi persetujuan dibatalkan. Tidak ada yang dikirim.' });
       throw new ApiError('case_changed', 'Kasusnya berubah sejak saran dibuat.', { status: 409 });
     }
     if (consume('kirim-gagal')) {
       addAudit(ap, c, 'failed');
+      approveStep(c, ap);
+      addWrites(c, curRound(c), ap, 'failed');
       throw new ApiError('marketplace_error', 'Marketplace tidak menjawab dalam 10 detik.', { status: 502, retryable: true });
     }
     ap.used = true;
@@ -303,7 +374,12 @@ export const fixtureApi = {
   async cancelApproval(approvalId) {
     await latency();
     const ap = approvals.get(approvalId);
-    if (ap && !ap.used) { ap.used = true; addAudit(ap, findCase(ap.case_id), 'cancelled'); }
+    if (ap && !ap.used) {
+      ap.used = true;
+      const c = findCase(ap.case_id);
+      addAudit(ap, c, 'cancelled');
+      decide(c, 'cancelled', `Kamu membatalkan: ${optionName(ap)}`, { result_ringkas: 'Tidak ada yang dikirim ke marketplace.' });
+    }
     return null;
   },
 
@@ -348,7 +424,21 @@ export const fixtureApi = {
       c.suggestion = { option: 'accept_offer', label: `Setujui ${rp(amount)}`, reason: 'Selisihnya kecil dibanding lama proses banding' };
       c.revision += 1;
       c.history.unshift({ at: c.offer.counter.at, text: `Pembeli meminta ${rp(amount)}.`, tool: null });
+      const r = curRound(c), wait = latest(c, r, 6);
+      if (wait) Object.assign(wait, { status: 'done', label: `Pembeli minta ${rp(amount)}`, finished_at: c.offer.counter.at, result_ringkas: `Tawaranmu ${rp(c.offer.amount)} dijawab dengan permintaan ${rp(amount)}.` });
+      trace(c).push(decisionStep(r + 1, 'Menunggu persetujuanmu', { started_at: c.offer.counter.at, gate: 'G3' }));
       return true;
+    },
+    // Putaran kedua langsung (untuk daftar kondisi): tawaran sudah terkirim, lalu pembeli minta nominal lain.
+    offerThenCounter(id) {
+      const c = findCase(id);
+      if (!c) return false;
+      const amount = c.options.find(o => o.key === 'partial').default_amount;
+      ensureWaiting(c);
+      const ap = { option: 'partial', amount, calls: [{ endpoint: 'returns.offer' }], action: `Tawarkan refund ${rp(amount)}`, payload_hash: '61f330c8'.padEnd(64, '0') };
+      applyApproval(ap, c);
+      addAudit(ap, c, 'sent');
+      return fixtureApi.dev.buyerCounter(id);
     },
     appealResult(id, won) {
       const c = findCase(id);
@@ -357,6 +447,10 @@ export const fixtureApi = {
       c.status = 'done';
       c.outcome = { type: won ? 'appeal_won' : 'appeal_lost', amount: won ? 0 : c.item.price, at: now };
       c.history.unshift({ at: now, text: won ? 'Marketplace mengabulkan banding.' : 'Marketplace menolak banding. Dana dikembalikan ke pembeli.', tool: null });
+      const wait = latest(c, curRound(c), 6);
+      if (wait) Object.assign(wait, won
+        ? { status: 'done', label: 'Marketplace mengabulkan banding', result_ringkas: `Dana ${rp(c.item.price)} tetap jadi milikmu.`, finished_at: now }
+        : { status: 'failed', status_text: 'Ditolak', label: 'Marketplace menolak banding', result_ringkas: `Dana ${rp(c.item.price)} dikembalikan ke pembeli.`, finished_at: now });
       return true;
     },
     telegramConnect() { tgConnected = true; },

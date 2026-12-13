@@ -1,6 +1,7 @@
 // Data contoh yang bentuknya sama persis dengan docs/API.md.
 // Semua toko, pembeli, pesanan, dan retur di sini rekaan.
 import { mediaUrl as m } from './media.js';
+import { makeTrace } from './fixtures-trace.js';
 
 const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
 
@@ -293,5 +294,5 @@ export function makeFixtures(now = Date.now()) {
     telegram: { connected: true }
   };
 
-  return { cases, audit, session };
+  return { cases, audit, session, trace: makeTrace(cases, audit, now) };
 }

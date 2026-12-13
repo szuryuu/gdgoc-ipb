@@ -29,7 +29,8 @@ const PAGES = [
     ['#/kasus/R-01', 'Persetujuan kedaluwarsa', ['kedaluwarsa']],
     ['#/kasus/R-01', 'Kasus berubah sebelum dikirim', ['berubah']],
     ['#/kasus/R-04', 'Nominal tidak valid: kosongkan atau isi melebihi harga'],
-    ['#/kasus/R-04', 'Tawaran terkirim, lalu pembeli minta nominal lain (G3)']
+    ['#/kasus/R-04', 'Tawaran terkirim, lalu pembeli minta nominal lain (G3)'],
+    ['#/kasus/R-04', 'Putaran kedua langsung: tawaran terkirim, pembeli sudah minta nominal lain (G3)', [], 'r04-g3']
   ]],
   ['Unggah dan riwayat', [
     ['#/unggah', 'Unggah video packing'],
@@ -86,6 +87,7 @@ export async function render(ctx, app) {
       if (a.dataset.extra === 'tg-reset') dev.telegramReset();
       if (a.dataset.extra === 'tg-on') dev.telegramConnect();
       try { setSession(await ctx.api.session()); } catch (err) { if (err.code === 'unauthenticated' && !flags.includes('sesi-habis')) setSession(null); }
+      if (a.dataset.extra === 'r04-g3') dev.offerThenCounter('R-04');
       setCases(null);
       location.hash = a.getAttribute('href');
     }));

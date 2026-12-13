@@ -1,6 +1,9 @@
 import { $, $$, esc, rp, I, timeLeft, fmtDate, badge, stateBlock, loadError, skeletonCase, toast } from '../ui.js';
 import { createDock } from '../approval.js';
 import { setCases } from '../store.js';
+import { PRODUCT_NAME } from '../brand.js';
+import { createProses } from './proses.js';
+import { groupTrace } from '../trace.js';
 
 const CLARITY = { high: 'jelas', medium: 'cukup jelas', low: 'kurang jelas' };
 const SIDE = { seller: 'menguatkan posisimu', buyer: 'menguatkan posisi pembeli', neutral: 'tidak memihak' };
@@ -56,26 +59,10 @@ function desk(c) {
     ${fig(e.seller, 'seller', c)}</div>${strip}${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
 }
 
-function stepItems(steps) {
-  return steps.map((s, i) => {
-    const cls = s.status === 'running' ? 'run' : s.status === 'queued' ? 'wait' : s.status === 'failed' ? 'fail' : '';
-    const d = s.status === 'running' ? 'berjalan' : s.status === 'queued' ? 'antre' : s.status === 'failed' ? 'gagal'
-      : (s.ms != null ? (s.ms / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' s' : '');
-    return `<li class="${cls}"><span class="n">${i + 1}</span><span>${esc(s.label)}</span><span class="d">${esc(d)}</span><span class="tool mono">${esc(s.tool)}</span></li>`;
-  }).join('');
-}
-
-function stepsDetails(c) {
-  const done = c.steps.filter(s => s.status === 'done');
-  const secs = done.reduce((a, s) => a + (s.ms || 0), 0) / 1000;
-  return `<details class="steps"><summary>${I('check')}<span><b>${done.length} langkah selesai</b> dalam ${secs.toLocaleString('id-ID', { maximumFractionDigits: 1 })} detik</span>
-    <span class="more">Lihat detail ${I('down')}</span></summary><ol class="tl">${stepItems(c.steps)}</ol></details>`;
-}
-
 function historyList(c) {
   if (!c.history || !c.history.length) return '';
   return `<h3 class="sec">Riwayat kasus</h3><ul class="track">${c.history.map(h =>
-    `<li><time>${esc(fmtDate(h.at))}</time><span>${esc(h.text)}${h.tool ? ` <span class="mono">${esc(h.tool)}</span>` : ''}</span></li>`).join('')}</ul>`;
+    `<li><time>${esc(fmtDate(h.at))}</time><span>${esc(h.text)}</span></li>`).join('')}</ul>`;
 }
 
 function findings(c) {
@@ -95,7 +82,7 @@ function verdictCard(c) {
   const v = c.verdict;
   const low = v.confidence === 'low'
     ? `<div class="callout yel">${I('alert')}<div><b>Keyakinan rendah.</b> Buktinya belum cukup untuk saran yang pasti. Lihat sendiri potongan videonya sebelum memutuskan.</div></div>` : '';
-  return `${low}<div class="verdict"><div class="k">Saran ReturJaga</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
+  return `${low}<div class="verdict"><div class="k">Saran ${PRODUCT_NAME}</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
     <div class="facts">${v.facts.map(f => `<div><b>${esc(f.value)}</b>${esc(f.label)}</div>`).join('')}</div></div>`;
 }
 
@@ -107,10 +94,22 @@ function counterOptions(c) {
   ];
 }
 
+// Gabungkan satu catatan trace baru (atau yang berubah) ke daftar langkah.
+const sameStep = (a, b) => (a.round || 1) === (b.round || 1) && a.stage === b.stage && a.step === b.step && (a.attempt || 1) === (b.attempt || 1);
+function mergeStep(steps, st) {
+  const i = steps.findIndex(x => sameStep(x, st));
+  return i < 0 ? [...steps, st] : steps.map((x, k) => (k === i ? st : x));
+}
+
 export async function render(ctx, app) {
   const id = ctx.params[0].toUpperCase();
-  let dock = null, unwatch = null;
+  let dock = null, unwatch = null, proses = null, steps = [], traceError = null, deepLinked = false;
   ctx.onCleanup(() => { if (dock) dock.destroy(); if (unwatch) unwatch(); });
+
+  async function loadTrace(c) {
+    try { steps = (await ctx.api.getTrace(c.id, c)).steps; traceError = null; }
+    catch (e) { if (!ctx.isCurrent() || ctx.handleError(e)) return; steps = []; traceError = e; }
+  }
 
   async function load(soft = false) {
     if (!soft) app.innerHTML = skeletonCase();
@@ -128,25 +127,47 @@ export async function render(ctx, app) {
         return;
       }
       app.innerHTML = `<a class="back" href="#/antrean">${I('back')}Antrean retur</a>${loadError(e)}`;
-      $('#retry').addEventListener('click', () => load());
+      const retry = $('#retry');
+      if (retry) retry.addEventListener('click', () => load());
       return;
     }
+    if (!ctx.isCurrent()) return;
+    await loadTrace(c);
     if (!ctx.isCurrent()) return;
     ctx.netOk();
     draw(c);
   }
 
+  // Muat ulang hanya linimasa (setelah panel persetujuan berubah: batal, kedaluwarsa, gagal kirim).
+  async function refreshTrace() {
+    if (!proses || !currentCase) return;
+    await loadTrace(currentCase);
+    if (ctx.isCurrent() && proses) proses.set(steps);
+  }
+  let currentCase = null;
+
+  function failedTitle(c) {
+    const rounds = groupTrace(steps);
+    const st = rounds[0].stages.find(x => x.status === 'failed');
+    return st ? `Gagal di tahap ${st.no}: ${st.label}` : 'Pemeriksaan berhenti di tengah jalan';
+  }
+
   function draw(c) {
+    currentCase = c;
     if (unwatch) { unwatch(); unwatch = null; }
     if (!dock) dock = createDock(ctx, {
-      onSent: (res, option) => {
+      onSent: async (res, option) => {
+        await loadTrace(res.case);
         draw(res.case);
         refreshList();
         if (option === 'partial') return;
         dock.bar('ok', 'Berhasil.', res.message, '<a class="btn" href="#/riwayat">Lihat riwayat</a><a class="btn" href="#/antrean">Kembali ke antrean</a>');
       },
       onReload: () => load(true),
-      onCancel: () => $$('.opt').forEach(x => x.setAttribute('aria-pressed', 'false'))
+      onCancel: () => { $$('.opt').forEach(x => x.setAttribute('aria-pressed', 'false')); if (proses) proses.setApproval(null); refreshTrace(); },
+      onApproval: (ap, option) => { if (proses) proses.setApproval(ap, option); },
+      onDetail: () => { if (proses) proses.show(5, { details: 'waiting' }); },
+      onTrace: () => refreshTrace()
     });
 
     let left = desk(c), right = '';
@@ -154,17 +175,13 @@ export async function render(ctx, app) {
 
     if (c.status === 'checking') {
       right = `<div class="verdict"><div class="k">Sedang dicek</div><h2>Saran belum ada</h2>
-        <p>ReturJaga sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>
-        <h3 class="sec">Proses</h3><ol class="tl" id="tl" aria-live="polite">${stepItems(c.steps)}</ol>`;
+        <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>`;
     } else if (c.status === 'check_failed') {
-      const i = c.steps.findIndex(s => s.status === 'failed');
-      const failed = c.steps[i] || {};
       right = `<div class="panel bad" role="alert"><div class="k">Pemeriksaan berhenti</div>
-        <h2>Gagal di langkah ${i + 1}: ${esc(failed.label || '')}</h2>
+        <h2>${esc(failedTitle(c))}</h2>
         <p>${esc(c.check_error || 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.')} Belum ada saran, dan tidak ada yang dikirim ke marketplace.</p>
         <div class="acts"><button class="btn pri" id="recheck">${I('refresh')}Periksa ulang</button>
-        <a class="btn" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">Unggah ulang video packing</a></div></div>
-        <h3 class="sec">Proses</h3><ol class="tl">${stepItems(c.steps)}</ol>`;
+        <a class="btn" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">Unggah ulang video packing</a></div></div>`;
     } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
       const countered = c.offer && c.offer.counter;
       const list = countered ? counterOptions(c) : c.options;
@@ -177,7 +194,6 @@ export async function render(ctx, app) {
       const waiting = c.status === 'waiting_buyer'
         ? `<div class="callout blue">${I('send')}<div><b>Tawaran ${rp(c.offer.amount)} sudah dikirim.</b> Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan.</div></div>` : '';
       right = `${intro}${waiting}${c.status === 'needs_decision' ? options(list, rec) : ''}${findings(c)}${historyList(c)}`;
-      left += stepsDetails(c);
     } else if (c.status === 'appeal_in_progress') {
       const ap = c.appeal || {};
       right = `<div class="verdict"><div class="k">Status</div><h2>Banding sedang ditinjau</h2>
@@ -185,15 +201,28 @@ export async function render(ctx, app) {
         <div class="facts"><div><b>${esc(ap.files || 0)} file</b>bukti terkirim</div><div><b>${esc(fmtDate(ap.expected_at, false))}</b>perkiraan keputusan keluar</div></div></div>
         ${dev ? `<div class="devbar"><span>Simulasi keputusan marketplace</span><button class="btn sm" id="devWon">Banding dikabulkan</button><button class="btn sm" id="devLost">Banding ditolak</button></div>` : ''}
         ${findings(c)}${historyList(c)}`;
-      left += stepsDetails(c);
     } else if (c.status === 'done') {
       const r = c.outcome && RESULT[c.outcome.type] ? RESULT[c.outcome.type](c) : { tone: 'neutral', title: 'Kasus selesai', text: '' };
       right = `<div class="panel ${r.tone}"><div class="k">Hasil</div><h2>${esc(r.title)}</h2><p>${esc(r.text)}</p>
         <div class="acts"><a class="btn" href="#/riwayat">Lihat riwayat keputusan</a></div></div>${findings(c)}${historyList(c)}`;
-      left += stepsDetails(c);
     }
 
-    app.innerHTML = head(c) + `<div class="grid"><section aria-label="Bukti">${left}</section><section aria-label="Keputusan">${right}</section></div>`;
+    const prosesBox = traceError
+      ? `<h3 class="sec">Proses</h3>${stateBlock({ icon: 'server', tone: 'err', title: 'Proses belum bisa dimuat', text: 'Datamu tetap aman, dan tidak ada yang berubah di marketplace.',
+          actions: `<button class="btn pri" id="traceRetry">Coba lagi</button>` })}` : '';
+    app.innerHTML = head(c) + `<div class="grid"><section class="g-bukti" aria-label="Bukti">${left}</section>
+      <section class="g-putusan" aria-label="Keputusan">${right}</section><div class="g-proses" id="prosesMount">${prosesBox}</div></div>`;
+    const tr = $('#traceRetry');
+    if (tr) tr.addEventListener('click', async () => { await loadTrace(c); draw(c); });
+    proses = null;
+    if (!traceError) {
+      proses = createProses($('#prosesMount'));
+      proses.set(steps);
+      if (!deepLinked && ctx.query.tahap) {
+        deepLinked = true;
+        proses.show(ctx.query.tahap, { round: ctx.query.putaran, details: 'none' });
+      }
+    }
 
     // aksi
     $$('.opt').forEach(b => b.addEventListener('click', () => {
@@ -227,11 +256,10 @@ export async function render(ctx, app) {
       dock.hide();
     }
 
-    // pemeriksaan berjalan
+    // pemeriksaan berjalan: langkah baru masuk satu per satu
     if (c.status === 'checking') {
-      const tl = $('#tl');
       unwatch = ctx.api.watchCase(c.id, {
-        step: s => { c.steps[s.index] = { ...c.steps[s.index], ...s }; if (tl.isConnected) tl.innerHTML = stepItems(c.steps); },
+        trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); },
         done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); load(true); refreshList(); },
         failed: f => { c.check_error = f.message; load(true); refreshList(); },
         error: () => toast('Pembaruan langsung terputus. Muat ulang halaman untuk melihat hasilnya.', 'err')

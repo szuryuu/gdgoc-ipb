@@ -34,10 +34,12 @@ export function createDock(ctx, hooks) {
       if (option === 'partial') body.amount = st.amount;
       st.approval = await ctx.api.createApproval(c.id, body);
       st.phase = 'ready';
+      hooks.onApproval && hooks.onApproval(st.approval, option);
     } catch (e) {
       if (ctx.handleError(e)) return hide();
       st.error = e;
       st.phase = e.code === 'invalid_input' ? 'invalid' : 'prep-error';
+      hooks.onApproval && hooks.onApproval(null);
     }
     draw();
     if (focus) { const h = $('#gTitle'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } }
@@ -58,6 +60,8 @@ export function createDock(ctx, hooks) {
       st.phase = e.code === 'approval_expired' ? 'expired'
         : e.code === 'case_changed' || e.code === 'approval_used' ? 'changed' : 'send-error';
       draw();
+      hooks.onApproval && hooks.onApproval(null);
+      hooks.onTrace && hooks.onTrace();
     }
   }
 
@@ -75,7 +79,7 @@ export function createDock(ctx, hooks) {
     const update = () => {
       if (!st || !st.approval) return clearInterval(ttlTimer);
       const left = Date.parse(st.approval.expires_at) - Date.now();
-      if (left <= 0 && st.phase === 'ready') { st.phase = 'expired'; st.error = null; clearInterval(ttlTimer); draw(); return; }
+      if (left <= 0 && st.phase === 'ready') { st.phase = 'expired'; st.error = null; clearInterval(ttlTimer); draw(); hooks.onApproval && hooks.onApproval(null); return; }
       const e2 = $('#gTtl'); if (e2) e2.textContent = countdown(st.approval.expires_at);
     };
     update();
@@ -115,7 +119,7 @@ export function createDock(ctx, hooks) {
       const sending = p === 'sending';
       h = `${I('alert')}<span id="gTitle">${esc(a ? a.title : 'Periksa nominal tawaran')}</span>`;
       body = `<div class="k">Yang akan dikirim</div>${a ? plan(a, fallbackAmount()) : ''}
-        ${a ? `<div class="lockln"><span>${I('lock')}<span>Berlaku</span><span id="gTtl" class="ttl"></span></span></div>` : ''}`;
+        ${a ? `<div class="lockln"><span>${I('lock')}<span>Berlaku</span><span id="gTtl" class="ttl"></span></span><button type="button" class="linkbtn" id="gDetail">Lihat detail</button></div>` : ''}`;
       side = `<div class="k">Setelah ini</div><div class="eff">${esc(a ? a.effect : '')}</div>${amountField()}
         ${a && a.irreversible ? `<div class="irr">${I('circleAlert')}Tidak bisa ditarik kembali</div>` : ''}`;
       const goLabel = sending ? 'Mengirim…' : goText();
@@ -177,6 +181,7 @@ export function createDock(ctx, hooks) {
     on('gRedo', () => prepare(true));
     on('gReload', () => { hide(); hooks.onReload(); });
     on('gAlt', () => open(st.c, 'dispute', { focus: true }));
+    on('gDetail', () => hooks.onDetail && hooks.onDetail());
     const amt = $('#amtIn');
     if (amt) amt.addEventListener('input', e => {
       const caret = e.target.selectionStart;
@@ -191,11 +196,12 @@ export function createDock(ctx, hooks) {
       msg.textContent = ok ? `${Math.round(v / price * 100)}% dari nilai barang` : `Nominal harus antara Rp1 dan ${rp(price - 1)}.`;
       const go = $('#gGo');
       if (go) { go.disabled = true; go.textContent = ok ? 'Memperbarui…' : goText(); }
-      if (!ok) { st.phase = 'invalid'; st.approval = null; return; }
+      if (!ok) { st.phase = 'invalid'; st.approval = null; hooks.onApproval && hooks.onApproval(null); return; }
       amtTimer = setTimeout(async () => {
         try {
           st.approval = await ctx.api.createApproval(st.c.id, { option: 'partial', amount: v, revision: st.c.revision });
           st.phase = 'ready'; st.error = null;
+          hooks.onApproval && hooks.onApproval(st.approval, 'partial');
         } catch (err) {
           if (ctx.handleError(err)) return hide();
           st.error = err; st.phase = err.code === 'invalid_input' ? 'invalid' : 'prep-error';
