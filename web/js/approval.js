@@ -66,7 +66,9 @@ export function createDock(ctx, hooks) {
   }
 
   function cancel() {
-    if (st && st.approval && st.phase !== 'sent') ctx.api.cancelApproval(st.approval.id).catch(() => {});
+    // coming_soon tidak punya approval untuk dibatalkan; skip API call.
+    if (st && st.approval && st.phase !== 'sent' && st.phase !== 'coming_soon')
+      ctx.api.cancelApproval(st.approval.id).catch(() => {});
     hide();
     hooks.onCancel && hooks.onCancel();
     toast('Dibatalkan. Tidak ada yang dikirim ke marketplace.', 'info');
@@ -146,12 +148,24 @@ export function createDock(ctx, hooks) {
       h = `${I('info')}<span id="gTitle" role="alert">Kasusnya berubah sejak saran ini dibuat</span>`;
       body = `<p class="gtext">Ada data baru di kasus ini, jadi persetujuan tadi dibatalkan dan tidak ada yang dikirim. Muat ulang untuk melihat saran dengan data terbaru.</p>`;
       acts = `<button class="btn pri" id="gReload">Muat ulang kasus</button>`;
+    } else if (p === 'coming_soon') {
+      // Opsi belum didukung: netral, tanpa panggilan API, ringkasan tetap tampil.
+      tone = 'gate muted';
+      const opt = st.opt || {};
+      const lossStr = (opt.loss != null && opt.loss > 0) ? rp(opt.loss) : (opt.loss === 0 ? 'Rp0 (kalau menang)' : '—');
+      h = `${I('info')}<span id="gTitle">${esc(opt.title || 'Fitur belum tersedia')}</span>`;
+      body = `<div class="k">Yang akan dikirim</div><p class="gtext">Fitur ini belum tersedia di versi ini. Pilihan lain di atas tetap bisa dipakai.</p>`;
+      side = `<div class="k">Rugi estimasi</div><div class="eff">${esc(lossStr)}</div>`;
+      acts = `<button class="btn" disabled aria-disabled="true">Segera</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'prep-error') {
-      tone = 'gate err';
+      // 501 not_implemented tidak seharusnya terjadi lagi (ditangkap coming_soon),
+      // tapi kalau terjadi, tampilkan netral bukan merah.
+      tone = st.error && st.error.status === 501 ? 'gate muted' : 'gate err';
       const t = errorText(st.error);
-      h = `${I('circleAlert')}<span id="gTitle" role="alert">${esc(t.title)}</span>`;
+      const icon = st.error && st.error.status === 501 ? I('info') : I('circleAlert');
+      h = `${icon}<span id="gTitle" role="alert">${esc(t.title)}</span>`;
       body = `<p class="gtext">${esc(t.text)}</p>`;
-      acts = `${st.error.status === 501 ? '<button class="btn" disabled aria-disabled="true">Segera</button>' : `<button class="btn pri" id="gRedo">Coba lagi</button>`}<button class="btn no" id="gNo">Batal</button>`;
+      acts = `${st.error && st.error.status === 501 ? '<button class="btn" disabled aria-disabled="true">Segera</button>' : `<button class="btn pri" id="gRedo">Coba lagi</button>`}<button class="btn no" id="gNo">Batal</button>`;
     }
 
     const wasOpen = box.classList.contains('open');
@@ -214,9 +228,19 @@ export function createDock(ctx, hooks) {
     });
   }
 
+  // Opsi yang belum didukung di slice ini: jangan panggil API sama sekali.
+  const COMING_SOON = new Set(['dispute', 'accept_offer']);
+
   function open(c, option, { amount, focus = false } = {}) {
     clearInterval(ttlTimer);
     const opt = (c.options || []).find(o => o.key === option);
+    if (COMING_SOON.has(option)) {
+      // Tampilkan panel netral dengan ringkasan saran; tombol utama dinonaktifkan.
+      st = { c, option, amount: null, approval: null, phase: 'coming_soon', error: null, opt };
+      draw();
+      if (focus) { const h = $('#gTitle'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } }
+      return;
+    }
     st = { c, option, amount: amount || (opt && opt.default_amount) || null, approval: null, phase: 'loading', error: null };
     prepare(focus);
   }

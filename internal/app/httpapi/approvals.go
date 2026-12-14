@@ -283,9 +283,10 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 		writeError(w, http.StatusConflict, "approval_used", "Persetujuan sudah dipakai.", false)
 		return
 	}
-	// Approval yang dibatalkan tidak bisa disetujui.
+	// Approval yang dibatalkan (termasuk yang digantikan karena jumlah diubah) →
+	// case_changed agar UI menampilkan "kasusnya berubah", bukan "sudah dipakai".
 	if apr.Status == "cancelled" {
-		writeError(w, http.StatusConflict, "approval_used", "Persetujuan sudah dibatalkan.", false)
+		writeError(w, http.StatusConflict, "case_changed", "Persetujuan ini sudah digantikan oleh persetujuan baru. Muat ulang kasus.", false)
 		return
 	}
 	// Periksa payload_hash.

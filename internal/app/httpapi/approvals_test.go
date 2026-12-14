@@ -647,7 +647,9 @@ func TestCaseChangedAfterApproval(t *testing.T) {
 	errorShape(t, rec, 409, "case_changed")
 }
 
-// TestOldApprovalCancelledOnNew: membuat approval baru membatalkan yang lama.
+// TestOldApprovalCancelledOnNew: membuat approval baru membatalkan yang lama;
+// kode error harus case_changed (bukan approval_used) agar UI menampilkan
+// "kasusnya berubah" dan mendorong seller muat ulang.
 func TestOldApprovalCancelledOnNew(t *testing.T) {
 	e := newApprovalEnv(t)
 	cookies := e.login(t)
@@ -656,14 +658,19 @@ func TestOldApprovalCancelledOnNew(t *testing.T) {
 	// Buat approval pertama.
 	apr1 := createApproval(t, e, cookies, caseID, "accept", nil)
 
-	// Buat approval kedua (jumlah berbeda untuk memaksa hash baru).
+	// Buat approval kedua (jumlah berbeda → membatalkan yang lama).
 	amount := int64(26700)
 	_ = createApproval(t, e, cookies, caseID, "partial", &amount)
 
-	// Approve approval pertama → harus gagal (sudah dibatalkan).
+	// Approve approval pertama → harus 409 case_changed, bukan approval_used.
 	rec := approveAction(t, e, cookies, apr1["id"].(string), apr1["payload_hash"].(string))
 	if rec.Code != 409 {
 		t.Errorf("approve apr lama: %d, want 409", rec.Code)
+	}
+	var d map[string]map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &d)
+	if code := d["error"]["code"]; code != "case_changed" {
+		t.Errorf("error.code = %v, want case_changed (bukan approval_used)", code)
 	}
 }
 
