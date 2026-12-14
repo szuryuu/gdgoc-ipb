@@ -1,0 +1,218 @@
+package state_test
+
+// Tes Registry: per-toko isolasi, persistensi DB, dan simulasi restart.
+// Tidak boleh mengimpor internal/app/... (aturan batas mock).
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"returjaga/internal/mock/state"
+	"returjaga/internal/platform"
+	"returjaga/seed"
+)
+
+// newTestDB membuat database sementara yang sudah dimigrasi untuk tes registry.
+// Tidak mengimpor internal/app/store (batasan batas mock).
+func newTestDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	unavailable := func(format string, args ...any) {
+		t.Helper()
+		if os.Getenv("REQUIRE_DB") != "" {
+			t.Fatalf("REQUIRE_DB diisi tetapi database tidak tersedia: "+format, args...)
+		}
+		t.Skipf("tes DB dilewati: "+format, args...)
+	}
+
+	base := os.Getenv("TEST_DATABASE_URL")
+	if base == "" {
+		base = os.Getenv("DATABASE_URL")
+	}
+	if base == "" {
+		unavailable("TEST_DATABASE_URL/DATABASE_URL kosong")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// Buat database sementara dengan nama acak.
+	admin, err := pgxpool.New(ctx, base)
+	if err != nil {
+		unavailable("koneksi DB: %v", err)
+	}
+	defer admin.Close()
+
+	var suffix [4]byte
+	_, _ = rand.Read(suffix[:])
+	dbName := "rjmock_" + hex.EncodeToString(suffix[:])
+
+	if _, err := admin.Exec(ctx, `CREATE DATABASE "`+dbName+`"`); err != nil {
+		unavailable("CREATE DATABASE: %v", err)
+	}
+
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + dbName
+	testURL := u.String()
+
+	if err := platform.Migrate(ctx, testURL); err != nil {
+		t.Fatalf("migrasi: %v", err)
+	}
+
+	pool, err := pgxpool.New(ctx, testURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		ctx2, cancel2 := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel2()
+		adm2, _ := pgxpool.New(ctx2, base)
+		if adm2 != nil {
+			_, _ = adm2.Exec(ctx2, `DROP DATABASE "`+dbName+`" WITH (FORCE)`)
+			adm2.Close()
+		}
+	})
+	return pool
+}
+
+func seedData(t *testing.T) []byte {
+	t.Helper()
+	data, err := seed.FS.ReadFile("cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func newRegistry(t *testing.T, pool *pgxpool.Pool) *state.Registry {
+	t.Helper()
+	return state.NewRegistry(seedData(t), pool, func() time.Time {
+		return time.Unix(1_800_000_000, 0)
+	})
+}
+
+// firstReturnSN mengembalikan return_sn pertama dari store toko tersebut.
+func firstReturnSN(t *testing.T, r *state.Registry, shopID string) string {
+	t.Helper()
+	s := r.StoreFor(shopID)
+	list, _ := s.Returns(0, 1)
+	if len(list) == 0 {
+		t.Fatal("tidak ada retur di store")
+	}
+	return list[0].ReturnSN
+}
+
+// TestRegistryTwoShopsIsolated: dua toko tidak berbagi state.
+func TestRegistryTwoShopsIsolated(t *testing.T) {
+	reg := newRegistry(t, nil) // tanpa DB (memory only)
+
+	shopA, shopB := "shop_a", "shop_b"
+	snA := firstReturnSN(t, reg, shopA)
+
+	// Konfirmasi di toko A.
+	newEntry, err := reg.Confirm(shopA, snA, "key-a")
+	if err != nil || !newEntry {
+		t.Fatalf("Confirm shopA: err=%v, new=%v", err, newEntry)
+	}
+
+	// Toko B tidak terkena.
+	storeB := reg.StoreFor(shopB)
+	det, found := storeB.Detail(snA)
+	if !found {
+		t.Skip("snA tidak ada di seed toko B — ini tidak mungkin terjadi (seed sama)")
+	}
+	if det.Status == "ACCEPTED" {
+		t.Errorf("toko B terpengaruh konfirmasi toko A: status = %q", det.Status)
+	}
+}
+
+// TestRegistryConfirmIdempotent: konfirmasi kedua dengan key yang sama mengembalikan false.
+func TestRegistryConfirmIdempotent(t *testing.T) {
+	reg := newRegistry(t, nil)
+	sn := firstReturnSN(t, reg, "shop_x")
+
+	new1, err1 := reg.Confirm("shop_x", sn, "key-1")
+	new2, err2 := reg.Confirm("shop_x", sn, "key-1")
+
+	if !new1 || err1 != nil {
+		t.Errorf("konfirmasi pertama: new=%v err=%v", new1, err1)
+	}
+	if new2 || err2 != nil {
+		t.Errorf("konfirmasi kedua (idempotent): new=%v err=%v (want false, nil)", new2, err2)
+	}
+}
+
+// TestRegistryPersistenceAcrossRestart simulasikan restart: Registry baru baca dari DB.
+func TestRegistryPersistenceAcrossRestart(t *testing.T) {
+	pool := newTestDB(t)
+	shopID := "shop_persist_test"
+	data := seedData(t)
+	fixedNow := time.Unix(1_800_000_000, 0)
+
+	// Registry pertama: konfirmasi satu retur.
+	reg1 := state.NewRegistry(data, pool, func() time.Time { return fixedNow })
+	sn := firstReturnSN(t, reg1, shopID)
+	_, err := reg1.Confirm(shopID, sn, "key-persist")
+	if err != nil {
+		t.Fatalf("Confirm: %v", err)
+	}
+
+	// Verifikasi state sudah tersimpan di DB.
+	var count int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM mock.shop_state WHERE marketplace_shop_id = $1`, shopID,
+	).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("mock.shop_state tidak diisi: count=%d err=%v", count, err)
+	}
+
+	// Registry kedua (simulasi restart): baca dari DB.
+	reg2 := state.NewRegistry(data, pool, func() time.Time { return fixedNow })
+	store2 := reg2.StoreFor(shopID)
+	det, found := store2.Detail(sn)
+	if !found {
+		t.Fatal("retur tidak ditemukan di registry baru")
+	}
+	if det.Status != "ACCEPTED" {
+		t.Errorf("status setelah restart: %q, want ACCEPTED", det.Status)
+	}
+
+	// Konfirmasi ulang dengan key yang sama harus idempotent (tidak error).
+	newEntry, err := reg2.Confirm(shopID, sn, "key-persist")
+	if err != nil || newEntry {
+		t.Errorf("konfirmasi ulang setelah restart: new=%v err=%v (want false, nil)", newEntry, err)
+	}
+}
+
+// TestRegistryOfferPersists: tawaran tersimpan di DB dan dimuat ulang.
+func TestRegistryOfferPersists(t *testing.T) {
+	pool := newTestDB(t)
+	shopID := "shop_offer_test"
+	data := seedData(t)
+	fixedNow := time.Unix(1_800_000_000, 0)
+
+	reg1 := state.NewRegistry(data, pool, func() time.Time { return fixedNow })
+	sn := firstReturnSN(t, reg1, shopID)
+	_, err := reg1.Offer(shopID, sn, 50000, "offer-key-1")
+	if err != nil {
+		t.Fatalf("Offer: %v", err)
+	}
+
+	// Registry baru baca dari DB.
+	reg2 := state.NewRegistry(data, pool, func() time.Time { return fixedNow })
+
+	// Konfirmasi di registry baru harus gagal (sudah ditawarkan).
+	_, err = reg2.Confirm(shopID, sn, "confirm-after-offer")
+	if err == nil {
+		t.Error("Confirm setelah Offer harus gagal (ErrAlreadyDone)")
+	}
+}

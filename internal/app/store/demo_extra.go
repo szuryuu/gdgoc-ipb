@@ -64,14 +64,15 @@ func (q *Queries) DeleteOldestIdleDemoShop(ctx context.Context, now time.Time) (
 // DeleteIdleDemoShops deletes demo shops with no active session created more than 24h ago.
 // Returns the number of deleted shops.
 func (q *Queries) DeleteIdleDemoShops(ctx context.Context, now time.Time) (int, error) {
+	cutoff := now.Add(-24 * time.Hour)
 	ct, err := q.db.Exec(ctx, `
 		DELETE FROM shops
 		WHERE demo = true
-		  AND created_at < $1 - interval '24 hours'
+		  AND created_at < $1
 		  AND NOT EXISTS (
-		      SELECT 1 FROM sessions WHERE shop_id = shops.id AND expires_at > $1
+		      SELECT 1 FROM sessions WHERE shop_id = shops.id AND expires_at > $2
 		  )
-	`, now)
+	`, cutoff, now)
 	if err != nil {
 		return 0, err
 	}
