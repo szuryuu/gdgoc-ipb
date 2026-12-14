@@ -520,6 +520,20 @@ func (q *Queries) PutAnalysisCache(ctx context.Context, arg PutAnalysisCachePara
 	return err
 }
 
+const recoverStuckRuns = `-- name: RecoverStuckRuns :execrows
+UPDATE agent_runs SET status = 'queued', next_at = NULL, error = 'Pemulihan: pekerjaan macet dikembalikan ke antrean'
+WHERE status = 'running' AND started_at < $1
+`
+
+// Kembalikan pekerjaan 'running' yang lebih tua dari cutoff ke 'queued': pemulihan setelah crash.
+func (q *Queries) RecoverStuckRuns(ctx context.Context, startedAt *time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, recoverStuckRuns, startedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resetCaseToChecking = `-- name: ResetCaseToChecking :exec
 UPDATE cases SET status = 'checking', suggestion = NULL, analysis = NULL, check_error = NULL
 WHERE shop_id = $1 AND id = $2

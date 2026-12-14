@@ -675,6 +675,46 @@ func TestClaimRunOneAtATime(t *testing.T) {
 	}
 }
 
+// RecoverStuck mengembalikan pekerjaan 'running' yang lebih tua dari cutoff ke 'queued',
+// sehingga pemeriksaan yang macet setelah crash bisa dijalankan ulang.
+func TestRecoverStuckRuns(t *testing.T) {
+	fm := &fakeModel{script: func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto.svg", Clarity: "high"})), nil
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+
+	// Simulasi: klaim pekerjaan (status = running) tanpa menyelesaikannya (crash).
+	if _, err := store.New(h.pool).ClaimRun(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// RecoverStuck dengan usia besar (1 jam) tidak memulihkan pekerjaan yang baru saja mulai.
+	n, err := h.q.RecoverStuck(context.Background(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("RecoverStuck terlalu agresif: %d dikembalikan, mau 0", n)
+	}
+
+	// RecoverStuck dengan usia 0 (semua yang sudah mulai dianggap macet) memulihkan pekerjaan.
+	n, err = h.q.RecoverStuck(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("RecoverStuck: %d dipulihkan, mau 1", n)
+	}
+
+	// Setelah dipulihkan, pekerjaan bisa diklaim dan dijalankan ulang.
+	h.q.claimAndRun(context.Background())
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("setelah pemulihan status %s, mau needs_decision", got)
+	}
+}
+
 // "Video packing tidak tersedia" bukan bukti seller: temuan itu dipaksa netral supaya aturan
 // tidak menyarankan banding hanya karena model salah memberi side=seller.
 func TestMissingVideoNotSellerEvidence(t *testing.T) {

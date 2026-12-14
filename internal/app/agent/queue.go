@@ -125,6 +125,20 @@ func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 	q.Wake()
 }
 
+// RecoverStuck mengembalikan pekerjaan 'running' yang lebih tua dari maxAge ke antrean; dipanggil
+// saat startup dan berkala oleh scheduler supaya crash tidak membuat kasus macet selamanya.
+func (q *Queue) RecoverStuck(ctx context.Context, maxAge time.Duration) (int, error) {
+	cutoff := q.now().Add(-maxAge)
+	n, err := store.New(q.Pool).RecoverStuckRuns(ctx, &cutoff)
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		q.Wake() // bangunkan pekerja untuk mengklaim ulang
+	}
+	return int(n), nil
+}
+
 // allowed: ANALYZE_ONLY kosong = semua; terisi = hanya ID yang disebut.
 func (q *Queue) allowed(caseID string) bool {
 	return len(q.AnalyzeOnly) == 0 || q.AnalyzeOnly[caseID]

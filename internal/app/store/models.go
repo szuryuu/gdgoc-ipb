@@ -55,6 +55,7 @@ type Approval struct {
 	TokenHash         pgtype.Text
 	TokenExpiresAt    *time.Time
 	ConsumedEndpoints []string
+	SendingAt         *time.Time
 }
 
 type AuditEntry struct {

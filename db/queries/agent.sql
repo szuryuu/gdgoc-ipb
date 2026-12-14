@@ -124,3 +124,8 @@ SELECT r.shop_id, r.case_id FROM agent_runs r WHERE r.status = $1 ORDER BY r.cre
 
 -- name: ListShopIDs :many
 SELECT id FROM shops ORDER BY id;
+
+-- name: RecoverStuckRuns :execrows
+-- Kembalikan pekerjaan 'running' yang lebih tua dari cutoff ke 'queued': pemulihan setelah crash.
+UPDATE agent_runs SET status = 'queued', next_at = NULL, error = 'Pemulihan: pekerjaan macet dikembalikan ke antrean'
+WHERE status = 'running' AND started_at < $1;

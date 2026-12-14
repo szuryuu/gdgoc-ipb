@@ -8,6 +8,38 @@ import (
 	"time"
 )
 
+// AnalysisRecoverer adalah interface untuk memulihkan analisis yang macet.
+type AnalysisRecoverer interface {
+	RecoverStuck(ctx context.Context, maxAge time.Duration) (int, error)
+}
+
+// RunAnalysisRecovery menjalankan pemulihan pekerjaan 'running' yang macet setiap interval.
+// Dipanggil dalam goroutine terpisah; berhenti saat ctx dibatalkan.
+func RunAnalysisRecovery(ctx context.Context, q AnalysisRecoverer, log *slog.Logger, interval time.Duration) {
+	const stuckAge = 5 * time.Minute
+	recover := func() {
+		n, err := q.RecoverStuck(ctx, stuckAge)
+		if err != nil {
+			log.Warn("pemulihan analisis macet gagal", "err", err)
+			return
+		}
+		if n > 0 {
+			log.Info("analisis macet dipulihkan", "count", n)
+		}
+	}
+	recover() // jalankan sekali saat startup
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			recover()
+		}
+	}
+}
+
 // ApprovalRecoverer adalah interface untuk memulihkan approval yang macet.
 type ApprovalRecoverer interface {
 	RecoverStuckSends(ctx context.Context, maxAge time.Duration) (int, error)

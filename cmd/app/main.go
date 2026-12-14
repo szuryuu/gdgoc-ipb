@@ -85,6 +85,8 @@ func main() {
 	go queue.Run(ctx)
 	// Pemulihan approval 'sending' yang macet (crash di tengah pengiriman).
 	go scheduler.RunRecovery(ctx, verifier, log, 2*time.Minute)
+	// Pemulihan pekerjaan analisis 'running' yang macet (crash saat analisis berjalan).
+	go scheduler.RunAnalysisRecovery(ctx, queue, log, 2*time.Minute)
 
 	h, err := httpapi.New(httpapi.Deps{
 		Static:             web.FS,
