@@ -1,5 +1,5 @@
-import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, mascot } from '../ui.js';
-import { setCases } from '../store.js';
+import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, mascot, toast } from '../ui.js';
+import { setCases, store } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
 
@@ -112,6 +112,22 @@ export async function render(ctx, app) {
   if (done.length) h += `<div class="grp">Selesai (${done.length})</div><div class="rows">${done.map(row).join('')}</div>`;
   app.innerHTML = h + installCard() + '</div>';
   bindInstall();
+  watchChecking(ctx, app);
+}
+
+// Antrean ikut terbarui langsung: satu aliran SSE ke kasus checking paling dekat tenggatnya.
+// Begitu kasus itu selesai, antrean dirender ulang dan mengawasi kasus berikutnya (tanpa reload).
+let unwatchQueue = null;
+function watchChecking(ctx, app) {
+  if (unwatchQueue) { unwatchQueue(); unwatchQueue = null; }
+  const next = store.cases.filter(c => c.status === 'checking').sort(byDeadline)[0];
+  if (!next || !ctx.api.watchCase || ctx.api.mode !== 'http') return;
+  const rerender = () => { if (!ctx.isCurrent()) return; render(ctx, app); };
+  unwatchQueue = ctx.api.watchCase(next.id, {
+    done: rerender,
+    failed: rerender,
+    error: () => { if (ctx.isCurrent()) toast('Pembaruan otomatis terputus. Muat ulang halaman untuk hasil terbaru.', 'err'); }
+  });
 }
 
 function bindInstall() {
