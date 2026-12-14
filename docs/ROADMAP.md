@@ -2,6 +2,28 @@
 
 Hanya butir "Berikutnya" yang sudah diprioritaskan. Sisanya belum diurutkan.
 
+## Risiko kritis sebelum akses juri: sinkronisasi mock–app setelah restart
+
+**Masalah (dicatat slice 4, 14 Des 2026).** `state.Store` mock menyimpan data retur di memori;
+restart mock menghapus semua state (konfirmasi, tawaran, status retur). Kalau mock di-restart
+sementara app punya approval `sent` di DB, keduanya tidak sinkron: mock tidak tahu retur
+sudah dikonfirmasi, dan approval bisa diproses ulang oleh juri kalau ada bug di handler
+(saat ini dicegah oleh status `sent` di DB, tapi ini asumsi yang rapuh).
+
+**Kapan terjadi.** `docker compose restart mock` atau `docker compose down && up`. Di demo live
+ini sangat mudah terjadi.
+
+**Harus dibereskan bersama "toko demo per sesi"** sebelum juri mengakses.
+
+Opsi:
+- Mock menyimpan state ke file (JSON sederhana, dimuat ulang saat start).
+- Atau: app memvalidasi ulang status retur ke marketplace saat membaca kasus yang sudah `done`
+  (`GET /api/v2/returns/get_return_detail`).
+
+**Jangan dikerjakan sekarang** (di luar lingkup slice 4). Catat sebagai blocker untuk aksesi juri.
+
+---
+
 ## Berikutnya: toko demo per sesi
 
 **Masalah.** Semua sesi demo berbagi satu toko (`shop_demo_1`, konstanta `auth.DemoShopID`) dan satu set kasus. Keputusan satu pengunjung mengubah antrean pengunjung lain. Ini harus beres sebelum juri diberi akses.
