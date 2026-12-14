@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentRun struct {
+	ShopID     string
+	CaseID     string
+	Status     string
+	Attempt    int32
+	NextAt     *time.Time
+	InputHash  pgtype.Text
+	Model      pgtype.Text
+	Error      pgtype.Text
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+	CreatedAt  time.Time
+}
+
+type AnalysisCache struct {
+	ContentHash   string
+	Analysis      json.RawMessage
+	Model         string
+	RulesVersion  string
+	PromptVersion string
+	CreatedAt     time.Time
+}
+
 type Approval struct {
 	ID                string
 	ShopID            string
@@ -86,6 +109,43 @@ type CaseStep struct {
 	Tool   string
 	Status string
 	Ms     pgtype.Int4
+}
+
+type CaseTrace struct {
+	ShopID        string
+	CaseID        string
+	Round         int32
+	Stage         int32
+	Step          int32
+	Attempt       int32
+	Kind          string
+	Status        string
+	StartedAt     *time.Time
+	FinishedAt    *time.Time
+	Label         string
+	Tool          pgtype.Text
+	ParamsRingkas pgtype.Text
+	ResultRingkas pgtype.Text
+	PayloadHash   pgtype.Text
+	Gate          pgtype.Text
+	Confidence    pgtype.Text
+	StatusText    pgtype.Text
+	Catatan       pgtype.Text
+	InputTokens   pgtype.Int4
+	OutputTokens  pgtype.Int4
+}
+
+type ModelCall struct {
+	ID           int64
+	ShopID       string
+	CaseID       string
+	Model        string
+	Kind         string
+	InputTokens  int32
+	OutputTokens int32
+	Status       string
+	DurationMs   pgtype.Int4
+	At           time.Time
 }
 
 type Session struct {

@@ -1,0 +1,123 @@
+-- --- agent_runs: antrean analisis, satu baris per kasus ---
+
+-- name: EnqueueRun :execrows
+INSERT INTO agent_runs (shop_id, case_id)
+SELECT c.shop_id, c.id FROM cases c
+WHERE c.shop_id = $1 AND c.status = 'checking'
+ON CONFLICT (shop_id, case_id) DO NOTHING;
+
+-- name: EnqueueRunForCase :execrows
+INSERT INTO agent_runs (shop_id, case_id)
+SELECT c.shop_id, c.id FROM cases c
+WHERE c.shop_id = $1 AND c.id = $2 AND c.status = 'checking'
+ON CONFLICT (shop_id, case_id) DO NOTHING;
+
+-- name: ResetRunForCase :exec
+INSERT INTO agent_runs (shop_id, case_id, status, attempt, next_at, input_hash, error, started_at, finished_at)
+VALUES ($1, $2, 'queued', 0, NULL, NULL, NULL, NULL, NULL)
+ON CONFLICT (shop_id, case_id) DO UPDATE SET
+    status = 'queued', attempt = 0, next_at = NULL, input_hash = NULL, error = NULL, started_at = NULL, finished_at = NULL;
+
+-- name: ClaimRun :one
+UPDATE agent_runs SET status = 'running', started_at = now()
+WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
+  AND (shop_id, case_id) IN (
+      SELECT shop_id, case_id FROM agent_runs
+      WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
+      ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING shop_id, case_id, attempt;
+
+-- name: GetRun :one
+SELECT * FROM agent_runs WHERE shop_id = $1 AND case_id = $2;
+
+-- name: FinishRun :exec
+UPDATE agent_runs SET status = $3, input_hash = $4, model = $5, error = $6, finished_at = now()
+WHERE shop_id = $1 AND case_id = $2;
+
+-- name: DelayRun :exec
+UPDATE agent_runs SET status = 'queued', attempt = attempt + 1, next_at = $3, error = $4
+WHERE shop_id = $1 AND case_id = $2;
+
+-- name: FailRun :exec
+UPDATE agent_runs SET status = 'failed', error = $3, finished_at = now()
+WHERE shop_id = $1 AND case_id = $2;
+
+-- name: CountModelCallsToday :one
+SELECT COUNT(*)::bigint AS calls, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
+       COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens
+FROM model_calls WHERE at >= date_trunc('day', now());
+
+-- name: InsertModelCall :exec
+INSERT INTO model_calls (shop_id, case_id, model, kind, input_tokens, output_tokens, status, duration_ms)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- --- case_trace: satu catatan per langkah ---
+
+-- name: UpsertTrace :exec
+INSERT INTO case_trace (shop_id, case_id, round, stage, step, attempt, kind, status, started_at, finished_at,
+                        label, tool, params_ringkas, result_ringkas, payload_hash, gate, confidence, status_text,
+                        catatan, input_tokens, output_tokens)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+ON CONFLICT (shop_id, case_id, round, stage, step, attempt) DO UPDATE SET
+    kind = EXCLUDED.kind, status = EXCLUDED.status, started_at = EXCLUDED.started_at, finished_at = EXCLUDED.finished_at,
+    label = EXCLUDED.label, tool = EXCLUDED.tool, params_ringkas = EXCLUDED.params_ringkas,
+    result_ringkas = EXCLUDED.result_ringkas, payload_hash = EXCLUDED.payload_hash, gate = EXCLUDED.gate,
+    confidence = EXCLUDED.confidence, status_text = EXCLUDED.status_text, catatan = EXCLUDED.catatan,
+    input_tokens = EXCLUDED.input_tokens, output_tokens = EXCLUDED.output_tokens;
+
+-- name: ListTrace :many
+SELECT * FROM case_trace WHERE shop_id = $1 AND case_id = $2
+ORDER BY round, stage, step, attempt;
+
+-- name: DeleteTrace :exec
+DELETE FROM case_trace WHERE shop_id = $1 AND case_id = $2;
+
+-- name: DeleteTraceAnalysis :exec
+DELETE FROM case_trace WHERE shop_id = $1 AND case_id = $2 AND round = 1 AND stage <= 3;
+
+-- name: DeleteCaseSteps :exec
+DELETE FROM case_steps WHERE shop_id = $1 AND case_id = $2;
+
+-- name: NextTraceStep :one
+SELECT COALESCE(MAX(step), 0) + 1::integer AS step
+FROM case_trace WHERE shop_id = $1 AND case_id = $2 AND round = $3 AND stage = $4;
+
+-- --- analysis_cache ---
+
+-- name: PutAnalysisCache :exec
+INSERT INTO analysis_cache (content_hash, analysis, model, rules_version, prompt_version)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (content_hash) DO NOTHING;
+
+-- name: GetAnalysisCache :one
+SELECT * FROM analysis_cache WHERE content_hash = $1;
+
+-- --- menulis hasil pemeriksaan ke kasus ---
+
+-- name: SetCaseAnalysis :exec
+UPDATE cases SET
+    status = $3, suggestion = $4, analysis = $5, check_error = $6, revision = revision + 1
+WHERE shop_id = $1 AND id = $2;
+
+-- name: ResetCaseToChecking :exec
+UPDATE cases SET status = 'checking', suggestion = NULL, analysis = NULL, check_error = NULL
+WHERE shop_id = $1 AND id = $2;
+
+-- name: InsertCaseStep :exec
+INSERT INTO case_steps (shop_id, case_id, idx, label, tool, status, ms)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: ListCheckingCases :many
+SELECT shop_id, id FROM cases WHERE shop_id = $1 AND status = 'checking' ORDER BY seq;
+
+-- name: HasTrace :one
+SELECT EXISTS(SELECT 1 FROM case_trace WHERE shop_id = $1 AND case_id = $2) AS has_trace;
+
+-- name: DeleteUnscheduledTrace :exec
+DELETE FROM case_trace WHERE shop_id = $1 AND case_id = $2 AND label = 'Belum dijadwalkan';
+
+-- name: ListCasesByRunStatus :many
+SELECT r.shop_id, r.case_id FROM agent_runs r WHERE r.status = $1 ORDER BY r.created_at;
+
+-- name: ListShopIDs :many
+SELECT id FROM shops ORDER BY id;

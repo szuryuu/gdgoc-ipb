@@ -490,7 +490,7 @@ func TestNotImplementedRoutes(t *testing.T) {
 	cookies := e.login(t)
 	routes := []string{
 		"POST /api/shop/connect", "POST /api/shop/disconnect", "POST /api/telegram/link", "GET /api/telegram/status",
-		"POST /api/cases/R-01/recheck", "GET /api/cases/R-01/events", "GET /api/cases/R-01/trace", "POST /api/cases/R-01/approvals",
+		"POST /api/cases/R-01/approvals",
 		"POST /api/approvals/apr_1/approve", "POST /api/approvals/apr_1/cancel", "GET /api/audit", "POST /api/uploads",
 	}
 	for _, r := range routes {
@@ -501,6 +501,50 @@ func TestNotImplementedRoutes(t *testing.T) {
 		})
 	}
 	errorShape(t, e.do("GET", "/api/tidak-ada", cookies, false), 404, "not_found")
+}
+
+// Rute yang dibuat slice 3a: trace dan peristiwa sudah ada, recheck hanya untuk toko demo.
+func TestTraceEventsAndRecheckRoutes(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false) // sinkron: kasus dibuat
+
+	tr := decode(t, e.do("GET", "/api/cases/R-01/trace", cookies, false))
+	shape(t, "", tr, map[string]string{"case_id": "string", "steps": "array"})
+	if tr["case_id"] != "R-01" {
+		t.Errorf("case_id = %v", tr["case_id"])
+	}
+
+	// Rute SSE harus menjawab 200 dengan Content-Type event-stream (bukan 501 lagi).
+	req := httptest.NewRequest("GET", "/api/cases/R-01/events", nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	// Tanpa membaca aliran, cukup periksa handler tidak menolak: pakai recorder + context cancel.
+	ctx, cancel := context.WithCancel(req.Context())
+	defer cancel()
+	req = req.WithContext(ctx)
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { e.h.ServeHTTP(rec, req); close(done) }()
+	select {
+	case <-done:
+		if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/event-stream") {
+			t.Errorf("events: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+		}
+	case <-time.After(2 * time.Second):
+		cancel() // kasus masih checking: aliran memang terbuka; menutupnya membuktikan 200 + streaming
+		<-done
+		if rec.Code != 200 {
+			t.Errorf("events: %d, mau 200 streaming", rec.Code)
+		}
+	}
+
+	// Recheck tanpa pemeriksa (env test ini): 501, bukan crash. Jalur 202 diuji di events_test.go.
+	rc := e.do("POST", "/api/cases/R-01/recheck", cookies, true)
+	if rc.Code != 501 {
+		t.Errorf("recheck tanpa pemeriksa: %d, mau 501", rc.Code)
+	}
 }
 
 func TestGoogleStartRedirectsToLoginError(t *testing.T) {

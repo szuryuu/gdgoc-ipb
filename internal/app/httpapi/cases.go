@@ -70,6 +70,10 @@ func (s *server) listCases(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		}
 		// Ada data lama di database: tampilkan itu daripada halaman gagal.
 	}
+	// Kasus checking masuk antrean analisis (idempoten); ANALYZE_ONLY dihormati di dalamnya.
+	if s.Analyzer != nil {
+		s.Analyzer.Enqueue(ctx, sess.Shop.ID)
+	}
 	cases := make([]caseSummary, 0, len(rows))
 	for _, c := range rows {
 		cases = append(cases, newCaseSummary(c))
@@ -273,6 +277,9 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 	if syncErr != nil {
 		// Ada data lama di database: tampilkan itu daripada halaman gagal.
 		s.Log.Warn("sinkron dari marketplace gagal", "err", syncErr)
+	}
+	if s.Analyzer != nil {
+		s.Analyzer.Enqueue(ctx, sess.Shop.ID)
 	}
 	steps, err := store.New(s.Pool).GetCaseSteps(ctx, store.GetCaseStepsParams{ShopID: sess.Shop.ID, CaseID: c.ID})
 	if err != nil {

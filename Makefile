@@ -2,7 +2,7 @@
 -include .env
 export
 
-.PHONY: env dev down build test test-web lint tokens secrets sqlc migrate seed reset-demo
+.PHONY: env dev down build test test-web lint tokens secrets sqlc migrate seed reset-demo gemini-usage
 
 env: ## buat .env dengan rahasia lokal acak (tidak menimpa)
 	./scripts/init-env.sh
@@ -35,6 +35,9 @@ tokens: ## hasilkan web/css/tokens.css dari design/tokens.json
 
 secrets: ## pindai rahasia di isi index git; jalankan setelah git add, sebelum commit
 	./scripts/secret-scan.sh
+
+gemini-usage: env ## panggilan dan token model hari ini, plus perkiraan biaya
+	./scripts/gemini-usage.sh
 
 sqlc:
 	go tool sqlc generate

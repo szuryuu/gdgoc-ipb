@@ -15,8 +15,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"returjaga/internal/app/agent"
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/casesync"
+	"returjaga/internal/app/events"
 	"returjaga/internal/app/returns"
 )
 
@@ -41,6 +43,8 @@ type Deps struct {
 	Log                *slog.Logger
 	Now                func() time.Time // default time.Now
 	HTTP               *http.Client     // untuk mengambil thumb; default timeout 10 detik
+	Analyzer           *agent.Queue     // pekerja analisis kasus; kasus baru masuk antrean lewat Enqueue
+	Events             *events.Hub      // pembaruan langsung (SSE) per kasus
 }
 
 type server struct {
@@ -63,6 +67,9 @@ func New(d Deps) (http.Handler, error) {
 			Timeout:       10 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}
+	}
+	if d.Events == nil {
+		d.Events = events.NewHub()
 	}
 	raw, err := fs.ReadFile(d.Static, "index.html")
 	if err != nil {
@@ -96,6 +103,9 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("GET /api/cases/{id}", s.authed(s.getCase))
 	mux.Handle("GET /api/cases/{id}/thumb", s.authed(s.caseThumb))
 	mux.Handle("GET /api/cases/{id}/media/{name}", s.authed(s.caseMedia))
+	mux.Handle("GET /api/cases/{id}/events", s.authed(s.caseEvents))
+	mux.Handle("GET /api/cases/{id}/trace", s.authed(s.caseTrace))
+	mux.Handle("POST /api/cases/{id}/recheck", s.authed(s.recheckCase))
 	for _, route := range notImplemented {
 		mux.Handle(route, s.authed(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
 			writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
@@ -176,9 +186,6 @@ var notImplemented = []string{
 	"POST /api/shop/disconnect",
 	"POST /api/telegram/link",
 	"GET /api/telegram/status",
-	"POST /api/cases/{id}/recheck",
-	"GET /api/cases/{id}/events",
-	"GET /api/cases/{id}/trace", // DRAF (docs/API.md "DRAF: trace kasus"): 501 sampai slice 3
 	"POST /api/cases/{id}/approvals",
 	"POST /api/approvals/{id}/approve",
 	"POST /api/approvals/{id}/cancel",

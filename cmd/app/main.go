@@ -7,9 +7,12 @@ import (
 	"os/signal"
 	"syscall"
 
+	"returjaga/internal/app/agent"
 	"returjaga/internal/app/approval"
+	"returjaga/internal/app/events"
 	"returjaga/internal/app/httpapi"
 	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/orders"
 	"returjaga/internal/app/returns"
 	"returjaga/internal/brand"
 	"returjaga/internal/platform"
@@ -51,6 +54,34 @@ func main() {
 		return returns.NewMockClient(cfg.MarketplaceBaseURL, creds, verifier)
 	}
 
+	// Agen pemeriksa retur (slice 3a): model hanya mengamati lewat tool baca; aturan Go memutuskan.
+	if cfg.GeminiAPIKey == "" || cfg.GeminiModel == "" {
+		fatal("GEMINI_API_KEY dan GEMINI_MODEL wajib diisi di .env")
+	}
+	gemini, err := agent.NewGemini(ctx, cfg.GeminiAPIKey)
+	if err != nil {
+		fatal("gemini", "err", err)
+	}
+	hub := events.NewHub()
+	queue := agent.NewQueue(&agent.Analyzer{
+		Pool:       pool,
+		Model:      gemini,
+		ModelName:  cfg.GeminiModel,
+		ReturnsFor: returnsFor,
+		OrdersFor: func(marketplaceShopID string) orders.Client {
+			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
+			return orders.NewMockClient(cfg.MarketplaceBaseURL, creds)
+		},
+		Hub:         hub,
+		Log:         log,
+		Concurrency: cfg.GeminiMaxConcurrency,
+		AnalyzeOnly: make(map[string]bool, len(cfg.AnalyzeOnly)),
+	})
+	for _, id := range cfg.AnalyzeOnly {
+		queue.AnalyzeOnly[id] = true
+	}
+	go queue.Run(ctx)
+
 	h, err := httpapi.New(httpapi.Deps{
 		Static:             web.FS,
 		Pool:               pool,
@@ -61,6 +92,8 @@ func main() {
 		SessionSecret:      cfg.SessionSecret,
 		SecureCookies:      cfg.SecureCookies(),
 		Log:                log,
+		Analyzer:           queue,
+		Events:             hub,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)

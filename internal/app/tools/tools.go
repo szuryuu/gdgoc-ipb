@@ -1,0 +1,152 @@
+// Package tools membungkus tool agen (PRD §9.2). Slice 3a hanya berisi tool BACA: model memilih sendiri
+// yang mana dipanggil lewat function calling, dan tidak pernah diberi tool tulis (confirm, offer, dispute, upload).
+package tools
+
+import (
+	"context"
+	"fmt"
+	"mime"
+	"path"
+
+	"google.golang.org/genai"
+
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/returns"
+)
+
+// Result adalah keluaran satu tool: ringkasan teks untuk model, plus (untuk gambar) media yang ikut dikirim.
+type Result struct {
+	Text  string
+	Parts []*genai.FunctionResponsePart
+}
+
+// Tool adalah satu tool baca yang boleh dipanggil model.
+type Tool struct {
+	Name        string        // nama yang dipanggil model, mis. "returns.get_return_detail"
+	Label       string        // label trace untuk seller, mis. "Ambil detail retur"
+	Description string        // petunjuk untuk model, dipakai memilih tool
+	Parameters  *genai.Schema // skema argumen (OpenAPI 3.0)
+	Call        func(ctx context.Context, args map[string]any) (Result, error)
+}
+
+// CaseData adalah data kasus yang sudah diambil orkestrator sebelum model bekerja; tool-tool dibangun
+// terikat pada satu kasus supaya model tidak bisa membaca data kasus lain.
+type CaseData struct {
+	Detail     returns.ReturnDetail
+	Order      orders.Order
+	Evidence   map[string][]byte // nama berkas bukti pembeli -> isi (dari marketplace)
+	VideoReady bool              // false sampai slice 3b mengisi video packing
+}
+
+// ForCase membangun daftar tool baca untuk satu kasus. Daftarnya TIDAK pernah memuat tool tulis;
+// test memeriksanya (TestForCaseReadOnly).
+func ForCase(d CaseData) []Tool {
+	obj := func(props map[string]*genai.Schema, required ...string) *genai.Schema {
+		return &genai.Schema{Type: genai.TypeObject, Properties: props, Required: required}
+	}
+	str := &genai.Schema{Type: genai.TypeString}
+
+	evidenceOf := func(args map[string]any) (returns.EvidenceFile, []byte, error) {
+		name, _ := args["name"].(string)
+		for _, f := range d.Detail.Evidence {
+			if f.Name == name {
+				return f, d.Evidence[name], nil
+			}
+		}
+		return returns.EvidenceFile{}, nil, fmt.Errorf("berkas bukti %q tidak ada di daftar bukti kasus ini", name)
+	}
+
+	// Data inti kasus dikembalikan dari memori (orkestrator mengambilnya dari marketplace sebelum loop);
+	// model tetap memutuskan sendiri tool mana yang dipanggil.
+	return []Tool{
+		{
+			Name:        "returns.get_return_detail",
+			Label:       "Ambil detail retur",
+			Description: "Detail pengajuan retur dari marketplace: alasan pembeli, barang, nominal refund, dan tenggat.",
+			Parameters:  obj(nil),
+			Call: func(ctx context.Context, args map[string]any) (Result, error) {
+				r := d.Detail
+				return Result{Text: fmt.Sprintf("return_sn %s, alasan %s, teks pembeli %q, barang %s (%d), nominal %d, status %s.",
+					r.ReturnSN, r.Reason, r.TextReason, itemName(r), itemPrice(r), r.RefundAmount, r.Status)}, nil
+			},
+		},
+		{
+			Name:        "orders.get_order_detail",
+			Label:       "Ambil data pesanan",
+			Description: "Detail pesanan asal dari marketplace: barang, jumlah, harga, ongkir, dan waktu kirim.",
+			Parameters:  obj(nil),
+			Call: func(ctx context.Context, args map[string]any) (Result, error) {
+				o := d.Order
+				items := 0
+				for _, it := range o.ItemList {
+					items += it.ModelQuantityPurchased
+				}
+				return Result{Text: fmt.Sprintf("order_sn %s, %d barang, total %d, ongkir %d, dikirim (unix) %d.",
+					o.OrderSN, items, o.TotalAmount, o.ActualShippingFee, o.ShipTime)}, nil
+			},
+		},
+		{
+			Name:        "evidence.list_buyer_evidence",
+			Label:       "Ambil daftar bukti pembeli",
+			Description: "Daftar berkas bukti yang dilampirkan pembeli pada retur ini.",
+			Parameters:  obj(nil),
+			Call: func(ctx context.Context, args map[string]any) (Result, error) {
+				list := ""
+				for i, f := range d.Detail.Evidence {
+					list += fmt.Sprintf("%d. %s (%s)\n", i+1, f.Name, f.Type)
+				}
+				if list == "" {
+					list = "Pembeli tidak melampirkan berkas bukti."
+				}
+				return Result{Text: list}, nil
+			},
+		},
+		{
+			Name:        "evidence.open_buyer_evidence",
+			Label:       "Buka bukti pembeli",
+			Description: "Buka satu berkas bukti pembeli untuk dilihat isinya. Gambar dikirim sebagai media; video belum bisa dianalisis.",
+			Parameters:  obj(map[string]*genai.Schema{"name": str}, "name"),
+			Call: func(ctx context.Context, args map[string]any) (Result, error) {
+				f, data, err := evidenceOf(args)
+				if err != nil {
+					return Result{}, err
+				}
+				if f.Type != "image" {
+					return Result{Text: fmt.Sprintf("%s berjenis %s; analisis video pembeli belum tersedia.", f.Name, f.Type)}, nil
+				}
+				if len(data) == 0 {
+					return Result{}, fmt.Errorf("isi berkas %s tidak bisa diambil", f.Name)
+				}
+				part := genai.NewFunctionResponsePartFromBytes(data, mime.TypeByExtension(path.Ext(f.Name)))
+				return Result{Text: fmt.Sprintf("Gambar %s dibuka.", f.Name), Parts: []*genai.FunctionResponsePart{part}}, nil
+			},
+		},
+		{
+			Name:        "evidence.open_packing_video",
+			Label:       "Cari video packing",
+			Description: "Cari video packing seller untuk pesanan ini dan buka potongan yang relevan.",
+			Parameters:  obj(nil),
+			Call: func(ctx context.Context, args map[string]any) (Result, error) {
+				// shortcut: slice 3b yang mengisi video packing; sampai saat itu jawabannya jujur, bukan dikarang.
+				if !d.VideoReady {
+					return Result{Text: "Video packing belum tersedia untuk pesanan ini."}, nil
+				}
+				return Result{Text: "Video packing tersedia, tapi potongan video belum bisa dibuka (slice 3b)."}, nil
+			},
+		},
+	}
+}
+
+func itemName(d returns.ReturnDetail) string {
+	if len(d.Item) == 0 {
+		return "(tidak diketahui)"
+	}
+	return d.Item[0].Name
+}
+
+func itemPrice(d returns.ReturnDetail) int64 {
+	if len(d.Item) == 0 {
+		return d.RefundAmount
+	}
+	return d.Item[0].ItemPrice
+}

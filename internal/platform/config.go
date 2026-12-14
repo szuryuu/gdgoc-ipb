@@ -13,8 +13,12 @@ import (
 type Config struct {
 	DatabaseURL string
 
-	GeminiAPIKey string
-	GeminiModel  string
+	GeminiAPIKey         string
+	GeminiModel          string
+	GeminiMaxConcurrency int      // batas panggilan model serentak (hormati RPM model)
+	AnalyzeOnly          []string // daftar ID kasus yang boleh dianalisis; kosong = semua
+	GeminiPriceInPerM    float64  // perkiraan harga per 1 juta token masuk (USD)
+	GeminiPriceOutPerM   float64  // perkiraan harga per 1 juta token keluar (USD)
 
 	MarketplaceBaseURL    string
 	MarketplacePartnerID  string
@@ -48,11 +52,34 @@ func Load() (Config, error) {
 	if mode != "http" && mode != "fixture" {
 		return Config{}, fmt.Errorf("WEB_API_MODE harus http atau fixture, bukan %q", mode)
 	}
+	maxConc, err := strconv.Atoi(env("GEMINI_MAX_CONCURRENCY", "1"))
+	if err != nil || maxConc < 1 {
+		return Config{}, fmt.Errorf("GEMINI_MAX_CONCURRENCY harus bilangan bulat positif")
+	}
+	priceIn, err := strconv.ParseFloat(env("GEMINI_PRICE_IN_PER_M", "0"), 64)
+	if err != nil || priceIn < 0 {
+		return Config{}, fmt.Errorf("GEMINI_PRICE_IN_PER_M harus angka >= 0")
+	}
+	priceOut, err := strconv.ParseFloat(env("GEMINI_PRICE_OUT_PER_M", "0"), 64)
+	if err != nil || priceOut < 0 {
+		return Config{}, fmt.Errorf("GEMINI_PRICE_OUT_PER_M harus angka >= 0")
+	}
+	var analyzeOnly []string
+	for _, id := range strings.Split(env("ANALYZE_ONLY", ""), ",") {
+		id = strings.ToUpper(strings.TrimSpace(id))
+		if id != "" {
+			analyzeOnly = append(analyzeOnly, id)
+		}
+	}
 	return Config{
 		DatabaseURL: env("DATABASE_URL", ""),
 
-		GeminiAPIKey: env("GEMINI_API_KEY", ""),
-		GeminiModel:  env("GEMINI_MODEL", ""),
+		GeminiAPIKey:         env("GEMINI_API_KEY", ""),
+		GeminiModel:          env("GEMINI_MODEL", ""),
+		GeminiMaxConcurrency: maxConc,
+		AnalyzeOnly:          analyzeOnly,
+		GeminiPriceInPerM:    priceIn,
+		GeminiPriceOutPerM:   priceOut,
 
 		MarketplaceBaseURL:    env("MARKETPLACE_BASE_URL", "http://localhost:8081"),
 		MarketplacePartnerID:  env("MARKETPLACE_PARTNER_ID", ""),

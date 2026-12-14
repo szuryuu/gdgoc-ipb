@@ -1,0 +1,674 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/genai"
+
+	"returjaga/internal/app/events"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/app/rules"
+	"returjaga/internal/app/store"
+	"returjaga/internal/app/tools"
+)
+
+// Analyzer menjalankan pemeriksaan satu kasus: ambil data -> periksa bukti -> hitung pilihan -> keputusanmu.
+// State dan tiap langkah disimpan di Postgres (agent_runs + case_trace), jadi restart aman: kasus yang
+// masih checking dijadwalkan ulang dan cache isi kasus mencegah panggilan model berulang.
+type Analyzer struct {
+	Pool        *pgxpool.Pool
+	Model       ModelClient
+	ModelName   string
+	ReturnsFor  func(marketplaceShopID string) returns.Client
+	OrdersFor   func(marketplaceShopID string) orders.Client
+	Hub         *events.Hub
+	Log         *slog.Logger
+	Concurrency int             // GEMINI_MAX_CONCURRENCY; default 1
+	AnalyzeOnly map[string]bool // ANALYZE_ONLY: kosong = semua kasus
+	Now         func() time.Time
+	// Hanya untuk test: mengecilkan timeout dan backoff; produksi memakai bawaan.
+	CallTimeout time.Duration
+	BackoffBase time.Duration
+	Sleep       func(time.Duration)
+}
+
+func (a *Analyzer) log() *slog.Logger {
+	if a.Log == nil {
+		return slog.Default()
+	}
+	return a.Log
+}
+
+func (a *Analyzer) now() time.Time {
+	if a.Now != nil {
+		return a.Now()
+	}
+	return time.Now()
+}
+
+func (a *Analyzer) sleep(d time.Duration) {
+	if a.Sleep != nil {
+		a.Sleep(d)
+		return
+	}
+	time.Sleep(d)
+}
+
+// TraceStep adalah satu catatan trace (docs/API.md "trace kasus"). Bentuk JSON-nya dipakai SSE dan GET /trace.
+type TraceStep struct {
+	Round   int    `json:"round"`
+	Stage   int    `json:"stage"`
+	Step    int    `json:"step"`
+	Attempt int    `json:"attempt"`
+	Kind    string `json:"kind"`
+	Status  string `json:"status"`
+
+	StartedAt  *time.Time `json:"-"`
+	FinishedAt *time.Time `json:"-"`
+
+	Label  string  `json:"label"`
+	Tool   *string `json:"tool"`
+	Params *string `json:"params_ringkas"`
+	Result *string `json:"result_ringkas"`
+
+	PayloadHash  *string `json:"payload_hash"`
+	Gate         *string `json:"gate,omitempty"`
+	Confidence   *string `json:"confidence,omitempty"`
+	StatusText   *string `json:"status_text,omitempty"`
+	Catatan      *string `json:"catatan,omitempty"`
+	InputTokens  *int32  `json:"input_tokens,omitempty"`
+	OutputTokens *int32  `json:"output_tokens,omitempty"`
+}
+
+// MarshalJSON: waktu sebagai ISO 8601 UTC, sesuai kontrak docs/API.md.
+func (s TraceStep) MarshalJSON() ([]byte, error) {
+	out := map[string]any{
+		"round": s.Round, "stage": s.Stage, "step": s.Step, "attempt": s.Attempt, "kind": s.Kind, "status": s.Status,
+		"started_at": iso(s.StartedAt), "finished_at": iso(s.FinishedAt), "label": s.Label, "tool": s.Tool,
+		"params_ringkas": s.Params, "result_ringkas": s.Result, "payload_hash": s.PayloadHash,
+	}
+	if s.Gate != nil {
+		out["gate"] = *s.Gate
+	}
+	if s.Confidence != nil {
+		out["confidence"] = *s.Confidence
+	}
+	if s.StatusText != nil {
+		out["status_text"] = *s.StatusText
+	}
+	if s.Catatan != nil {
+		out["catatan"] = *s.Catatan
+	}
+	if s.InputTokens != nil {
+		out["input_tokens"] = *s.InputTokens
+	}
+	if s.OutputTokens != nil {
+		out["output_tokens"] = *s.OutputTokens
+	}
+	return json.Marshal(out)
+}
+
+func iso(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Format(time.RFC3339)
+	return &s
+}
+
+func sp(s string) *string { return &s }
+
+// runner menulis langkah trace ke Postgres lalu mengumumkannya lewat hub.
+type runner struct {
+	a       *Analyzer
+	ctx     context.Context
+	shopID  string
+	caseID  string
+	attempt int
+	steps   map[int]int // stage -> pencacah step lokal (ulang tiap run)
+}
+
+func (a *Analyzer) newRunner(ctx context.Context, shopID, caseID string, attempt int) *runner {
+	return &runner{a: a, ctx: ctx, shopID: shopID, caseID: caseID, attempt: attempt, steps: map[int]int{}}
+}
+
+// step menulis (upsert) satu langkah trace dan menerbitkan event "trace".
+func (r *runner) step(s TraceStep) error {
+	q := store.New(r.a.Pool)
+	params := &store.UpsertTraceParams{
+		ShopID: r.shopID, CaseID: r.caseID, Round: int32(s.Round), Stage: int32(s.Stage), Step: int32(s.Step),
+		Attempt: int32(s.Attempt), Kind: s.Kind, Status: s.Status, StartedAt: s.StartedAt, FinishedAt: s.FinishedAt,
+		Label: s.Label, Tool: pgtext(pstr(s.Tool)), ParamsRingkas: pgtext(pstr(s.Params)), ResultRingkas: pgtext(pstr(s.Result)),
+	}
+	if s.PayloadHash != nil {
+		params.PayloadHash = pgtext(*s.PayloadHash)
+	}
+	if s.Gate != nil {
+		params.Gate = pgtext(*s.Gate)
+	}
+	if s.Confidence != nil {
+		params.Confidence = pgtext(*s.Confidence)
+	}
+	if s.StatusText != nil {
+		params.StatusText = pgtext(*s.StatusText)
+	}
+	if s.Catatan != nil {
+		params.Catatan = pgtext(*s.Catatan)
+	}
+	if s.InputTokens != nil {
+		params.InputTokens = pgint4(*s.InputTokens)
+	}
+	if s.OutputTokens != nil {
+		params.OutputTokens = pgint4(*s.OutputTokens)
+	}
+	if err := q.UpsertTrace(r.ctx, *params); err != nil {
+		return err
+	}
+	if r.a.Hub != nil {
+		r.a.Hub.Publish(r.key(), events.Event{Type: "trace", Data: s})
+	}
+	return nil
+}
+
+func (r *runner) key() string { return r.shopID + "/" + r.caseID }
+
+func (r *runner) publish(e events.Event) {
+	if r.a.Hub != nil {
+		r.a.Hub.Publish(r.key(), e)
+	}
+}
+
+// doStep menjalankan satu langkah: tulis "running", kerjakan fn, tulis status akhir, kembalikan error fn.
+func (r *runner) doStep(s TraceStep, fn func() error) error {
+	started := r.a.now()
+	s.StartedAt = &started
+	s.Status = "running"
+	s.Attempt = r.attempt
+	if err := r.step(s); err != nil {
+		return err
+	}
+	err := fn()
+	s.FinishedAt = timePtr(r.a.now())
+	if err != nil {
+		s.Status = "failed"
+		if s.Result == nil {
+			s.Result = sp("Tidak bisa diselesaikan.")
+		}
+	} else {
+		s.Status = "done"
+	}
+	if serr := r.step(s); serr != nil {
+		return serr
+	}
+	return err
+}
+
+func timePtr(t time.Time) *time.Time { return &t }
+
+func pstr(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// pgtext/pgint4: nilai nullable yang disimpan trace (kolom opsional di docs/API.md).
+func pgtext(s string) pgtype.Text {
+	return pgtype.Text{String: s, Valid: s != ""}
+}
+
+func pgint4(n int32) pgtype.Int4 {
+	return pgtype.Int4{Int32: n, Valid: true}
+}
+
+// --- ambil data (tahap 1) ---
+
+type caseData struct {
+	detail   returns.ReturnDetail
+	order    orders.Order
+	evidence map[string][]byte
+	hashes   map[string]string // nama berkas -> sha256 hex isi
+}
+
+// fetchData mengambil detail retur, pesanan, dan isi berkas bukti dari marketplace sambil menulis
+// langkah trace tahap 1. Gagal = langkah failed dan pemeriksaan berhenti.
+func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error) {
+	rc := a.ReturnsFor(shop.marketplaceShopID)
+	oc := a.OrdersFor(shop.marketplaceShopID)
+	c, err := store.New(a.Pool).GetCase(r.ctx, store.GetCaseParams{ShopID: r.shopID, ID: r.caseID})
+	if err != nil {
+		return nil, fmt.Errorf("baca kasus: %w", err)
+	}
+	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}}
+
+	_, err = r.readStep(1, "Ambil detail retur", "returns.get_return_detail",
+		"return_sn "+c.ReturnSn, func() error {
+			d.detail, err = rc.GetReturnDetail(r.ctx, c.ReturnSn)
+			return err
+		})
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = r.readStep(1, "Ambil data pesanan", "orders.get_order_detail",
+		"order_sn "+c.OrderSn, func() error {
+			d.order, err = oc.GetOrderDetail(r.ctx, c.OrderSn)
+			return err
+		})
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = r.readStep(1, "Ambil daftar bukti pembeli", "returns.get_return_detail",
+		"return_sn "+c.ReturnSn+", bagian bukti", func() error {
+			var list string
+			if len(d.detail.Evidence) == 0 {
+				list = "Pembeli tidak melampirkan berkas bukti."
+			} else {
+				names := make([]string, 0, len(d.detail.Evidence))
+				for _, f := range d.detail.Evidence {
+					names = append(names, f.Name)
+				}
+				list = strings.Join(names, ", ")
+			}
+			_ = list
+			return nil
+		})
+	if err != nil {
+		return nil, err
+	}
+
+	// Isi tiap berkas bukti: dipakai untuk hash cache dan dikirim ke model saat tool membukanya.
+	// Berkas yang gagal diambil tetap masuk hash dengan isi kosong supaya hash tidak berubah-ubah.
+	for _, f := range d.detail.Evidence {
+		body, err := rc.GetEvidenceFile(r.ctx, d.detail.ReturnSN, f.Name)
+		if err != nil {
+			d.hashes[f.Name] = ""
+			continue
+		}
+		buf := make([]byte, 0)
+		limit := 10 << 20 // shortcut: gambar bukti dibatasi 10 MB; video besar menyusul di slice 3b
+		tmp := make([]byte, 32<<10)
+		for len(buf) < limit {
+			n, err := body.Body.Read(tmp)
+			buf = append(buf, tmp[:n]...)
+			if err != nil {
+				break
+			}
+		}
+		_ = body.Body.Close()
+		sum := sha256.Sum256(buf)
+		d.hashes[f.Name] = hex.EncodeToString(sum[:])
+		d.evidence[f.Name] = buf
+	}
+	return d, nil
+}
+
+// readStep menjalankan langkah baca tahap 1 dengan hasil ringkas dari fn.
+func (r *runner) readStep(stage int, label, toolName, params string, fn func() error) (TraceStep, error) {
+	s := TraceStep{Round: 1, Stage: stage, Step: r.nextStep(stage), Kind: "read",
+		Label: label, Tool: sp(toolName), Params: sp(params)}
+	err := r.doStep(s, func() error {
+		if err := fn(); err != nil {
+			return err
+		}
+		return nil
+	})
+	return s, err
+}
+
+func (r *runner) nextStep(stage int) int {
+	r.steps[stage]++
+	return r.steps[stage]
+}
+
+// --- hash isi kasus (cache) ---
+
+// contentHash menghitung hash isi kasus: detail retur, daftar bukti + hash berkas, versi aturan, versi
+// prompt, dan nama model. TIDAK memuat shop_id: dua toko dengan kasus identik berbagi hasil yang sama.
+func contentHash(d *caseData, model string) string {
+	canonical, _ := json.Marshal(struct {
+		ReturnSN      string                 `json:"return_sn"`
+		OrderSN       string                 `json:"order_sn"`
+		Reason        string                 `json:"reason"`
+		TextReason    string                 `json:"text_reason"`
+		RefundAmount  int64                  `json:"refund_amount"`
+		DueDate       int64                  `json:"due_date"`
+		Items         []returns.Item         `json:"items"`
+		Order         orders.Order           `json:"order"`
+		Evidence      []returns.EvidenceFile `json:"evidence"`
+		EvidenceHash  map[string]string      `json:"evidence_hash"`
+		RulesVersion  string                 `json:"rules_version"`
+		PromptVersion string                 `json:"prompt_version"`
+		Model         string                 `json:"model"`
+	}{
+		ReturnSN: d.detail.ReturnSN, OrderSN: d.detail.OrderSN, Reason: d.detail.Reason, TextReason: d.detail.TextReason,
+		RefundAmount: d.detail.RefundAmount, DueDate: d.detail.DueDate, Items: d.detail.Item, Order: d.order,
+		Evidence: d.detail.Evidence, EvidenceHash: d.hashes, RulesVersion: rules.Version, PromptVersion: PromptVersion,
+		Model: model,
+	})
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:])
+}
+
+// --- pemeriksaan (tahap 2: loop tool model) ---
+
+func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.Observation, error) {
+	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence})
+	decls := make([]*genai.FunctionDeclaration, 0, len(ts))
+	byName := map[string]tools.Tool{}
+	for _, t := range ts {
+		decls = append(decls, &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, Parameters: t.Parameters})
+		byName[t.Name] = t
+	}
+	cfg := &genai.GenerateContentConfig{
+		SystemInstruction: &genai.Content{Parts: []*genai.Part{{Text: systemObserve}}},
+		Tools:             []*genai.Tool{{FunctionDeclarations: decls}},
+		ResponseMIMEType:  "application/json",
+		ResponseSchema:    observationSchema(),
+	}
+	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: observeUserPrompt(d)}}}}
+
+	// Langkah analisis tahap 2: satu per panggilan model (tokens dicatat di sini).
+	analyzeStep := TraceStep{Round: 1, Stage: 2, Step: r.nextStep(2), Kind: "analyze",
+		Label: "Bandingkan bukti pembeli dan packing", Tool: sp("vision.compare_evidence")}
+
+	rounds := 0
+	validationRetry := false
+	for {
+		// Langkah analisis menandai putaran model yang sedang berjalan (SSE: Berjalan -> Selesai/Gagal).
+		started := a.now()
+		analyzeStep.StartedAt = &started
+		analyzeStep.FinishedAt = nil
+		analyzeStep.Status = "running"
+		analyzeStep.Attempt = r.attempt
+		if err := r.step(analyzeStep); err != nil {
+			return rules.Observation{}, err
+		}
+		resp, err := a.callModel(r, cfg, contents, "observe", &analyzeStep)
+		finished := a.now()
+		analyzeStep.FinishedAt = &finished
+		if err != nil {
+			if errors.Is(err, ErrQuotaExhausted) {
+				// Tetap netral: kasus tidak gagal, pekerja menjadwalkan ulang nanti.
+				analyzeStep.Status = "queued"
+				analyzeStep.Result = sp("Kuota model penuh.")
+				r.step(analyzeStep)
+				return rules.Observation{}, err
+			}
+			analyzeStep.Status = "failed"
+			analyzeStep.Result = sp("Model tidak menjawab.")
+			r.step(analyzeStep)
+			return rules.Observation{}, fmt.Errorf("panggilan model: %w", err)
+		}
+		calls := functionCalls(resp)
+		if len(calls) == 0 {
+			text := responseText(resp)
+			obs, perr := parseObservation(text)
+			if perr == nil {
+				if validationRetry {
+					analyzeStep.Result = sp("Jawaban pertama tidak sesuai skema; jawaban kedua dipakai.")
+				}
+				analyzeStep.Status = "done"
+				r.step(analyzeStep)
+				return obs, nil
+			}
+			if validationRetry {
+				analyzeStep.Status = "failed"
+				analyzeStep.Result = sp("Jawaban model tidak sesuai skema: " + perr.Error())
+				r.step(analyzeStep)
+				return rules.Observation{}, fmt.Errorf("skema tidak sah: %w", perr)
+			}
+			validationRetry = true
+			contents = append(contents, &genai.Content{Role: "model", Parts: textPart(text)},
+				&genai.Content{Role: "user", Parts: []*genai.Part{{Text: "Jawabanmu tidak sesuai skema yang diminta (" + perr.Error() + "). Perbaiki dan jawab ulang dengan JSON yang sah."}}})
+			continue
+		}
+
+		rounds++
+		if rounds > maxRounds {
+			analyzeStep.Status = "failed"
+			analyzeStep.Result = sp("Terlalu banyak langkah pembacaan (maksimal 8 putaran).")
+			r.step(analyzeStep)
+			return rules.Observation{}, fmt.Errorf("melewati batas %d putaran tool", maxRounds)
+		}
+		// Jalankan tool yang diminta model, catat tiap panggilan sebagai langkah trace.
+		frParts := make([]*genai.Part, 0, len(calls))
+		for _, call := range calls {
+			t, ok := byName[call.Name]
+			if !ok {
+				frParts = append(frParts, genai.NewPartFromFunctionResponse(call.Name, map[string]any{"error": "tool tidak dikenal"}))
+				continue
+			}
+			stage := toolStage(t.Name)
+			step := TraceStep{Round: 1, Stage: stage, Step: r.nextStep(stage), Kind: "read",
+				Label: t.Label, Tool: sp(t.Name), Params: sp(briefParams(call.Args))}
+			started := a.now()
+			step.StartedAt = &started
+			step.Status = "running"
+			step.Attempt = r.attempt
+			if err := r.step(step); err != nil {
+				return rules.Observation{}, err
+			}
+			result, terr := t.Call(r.ctx, call.Args)
+			finished := a.now()
+			step.FinishedAt = &finished
+			if terr != nil {
+				step.Status = "failed"
+				step.Result = sp("Tidak bisa dibuka: " + terr.Error())
+				frParts = append(frParts, genai.NewPartFromFunctionResponse(call.Name, map[string]any{"error": terr.Error()}))
+			} else {
+				step.Status = "done"
+				step.Result = sp(result.Text)
+				frParts = append(frParts, genai.NewPartFromFunctionResponseWithParts(call.Name,
+					map[string]any{"output": result.Text}, result.Parts))
+			}
+			if err := r.step(step); err != nil {
+				return rules.Observation{}, err
+			}
+		}
+		contents = append(contents, &genai.Content{Role: "model", Parts: callParts(calls)}, &genai.Content{Role: "user", Parts: frParts})
+	}
+}
+
+func callParts(calls []*genai.FunctionCall) []*genai.Part {
+	out := make([]*genai.Part, 0, len(calls))
+	for _, c := range calls {
+		out = append(out, &genai.Part{FunctionCall: c})
+	}
+	return out
+}
+
+func textPart(text string) []*genai.Part {
+	return []*genai.Part{{Text: text}}
+}
+
+func functionCalls(resp *genai.GenerateContentResponse) []*genai.FunctionCall {
+	var out []*genai.FunctionCall
+	for _, cand := range resp.Candidates {
+		if cand.Content == nil {
+			continue
+		}
+		for _, p := range cand.Content.Parts {
+			if p.FunctionCall != nil {
+				out = append(out, p.FunctionCall)
+			}
+		}
+	}
+	return out
+}
+
+func responseText(resp *genai.GenerateContentResponse) string {
+	var sb strings.Builder
+	for _, cand := range resp.Candidates {
+		if cand.Content == nil {
+			continue
+		}
+		for _, p := range cand.Content.Parts {
+			sb.WriteString(p.Text)
+		}
+	}
+	return sb.String()
+}
+
+// briefParams: satu baris "kunci nilai, kunci nilai".
+func briefParams(args map[string]any) string {
+	keys := make([]string, 0, len(args))
+	for k := range args {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var sb strings.Builder
+	for i, k := range keys {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		sb.WriteString(fmt.Sprintf("%s %v", k, args[k]))
+	}
+	return sb.String()
+}
+
+func toolStage(toolName string) int {
+	switch toolName {
+	case "returns.get_return_detail", "orders.get_order_detail", "evidence.list_buyer_evidence":
+		return 1
+	case "evidence.open_packing_video":
+		return 2
+	default:
+		return 2
+	}
+}
+
+// callModel memanggil model dengan pencatatan token dan percobaan ulang 429 (maksimal 3, backoff
+// eksponensial + jitter). usageStep menerima token; respon kuota habis = ErrQuotaExhausted.
+func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, contents []*genai.Content, kind string, usageStep *TraceStep) (*genai.GenerateContentResponse, error) {
+	var lastErr error
+	for attempt := 0; attempt <= MaxQuotaRetries; attempt++ {
+		if attempt > 0 {
+			delay := quotaDelay(attempt-1, a.backoffBase())
+			a.log().Warn("gemini kuota penuh, coba lagi", "case", r.caseID, "attempt", attempt, "delay", delay)
+			a.sleep(delay)
+		}
+		ctx, cancel := context.WithTimeout(r.ctx, a.callTimeout())
+		started := a.now()
+		resp, err := a.Model.Generate(ctx, a.ModelName, contents, cfg)
+		cancel()
+		recordUsage(r, kind, resp, err, time.Since(started))
+		if err == nil {
+			applyUsage(usageStep, resp)
+			return resp, nil
+		}
+		lastErr = err
+		if !IsQuotaError(err) {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("%w: %v", ErrQuotaExhausted, lastErr)
+}
+
+func (a *Analyzer) backoffBase() time.Duration {
+	if a.BackoffBase > 0 {
+		return a.BackoffBase
+	}
+	return time.Minute
+}
+
+func (a *Analyzer) callTimeout() time.Duration {
+	if a.CallTimeout > 0 {
+		return a.CallTimeout
+	}
+	return modelCallTimeout
+}
+
+// recordUsage mencatat token tiap panggilan model ke log dan tabel model_calls (make gemini-usage).
+func recordUsage(r *runner, kind string, resp *genai.GenerateContentResponse, err error, dur time.Duration) {
+	in, out := int32(0), int32(0)
+	if resp != nil && resp.UsageMetadata != nil {
+		in, out = resp.UsageMetadata.PromptTokenCount, resp.UsageMetadata.CandidatesTokenCount
+	}
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	r.a.log().Info("gemini", "model", r.a.ModelName, "case", r.caseID, "kind", kind, "status", status,
+		"in_tokens", in, "out_tokens", out, "ms", dur.Milliseconds())
+	q := store.New(r.a.Pool)
+	_ = q.InsertModelCall(r.ctx, store.InsertModelCallParams{
+		ShopID: r.shopID, CaseID: r.caseID, Model: r.a.ModelName, Kind: kind,
+		InputTokens: in, OutputTokens: out, Status: status, DurationMs: pgint4(int32(dur.Milliseconds())),
+	})
+}
+
+func applyUsage(step *TraceStep, resp *genai.GenerateContentResponse) {
+	if step == nil || resp == nil || resp.UsageMetadata == nil {
+		return
+	}
+	in, out := resp.UsageMetadata.PromptTokenCount, resp.UsageMetadata.CandidatesTokenCount
+	// Token dijumlahkan: satu langkah bisa memuat beberapa panggilan model (validasi ulang, putaran tool).
+	if step.InputTokens != nil {
+		in += *step.InputTokens
+	}
+	if step.OutputTokens != nil {
+		out += *step.OutputTokens
+	}
+	step.InputTokens, step.OutputTokens = &in, &out
+}
+
+// --- penjelasan (tahap 3) ---
+
+func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec rules.Decision) string {
+	cfg := &genai.GenerateContentConfig{
+		SystemInstruction: &genai.Content{Parts: []*genai.Part{{Text: systemExplain}}},
+		ResponseMIMEType:  "application/json",
+		Temperature:       genai.Ptr(float32(0.4)),
+	}
+	req := explainRequest{
+		Option: dec.Option, Title: dec.Title,
+		Case:     observeUserPrompt(d),
+		Findings: obs.Findings,
+		Price:    casePrice(d),
+	}
+	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: explainUserPrompt(req)}}}}
+	step := TraceStep{Round: 1, Stage: 3, Step: r.nextStep(3), Kind: "analyze",
+		Label: "Tulis ringkasan saran", Tool: sp("model.explain")}
+	resp, err := a.callModel(r, cfg, contents, "explain", &step)
+	if err != nil {
+		step.Status = "failed"
+		step.Result = sp("Penjelasan model tidak tersedia; dipakai teks baku.")
+		r.step(step)
+		a.log().Warn("penjelasan model gagal, pakai template", "case", r.caseID, "err", err)
+		return templateExplanation(dec.Option, casePrice(d))
+	}
+	var out explainResponse
+	if perr := json.Unmarshal([]byte(responseText(resp)), &out); perr != nil {
+		out = explainResponse{Option: "", Text: responseText(resp)}
+	}
+	if verr := validateExplanation(out, dec.Option); verr != nil {
+		a.log().Warn("penjelasan model dibuang", "case", r.caseID, "err", verr)
+		return templateExplanation(dec.Option, casePrice(d))
+	}
+	step.Status = "done"
+	step.Result = sp("Ringkasan saran ditulis.")
+	step.Confidence = sp(dec.Confidence)
+	r.step(step)
+	return sanitizeText(out.Text)
+}
+
+func casePrice(d *caseData) int64 {
+	if len(d.detail.Item) == 0 {
+		return d.detail.RefundAmount
+	}
+	return d.detail.Item[0].ItemPrice
+}
