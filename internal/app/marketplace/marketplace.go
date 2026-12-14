@@ -126,6 +126,46 @@ func (c *Client) GetFile(ctx context.Context, path string, q url.Values) (*File,
 	return &File{Body: resp.Body, Size: contentLength(resp)}, nil
 }
 
+// Post memanggil path dengan tanda tangan, mengirim body sebagai JSON, dan mengisi out dari field "response".
+// Kalau out nil, respons tidak di-decode (mis. untuk panggilan tanpa payload balik).
+func (c *Client) Post(ctx context.Context, path string, q url.Values, body, out any) error {
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	buf := &strings.Builder{}
+	if err := json.NewEncoder(buf).Encode(body); err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, SignedURL(c.BaseURL, path, c.Creds, now(), q), strings.NewReader(buf.String()))
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	var env envelope
+	if jerr := json.Unmarshal(respBody, &env); jerr != nil && resp.StatusCode == http.StatusOK {
+		return &Error{Path: path, Status: resp.StatusCode, Err: fmt.Errorf("respons bukan JSON: %w", jerr)}
+	}
+	if resp.StatusCode != http.StatusOK || env.Error != "" {
+		return &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message}
+	}
+	if out != nil && len(env.Response) > 0 {
+		if err := json.Unmarshal(env.Response, out); err != nil {
+			return &Error{Path: path, Status: resp.StatusCode, Err: fmt.Errorf("field response tidak sesuai: %w", err)}
+		}
+	}
+	return nil
+}
+
 // Get memanggil path dengan tanda tangan dan mengisi out dari field "response".
 func (c *Client) Get(ctx context.Context, path string, q url.Values, out any) error {
 	now := time.Now

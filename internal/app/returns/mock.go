@@ -2,6 +2,7 @@ package returns
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strconv"
 
@@ -57,4 +58,42 @@ func (c *MockClient) GetEvidenceFile(ctx context.Context, returnSN, name string)
 		return nil, err
 	}
 	return &EvidenceBody{Body: f.Body, Size: f.Size}, nil
+}
+
+// Confirm memanggil marketplace tiruan confirm setelah memverifikasi grant.
+func (c *MockClient) Confirm(ctx context.Context, sn string, g approval.Grant) error {
+	if err := c.writer.authorize(ctx, g, "returns.confirm", map[string]any{"return_sn": sn}); err != nil {
+		return err
+	}
+	err := c.mp.Post(ctx, "/api/v2/returns/confirm", nil, map[string]any{
+		"return_sn":       sn,
+		"idempotency_key": g.ApprovalID,
+	}, nil)
+	if isAlreadyDone(err) {
+		return nil // idempotent: mock sudah mencatat
+	}
+	return err
+}
+
+// Offer memanggil marketplace tiruan offer setelah memverifikasi grant.
+func (c *MockClient) Offer(ctx context.Context, sn string, amount int64, g approval.Grant) error {
+	if err := c.writer.authorize(ctx, g, "returns.offer", map[string]any{"return_sn": sn, "amount": amount}); err != nil {
+		return err
+	}
+	err := c.mp.Post(ctx, "/api/v2/returns/offer", nil, map[string]any{
+		"return_sn":       sn,
+		"amount":          amount,
+		"idempotency_key": g.ApprovalID,
+	}, nil)
+	if isAlreadyDone(err) {
+		return nil
+	}
+	return err
+}
+
+// isAlreadyDone: mock mengembalikan 409 already_done kalau retur sudah dikonfirmasi/ditawarkan
+// dengan key berbeda (bug di klien). Idempotency key yang sama menghasilkan 200 (sudah ditangani di atas).
+func isAlreadyDone(err error) bool {
+	var me *marketplace.Error
+	return errors.As(err, &me) && me.Code == "already_done"
 }

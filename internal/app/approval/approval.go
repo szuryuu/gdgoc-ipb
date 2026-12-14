@@ -41,9 +41,11 @@ type Call struct {
 }
 
 // Grant dibawa bersama panggilan tulis: token dari Issue dan payload_hash yang disetujui seller.
+// ApprovalID dipakai sebagai idempotency key saat memanggil marketplace.
 type Grant struct {
 	Token       string
 	PayloadHash string
+	ApprovalID  string // idempotency key ke marketplace
 }
 
 // Verifier dipanggil adapter marketplace sebelum setiap panggilan tulis.
@@ -97,7 +99,8 @@ func (s *Store) Issue(ctx context.Context, shopID, approvalID string) (string, e
 	token := base64.RawURLEncoding.EncodeToString(b)
 	now := s.now()
 	exp := now.Add(s.TTL)
-	n, err := store.New(s.Pool).IssueApprovalToken(ctx, store.IssueApprovalTokenParams{
+	// Izinkan 'pending' dan 'failed' (retry setelah marketplace gagal).
+	n, err := store.New(s.Pool).IssueApprovalTokenForRetry(ctx, store.IssueApprovalTokenRetryParams{
 		ID: approvalID, ShopID: shopID, TokenHash: pgtype.Text{String: TokenHash(token), Valid: true}, TokenExpiresAt: &exp, Now: now,
 	})
 	if err != nil {
@@ -169,6 +172,16 @@ func approved(stored json.RawMessage, c Call) bool {
 		}
 	}
 	return false
+}
+
+// RollbackConsume menghapus endpoint dari consumed_endpoints sehingga bisa dicoba lagi.
+// Dipanggil saat marketplace gagal setelah Consume berhasil (token masih berlaku).
+func (s *Store) RollbackConsume(ctx context.Context, approvalID, endpoint string) error {
+	const sql = `UPDATE approvals
+		SET consumed_endpoints = array_remove(consumed_endpoints, $1::text)
+		WHERE id = $2`
+	_, err := s.Pool.Exec(ctx, sql, endpoint, approvalID)
+	return err
 }
 
 func normalize(args map[string]any) (any, error) {
