@@ -42,6 +42,42 @@ Sumber kebenaran UI adalah `web/` (aplikasi yang berjalan), bukan FigCraft. `des
 2. **Cek di browser mode fixture**, desktop 1280 dan mobile 390, termasuk state yang terdampak (normal, memuat, kosong, gagal, dan state khusus fiturnya). Simpan tangkapan layar di `var/` (tidak di-commit).
 3. **Token warna tetap wajib** (`make lint` memeriksa; tidak boleh ada warna di luar `tokens.json`).
 
+## Kamus ikon
+
+Sebelum memakai ikon, cek tabel ini. Ikon baru harus ditambahkan ke kamus beserta artinya (dan SVG-nya ke `design/assets/icons/lucide/`).
+**Ikon yang sama tidak boleh punya dua arti; arti yang sama tidak boleh memakai dua ikon.**
+
+| Kunci | Makna tunggal | Tempat pakai |
+|-------|---------------|--------------|
+| `bell` | Notifikasi keputusan **di dalam aplikasi** | Header: tombol lonceng saja. Tidak boleh dipakai untuk Telegram atau notifikasi eksternal. |
+| `send` | Pesan/notifikasi ke **luar aplikasi** (Telegram, bot) | Header: menu Telegram, link hTg, tombol buka Telegram |
+| `check` | Berhasil / konfirmasi | Telegram (terhubung), connect (izin bisa), upload (berhasil), antrean (semua beres), toast ok |
+| `x` | Tidak bisa / ditolak | Connect (izin tidak bisa) |
+| `back` | Kembali ke halaman sebelumnya | Case view (tombol kembali) |
+| `down` | Lipat/buka panel (chevron) | Approval (tombol detail), proses (fold) |
+| `video` | Video packing — upload atau terkait | Upload (area drop file) |
+| `videoOff` | Tidak ada video packing | Case view (empty state) |
+| `alert` | Peringatan kuning (keyakinan rendah) | Case view (keyakinan rendah), approval (ready/sending) |
+| `info` | Informasi netral | State "Segera hadir", loadError 501, upload (tidak cocok pesanan) |
+| `circleAlert` | Error / tidak bisa dilanjutkan | Telegram, connect, upload (gagal), approval (gagal/irreversible) |
+| `timer` | Tenggat / kedaluwarsa | Telegram (kode expired), antrean (sedang dicek), approval (expired) |
+| `lock` | Kode persetujuan (hash payload) | Riwayat (catatan kode), proses, approval |
+| `refresh` | Muat ulang | (reserved) |
+| `wifiOff` | Koneksi terputus | loadError network |
+| `store` | Toko | Header menu (toko terhubung) |
+| `phone` | Pasang di perangkat | Header menu (pasang di HP), antrean (banner install) |
+| `logout` | Keluar | Header menu (keluar) |
+| `history` | Riwayat keputusan | History (empty state) |
+| `upload` | Unggah (tombol aksi) | Case view (tombol unggah video packing) |
+| `search` | Cari / filter kosong | History (tidak ada hasil filter) |
+| `server` | Error server | loadError server |
+| `eye` | Panduan / tampilkan | Header menu (lihat panduan) |
+| `external` | Buka di aplikasi lain | Telegram (tombol buka Telegram) |
+| `user` | Pengguna | (reserved) |
+| `minus` | Kurangi | (reserved) |
+| `inbox` | Kotak masuk | (reserved) |
+| `loader` | Memuat | (reserved) |
+
 ## Aturan
 
 - Jangan menambah warna, font, ukuran, atau radius di luar `tokens.json`. Kalau butuh nilai baru, berhenti dan tanyakan.

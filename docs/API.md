@@ -46,6 +46,30 @@ Kegagalan jaringan (fetch gagal) dipetakan antarmuka menjadi `code: "network"`.
 
 ---
 
+## Kapabilitas
+
+### `GET /api/capabilities`
+
+Daftar fitur yang sudah aktif di server. Tidak butuh sesi.
+
+```json
+{
+  "connect":   false,
+  "telegram":  false,
+  "approvals": false,
+  "history":   false,
+  "upload":    false
+}
+```
+
+Nilai `true` berarti semua rute fitur itu sudah ada handler sungguhan. `false` berarti belum.
+Antarmuka memakai respons ini untuk menonaktifkan item navigasi dan mencegah akses ke rute yang belum siap.
+Di mode fixture, semua fitur `true`.
+Saat slice mengimplementasikan suatu fitur, perbarui `featureRoutes` di `internal/app/httpapi/httpapi.go` —
+nilai di endpoint ini akan otomatis berubah menjadi `true`.
+
+---
+
 ## Sesi dan akun
 
 ### `GET /api/session`
