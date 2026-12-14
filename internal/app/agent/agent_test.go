@@ -760,3 +760,26 @@ func TestDuplicateToolCallSkipped(t *testing.T) {
 		t.Errorf("panggilan list bukti: %d done %d skipped, mau 1 dan 1", done, skipped)
 	}
 }
+
+// Nominal di penjelasan wajib sama dengan hitungan aturan; angka lain (mis. nilai barang penuh saat
+// aturan menghitung refund sebagian) membuat penjelasan dibuang dan diganti template.
+func TestExplanationWrongAmountDiscarded(t *testing.T) {
+	req := explainRequest{Option: "partial", Price: 89000, Amount: 26700}
+	if err := validateExplanation(explainResponse{Option: "partial",
+		Text: "Foto pembeli jelas dan tidak ada video packing. Disarankan refund sebagian Rp89.000."}, "partial", req); err == nil {
+		t.Fatal("nominal salah harus ditolak")
+	}
+	if err := validateExplanation(explainResponse{Option: "partial",
+		Text: "Foto pembeli jelas dan tidak ada video packing. Disarankan refund sebagian Rp26.700."}, "partial", req); err != nil {
+		t.Fatalf("nominal benar ditolak: %v", err)
+	}
+	// Rp26.700 dengan titik ribuan juga sah; nilai barang penuh tidak boleh ikut muncul di partial.
+	if err := validateExplanation(explainResponse{Option: "partial",
+		Text: "Foto pembeli jelas. Refund Rp26.700 sesuai hitungan."}, "partial", req); err != nil {
+		t.Fatalf("titik ribuan ditolak: %v", err)
+	}
+	if err := validateExplanation(explainResponse{Option: "partial",
+		Text: "Foto pembeli jelas. Refund Rp26.700, nilai barang Rp89.000."}, "partial", req); err == nil {
+		t.Fatal("nilai barang penuh di penjelasan partial harus ditolak")
+	}
+}

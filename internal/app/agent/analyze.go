@@ -312,6 +312,14 @@ func (a *Analyzer) applyCache(ctx context.Context, r *runner, q *store.Queries, 
 	if err := r.step(step); err != nil {
 		return err
 	}
+	// Tahap 3 tetap tampil di linimasa: pilihan dihitung dari hasil tersimpan, tanpa panggilan model.
+	calc := TraceStep{Round: 1, Stage: 3, Step: r.nextStep(3), Kind: "analyze", Status: "done",
+		Label: "Hitung pilihan dari hasil tersimpan", Tool: sp("options.calculate"),
+		Result: sp("Saran, rugi tiap pilihan, dan ringkasannya diambil dari hasil tersimpan.")}
+	calc.StartedAt, calc.FinishedAt = &now, &now
+	if err := r.step(calc); err != nil {
+		return err
+	}
 	return a.writeResult(ctx, q, c, analysis, dec, verdictText, "")
 }
 

@@ -668,7 +668,7 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 		Temperature:       genai.Ptr(float32(0.4)),
 	}
 	req := explainRequest{
-		Option: dec.Option, Title: dec.Title,
+		Option: dec.Option, Title: dec.Title, Amount: partialAmountOf(dec),
 		Case:     observeUserPrompt(d),
 		Findings: obs.Findings,
 		Price:    casePrice(d),
@@ -688,7 +688,7 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 	if perr := json.Unmarshal([]byte(responseText(resp)), &out); perr != nil {
 		out = explainResponse{Option: "", Text: responseText(resp)}
 	}
-	if verr := validateExplanation(out, dec.Option); verr != nil {
+	if verr := validateExplanation(out, dec.Option, req); verr != nil {
 		a.log().Warn("penjelasan model dibuang", "case", r.caseID, "err", verr)
 		step.Status = "done"
 		step.Result = sp("Penjelasan model tidak sesuai, dipakai teks baku.")
@@ -708,4 +708,17 @@ func casePrice(d *caseData) int64 {
 		return d.detail.RefundAmount
 	}
 	return d.detail.Item[0].ItemPrice
+}
+
+// partialAmountOf: nominal refund sebagian yang dihitung aturan (0 bila bukan pilihan partial).
+func partialAmountOf(dec rules.Decision) int64 {
+	if dec.Option != "partial" {
+		return 0
+	}
+	for _, o := range dec.Options {
+		if o.Key == "partial" {
+			return o.DefaultAmount
+		}
+	}
+	return 0
 }
