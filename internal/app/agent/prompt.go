@@ -12,7 +12,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v4"
+const PromptVersion = "prompt-v5"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ReturJaga yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -148,6 +148,44 @@ func enforceEvidenceOwnership(obs *rules.Observation, buyerFiles map[string]bool
 			}
 		}
 	}
+}
+
+// looksLikeFile mendeteksi apakah sumber temuan merujuk berkas tertentu (punya ekstensi gambar/video).
+// Sumber berbasis data seperti "detail pesanan" atau "video packing" tidak memiliki ekstensi → false.
+func looksLikeFile(source string) bool {
+	lower := strings.ToLower(source)
+	for _, ext := range []string{".jpg", ".jpeg", ".png", ".svg", ".mp4", ".webp", ".gif", ".pdf"} {
+		if strings.Contains(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// dropUnknownEvidenceFindings membuang temuan yang mengutip berkas yang tidak pernah dikembalikan
+// oleh tool mana pun di run ini. Nama berkas karangan atau dari kasus lain tidak boleh mempengaruhi
+// mesin aturan. Temuan berbasis data (tanpa ekstensi berkas) tidak terpengaruh.
+func dropUnknownEvidenceFindings(obs *rules.Observation, knownFiles map[string]bool) {
+	if len(knownFiles) == 0 {
+		return
+	}
+	kept := obs.Findings[:0]
+	for _, f := range obs.Findings {
+		if looksLikeFile(f.Source) {
+			referenced := false
+			for name := range knownFiles {
+				if strings.Contains(f.Source, name) {
+					referenced = true
+					break
+				}
+			}
+			if !referenced {
+				continue // berkas tidak dikenal: halusinasi atau kontaminasi kasus lain → buang
+			}
+		}
+		kept = append(kept, f)
+	}
+	obs.Findings = kept
 }
 
 // parseObservation membaca JSON dari jawaban model, memvalidasi, dan mengamankan temuan video.

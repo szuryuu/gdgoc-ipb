@@ -399,6 +399,12 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	seenCalls := map[string]tools.Result{} // panggilan identik tidak diulang dalam satu pemeriksaan
 	// buyerFiles melacak berkas yang dibuka via open_buyer_evidence; pemiliknya ditentukan tool, bukan model.
 	buyerFiles := map[string]bool{}
+	// knownFiles: semua nama berkas yang bisa dikembalikan tool untuk kasus ini.
+	// Temuan yang mengutip berkas di luar daftar ini adalah halusinasi → dibuang.
+	knownFiles := map[string]bool{}
+	for _, ev := range d.detail.Evidence {
+		knownFiles[ev.Name] = true
+	}
 	for {
 		// Langkah analisis menandai putaran model yang sedang berjalan (SSE: Berjalan -> Selesai/Gagal).
 		started := a.now()
@@ -431,6 +437,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			obs, perr := parseObservation(text, d.videoReady)
 			if perr == nil {
 				enforceEvidenceOwnership(&obs, buyerFiles)
+				dropUnknownEvidenceFindings(&obs, knownFiles)
 				if validationRetry {
 					analyzeStep.Result = sp("Jawaban pertama tidak sesuai skema; jawaban kedua dipakai.")
 				}

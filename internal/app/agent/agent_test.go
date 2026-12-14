@@ -910,6 +910,47 @@ func TestCacheHitAfterReset(t *testing.T) {
 	}
 }
 
+// TestUnknownEvidenceDropped: temuan yang mengutip berkas yang tidak pernah dikembalikan tool
+// (nama karangan atau dari kasus lain) harus dibuang; aturan tidak melihatnya.
+func TestUnknownEvidenceDropped(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg) // evidenceImg = [{Name:"foto.svg"}]
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			// Satu temuan valid (foto.svg), satu temuan mengutip berkas karangan (bukti-palsu.jpg).
+			return genText(obsJSON(0.9,
+				rules.Finding{Side: "buyer", Text: "retak terlihat di foto", Source: "foto.svg", Clarity: "high"},
+				rules.Finding{Side: "seller", Text: "kemasan utuh di foto lain", Source: "bukti-palsu.jpg", Clarity: "high"},
+			)), nil
+		default:
+			// Setelah dropping: 1 temuan tersisa (foto.svg, buyer, high) → R1 → accept.
+			return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	c := h.getCase("R-01")
+	if c.Status != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", c.Status)
+	}
+	// Temuan dengan berkas karangan tidak boleh ada di analysis.
+	var analysis map[string]any
+	_ = json.Unmarshal(c.Analysis, &analysis)
+	for _, raw := range analysis["findings"].([]any) {
+		f := raw.(map[string]any)
+		if f["source"] == "bukti-palsu.jpg" {
+			t.Error("bukti-palsu.jpg tidak pernah dikembalikan tool; temuan harus dibuang")
+		}
+	}
+	// Saran hanya dari temuan yang valid: foto.svg (buyer, high) → R1 → accept.
+	var sugg map[string]string
+	_ = json.Unmarshal(c.Suggestion, &sugg)
+	if sugg["option"] != "accept" {
+		t.Errorf("saran %q, mau accept (hanya temuan valid yang dihitung)", sugg["option"])
+	}
+}
+
 // TestBuyerEvidenceOwnershipEnforced: model mengklaim foto pembeli sebagai bukti seller (bug R-01),
 // tetapi enforceEvidenceOwnership mengoreksi sisi berdasarkan tool yang membukanya.
 func TestBuyerEvidenceOwnershipEnforced(t *testing.T) {
