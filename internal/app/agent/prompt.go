@@ -229,14 +229,15 @@ func validateExplanation(resp explainResponse, decided string, req explainReques
 	return nil
 }
 
-var rpRE = regexp.MustCompile(`[Rr][Pp][\s. ]*(\d{1,3}(?:\.\d{3})*|\d+)`)
+var rpRE = regexp.MustCompile(`[Rr][Pp][\s. ]*(\d[\d.,]*\d|\d)`)
 
-// rupiahAmounts membaca semua nominal "Rp..." pada teks (titik ribuan diabaikan).
+// rupiahAmounts membaca semua nominal "Rp..." pada teks; pemisah ribuan (titik/koma) diabaikan.
+// Diakhiri digit supaya "Rp26700" terbaca utuh, bukan berhenti di tiga digit pertama.
 func rupiahAmounts(text string) []int64 {
 	var out []int64
 	for _, m := range rpRE.FindAllStringSubmatch(text, -1) {
 		var n int64
-		for _, d := range strings.Trim(m[1], ".") {
+		for _, d := range m[1] {
 			if d < '0' || d > '9' {
 				continue
 			}
