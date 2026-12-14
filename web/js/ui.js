@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from './brand.js';
+import { ApiError } from './errors.js';
 // Helper tampilan: escaping, format, ikon, toast, modal, blok status.
 
 export const $ = (s, root = document) => root.querySelector(s);
@@ -99,6 +100,11 @@ export function stateBlock({ icon = 'info', tone = '', title, text = '', actions
 
 export function errorText(err) {
   if (!err) return { title: 'Belum bisa dimuat', text: 'Coba lagi sebentar lagi.' };
+  // Error bukan dari API (mis. TypeError JS): jangan bocorkan pesan teknis ke seller.
+  if (!(err instanceof ApiError)) {
+    console.error('Galat tak terduga:', err);
+    return { title: 'Halaman ini belum bisa dimuat.', text: 'Coba muat ulang.' };
+  }
   if (err.code === 'network') return { title: 'Koneksi terputus', text: `${PRODUCT_NAME} tidak bisa tersambung. Periksa internetmu, lalu coba lagi.` };
   if (err.code === 'rate_limited') return { title: 'Terlalu sering dicoba', text: 'Tunggu sebentar, lalu coba lagi.' };
   if (err.status === 501 || err.code === 'not_implemented') return { title: 'Bagian ini belum tersedia.', text: '' };

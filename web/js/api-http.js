@@ -60,7 +60,7 @@ export const httpApi = {
     }
   },
 
-  async watchCase(id, on) {
+  watchCase(id, on) {
     // Slice 3a: /events sudah dibuat server, jadi EventSource langsung dipakai (200, tanpa galat konsol).
     const es = new EventSource(`/api/cases/${encodeURIComponent(id)}/events`, { withCredentials: true });
     const parse = fn => e => { try { fn(JSON.parse(e.data)); } catch (x) { /* abaikan event rusak */ } };
