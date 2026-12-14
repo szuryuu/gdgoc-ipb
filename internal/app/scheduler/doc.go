@@ -1,2 +1,41 @@
-// Package scheduler menjadwalkan pengingat tenggat dan polling cadangan.
+// Package scheduler menjadwalkan pengingat tenggat, polling cadangan,
+// dan pemulihan approval yang macet (status 'sending' > 2 menit).
 package scheduler
+
+import (
+	"context"
+	"log/slog"
+	"time"
+)
+
+// ApprovalRecoverer adalah interface untuk memulihkan approval yang macet.
+type ApprovalRecoverer interface {
+	RecoverStuckSends(ctx context.Context, maxAge time.Duration) (int, error)
+}
+
+// RunRecovery menjalankan pemulihan approval 'sending' yang macet setiap interval.
+// Dipanggil dalam goroutine terpisah; berhenti saat ctx dibatalkan.
+func RunRecovery(ctx context.Context, r ApprovalRecoverer, log *slog.Logger, interval time.Duration) {
+	const stuckAge = 2 * time.Minute
+	recover := func() {
+		n, err := r.RecoverStuckSends(ctx, stuckAge)
+		if err != nil {
+			log.Warn("pemulihan approval macet gagal", "err", err)
+			return
+		}
+		if n > 0 {
+			log.Info("approval macet dipulihkan", "count", n)
+		}
+	}
+	recover() // jalankan sekali saat startup
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			recover()
+		}
+	}
+}

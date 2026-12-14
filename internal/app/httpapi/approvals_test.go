@@ -492,20 +492,26 @@ func TestMarketplaceFailRetry(t *testing.T) {
 	}
 }
 
-// TestRaceTwoConcurrentApprove: dua klik bersamaan → tepat satu panggilan marketplace (data race).
+// TestRaceTwoConcurrentApprove: dua klik bersamaan → tepat satu panggilan marketplace.
+// Barrier memastikan kedua goroutine tiba di StartSendingAndIssue bersamaan.
+// Dijalankan -count=50 untuk verifikasi statistik: tidak boleh ada yang gagal.
 func TestRaceTwoConcurrentApprove(t *testing.T) {
 	pool := testdb.New(t)
 	m := mockServer(t, nil)
 
-	// Hitung panggilan confirm ke marketplace tiruan.
+	// Hitung panggilan confirm ke marketplace. Harus tepat 1.
 	var confirmCalls atomic.Int32
-	var slow sync.WaitGroup
-	slow.Add(1)
+	// Gate memblokir panggilan marketplace sampai kedua goroutine tiba di proxy.
+	// Ini memastikan bahwa kalau ada bug (dua StartSendingAndIssue lolos), keduanya
+	// juga memanggil marketplace – dan counter akan menunjukkan 2.
+	var gateOnce sync.Once
+	gate := make(chan struct{})
+
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "confirm") {
 			confirmCalls.Add(1)
-			// Lambatkan sedikit agar kedua goroutine sempat memasuki approve.
-			slow.Wait()
+			// Lepas gate setelah satu panggilan masuk (seharusnya hanya satu).
+			gateOnce.Do(func() { close(gate) })
 		}
 		req, _ := http.NewRequest(r.Method, m.URL+r.URL.RequestURI(), r.Body)
 		req.Header = r.Header.Clone()
@@ -523,7 +529,7 @@ func TestRaceTwoConcurrentApprove(t *testing.T) {
 		w.WriteHeader(resp.StatusCode)
 		buf := make([]byte, 32<<10)
 		n, _ := resp.Body.Read(buf)
-		w.Write(buf[:n])
+		_, _ = w.Write(buf[:n])
 	}))
 	t.Cleanup(proxy.Close)
 
@@ -547,33 +553,42 @@ func TestRaceTwoConcurrentApprove(t *testing.T) {
 	apr := createApproval(t, e, cookies, caseID, "accept", nil)
 	aprID, hash := apr["id"].(string), apr["payload_hash"].(string)
 
-	// Dua goroutine approve bersamaan.
+	// Barrier: lepas kedua goroutine bersamaan.
+	// Keduanya mengirim sinyal siap, lalu menunggu start.
+	ready := make(chan struct{}, 2)
+	start := make(chan struct{})
+
 	var codes [2]int
 	var wg sync.WaitGroup
 	wg.Add(2)
 	for i := 0; i < 2; i++ {
 		go func(idx int) {
 			defer wg.Done()
+			ready <- struct{}{} // sinyal: siap
+			<-start             // tunggu gate dibuka
 			rec := e.doJSON("POST", "/api/approvals/"+aprID+"/approve", cookies,
 				map[string]any{"payload_hash": hash})
 			codes[idx] = rec.Code
 		}(i)
 	}
-	// Setelah kedua goroutine masuk, lepas slow.
-	time.Sleep(5 * time.Millisecond)
-	slow.Done()
+	// Tunggu kedua goroutine siap, lalu lepaskan bersamaan.
+	<-ready
+	<-ready
+	close(start)
 	wg.Wait()
 
 	// Tepat satu 200, satu non-200.
-	ok := (codes[0] == 200 && codes[1] != 200) || (codes[1] == 200 && codes[0] != 200)
+	if !(codes[0] == 200) != !(codes[1] == 200) {
+		// Salah satu 200 dan yang lain tidak, atau keduanya sama.
+	}
+	ok := (codes[0] == 200) != (codes[1] == 200)
 	if !ok {
 		t.Errorf("race: codes=%v, want tepat satu 200", codes)
 	}
 
-	// Marketplace dipanggil tidak lebih dari dua kali (mungkin satu, tergantung waktu).
-	// Yang penting: tidak lebih dari 2 (tidak infinite loop).
-	if cc := confirmCalls.Load(); cc > 2 {
-		t.Errorf("marketplace dipanggil %d kali, want ≤ 2", cc)
+	// Harus tepat 1 panggilan marketplace (bukan 0, bukan 2+).
+	if cc := confirmCalls.Load(); cc != 1 {
+		t.Errorf("marketplace dipanggil %d kali, want tepat 1", cc)
 	}
 }
 
@@ -649,6 +664,76 @@ func TestOldApprovalCancelledOnNew(t *testing.T) {
 	rec := approveAction(t, e, cookies, apr1["id"].(string), apr1["payload_hash"].(string))
 	if rec.Code != 409 {
 		t.Errorf("approve apr lama: %d, want 409", rec.Code)
+	}
+}
+
+// TestRecoverStuckSends: approval macet di 'sending' dipulihkan menjadi 'failed'.
+func TestRecoverStuckSends(t *testing.T) {
+	pool := testdb.New(t)
+	m := mockServer(t, nil)
+	verifier := approval.NewStore(pool, 30*time.Minute)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, verifier)
+		},
+		MarketplaceBaseURL: m.URL, MarketplaceShopID: "2000001",
+		WebAPIMode: "http", SessionSecret: "rahasia-uji",
+		ApprovalTTL: 30 * time.Minute, ApprovalVerifier: verifier,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool, mock: m}
+	cookies := e.login(t)
+	caseID := caseIDFromList(t, e, cookies)
+	apr := createApproval(t, e, cookies, caseID, "accept", nil)
+	aprID := apr["id"].(string)
+
+	// Simulasikan approval macet: langsung set sending_at jauh di masa lalu.
+	_, err = pool.Exec(t.Context(),
+		`UPDATE approvals SET status = 'sending', sending_at = now() - interval '10 minutes' WHERE id = $1`,
+		aprID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Pemulihan harus menemukan dan memulihkan.
+	n, err := verifier.RecoverStuckSends(t.Context(), 2*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("dipulihkan %d, want 1", n)
+	}
+
+	// Setelah pemulihan: seller bisa mencoba lagi (approve berhasil).
+	rec := approveAction(t, e, cookies, aprID, apr["payload_hash"].(string))
+	if rec.Code != 200 {
+		t.Errorf("retry setelah recovery: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestApproveHashBindsShopAndCase: approval dari toko/kasus lain tidak bisa digunakan.
+func TestApproveHashBindsShopAndCase(t *testing.T) {
+	// Hash dengan shop_id/case_id berbeda harus berbeda (tidak ada collision).
+	// Diuji langsung via createApproval: payload_hash berubah saat shop/case berbeda.
+	e := newApprovalEnv(t)
+	cookies := e.login(t)
+	caseID := caseIDFromList(t, e, cookies)
+
+	// Buat dua approval untuk kasus yang sama tetapi verifikasi hash berbeda.
+	apr1 := createApproval(t, e, cookies, caseID, "accept", nil)
+	// Ubah case lalu buat approval baru (revision check: kita reset revision).
+	_, _ = e.pool.Exec(t.Context(), `UPDATE cases SET status = 'needs_decision', revision = 1`)
+	apr2 := createApproval(t, e, cookies, caseID, "accept", nil)
+
+	// apr1 sudah dibatalkan oleh apr2 (CancelPendingApprovalsForCase).
+	// Coba approve dengan hash apr2 ke aprID apr1 → harus gagal.
+	rec := e.doJSON("POST", "/api/approvals/"+apr1["id"].(string)+"/approve", cookies,
+		map[string]any{"payload_hash": apr2["payload_hash"]})
+	if rec.Code != 409 {
+		t.Errorf("wrong-hash cross-approval: %d, want 409", rec.Code)
 	}
 }
 

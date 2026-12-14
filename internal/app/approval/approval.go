@@ -53,15 +53,20 @@ type Verifier interface {
 	Consume(ctx context.Context, g Grant, c Call) error
 }
 
-// Hash mengikat persetujuan ke isinya: sha256 (hex penuh) dari JSON {option, return_sn, amount, calls}.
-// Antarmuka boleh menampilkan awalan pendek (docs/API.md memakai 8 hex); adapter membandingkan hash penuh.
-func Hash(option, returnSN string, amount *int64, calls []Call) string {
+// Hash mengikat persetujuan ke isinya: sha256 (hex penuh) dari JSON kanonik.
+// Field diserialisasi dalam urutan tetap (struct, bukan map) sehingga hasilnya deterministik.
+// Argumen map[string]any pada Calls di-encode dengan kunci terurut alfabetis (perilaku json.Marshal).
+// Hash mengikat shop_id dan case_id agar persetujuan tidak bisa dipakai lintas toko atau kasus.
+// Antarmuka menampilkan 8 karakter pertama; adapter membandingkan hash 64 karakter penuh.
+func Hash(shopID, caseID, option, returnSN string, amount *int64, calls []Call) string {
 	b, _ := json.Marshal(struct {
+		ShopID   string `json:"shop_id"`
+		CaseID   string `json:"case_id"`
 		Option   string `json:"option"`
 		ReturnSN string `json:"return_sn"`
 		Amount   *int64 `json:"amount"`
 		Calls    []Call `json:"calls"`
-	}{option, returnSN, amount, calls}) // kunci map diurutkan encoding/json, jadi hasilnya deterministik
+	}{shopID, caseID, option, returnSN, amount, calls}) // kunci map args diurutkan json.Marshal → deterministik
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -172,6 +177,47 @@ func approved(stored json.RawMessage, c Call) bool {
 		}
 	}
 	return false
+}
+
+// StartSendingAndIssue adalah operasi atomic: mengubah status 'pending'/'failed' → 'sending',
+// menyimpan token_hash dan sending_at dalam satu UPDATE, lalu mengembalikan token plaintext.
+// Dua goroutine yang memanggil ini bersamaan: hanya SATU UPDATE berhasil (PostgreSQL serial);
+// goroutine yang kalah mendapat pgx.ErrNoRows dan harus mengembalikan 409 TANPA memanggil marketplace.
+func (s *Store) StartSendingAndIssue(ctx context.Context, shopID, approvalID string) (token string, row store.StartSendingRow, err error) {
+	b := make([]byte, 32)
+	if _, err = rand.Read(b); err != nil {
+		return
+	}
+	tok := base64.RawURLEncoding.EncodeToString(b)
+	now := s.now()
+	exp := now.Add(s.TTL)
+	tokHash := TokenHash(tok)
+
+	const sql = `UPDATE approvals
+		SET status = 'sending', token_hash = $1, token_expires_at = $2, sending_at = $3
+		WHERE id = $4 AND shop_id = $5 AND status IN ('pending','failed') AND expires_at > $3
+		RETURNING case_id, option, amount, calls, payload_hash, title, decided_by`
+
+	if err = s.Pool.QueryRow(ctx, sql, tokHash, exp, now, approvalID, shopID).
+		Scan(&row.CaseID, &row.Option, &row.Amount, &row.Calls, &row.PayloadHash, &row.Title, &row.DecidedBy); err != nil {
+		return
+	}
+	return tok, row, nil
+}
+
+// RecoverStuckSends menandai approval yang macet di status 'sending' (lebih tua dari maxAge)
+// sebagai 'failed' dan menghapus consumed_endpoints agar seller bisa mencoba lagi.
+// Dipanggil saat app start dan secara berkala.
+func (s *Store) RecoverStuckSends(ctx context.Context, maxAge time.Duration) (int, error) {
+	const sql = `UPDATE approvals
+		SET status = 'failed', consumed_endpoints = '{}'
+		WHERE status = 'sending' AND sending_at IS NOT NULL AND sending_at < $1`
+	cutoff := s.now().Add(-maxAge)
+	result, err := s.Pool.Exec(ctx, sql, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return int(result.RowsAffected()), nil
 }
 
 // RollbackConsume menghapus endpoint dari consumed_endpoints sehingga bisa dicoba lagi.

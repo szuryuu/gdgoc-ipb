@@ -157,7 +157,7 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 		irreversible = false
 	}
 
-	hash := approval.Hash(req.Option, c.ReturnSn, amount, calls)
+	hash := approval.Hash(sess.Shop.ID, caseID, req.Option, c.ReturnSn, amount, calls)
 	callsJSON, _ := json.Marshal(calls)
 	now := s.nowUTC()
 	ttl := s.ApprovalTTL
@@ -309,30 +309,26 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 		return
 	}
 
-	// Terbitkan token SEBELUM StartSending (IssueApprovalToken butuh status 'pending'/'failed').
-	var token string
-	if s.ApprovalVerifier != nil {
-		token, err = s.ApprovalVerifier.Issue(ctx, sess.Shop.ID, aprID)
-		if err != nil {
-			writeError(w, http.StatusConflict, "approval_expired", "Persetujuan sudah kedaluwarsa atau sudah dipakai.", false)
-			return
-		}
+	// StartSendingAndIssue: satu UPDATE atomic yang mengubah status 'pending'/'failed' → 'sending'
+	// DAN menerbitkan token sekaligus. Dua goroutine yang masuk bersamaan:
+	// hanya satu UPDATE berhasil (PostgreSQL serial), yang lain mendapat pgx.ErrNoRows → 409.
+	// Penting: kalau 0 baris, BERHENTI sebelum memanggil marketplace.
+	if s.ApprovalVerifier == nil {
+		writeError(w, http.StatusInternalServerError, "server_error", "Verifier tidak dikonfigurasi.", false)
+		return
 	}
-
-	// Atomic transition: pending/failed → sending.
-	// Dua klik bersamaan: hanya satu UPDATE berhasil karena status berubah.
-	row, err := q.StartSending(ctx, store.StartSendingParams{ID: aprID, ShopID: sess.Shop.ID, Now: now})
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Approval tidak lagi dalam status yang bisa dikirim (mungkin 'sending' oleh request lain atau 'sent').
+	token, row, claimErr := s.ApprovalVerifier.StartSendingAndIssue(ctx, sess.Shop.ID, aprID)
+	if errors.Is(claimErr, pgx.ErrNoRows) {
+		// 0 baris: approval sedang dikirim oleh request lain, atau sudah dikirim/dibatalkan/kedaluwarsa.
 		if apr.Status == "sending" {
-			writeError(w, http.StatusConflict, "approval_used", "Persetujuan sedang diproses.", false)
+			writeError(w, http.StatusConflict, "approval_in_progress", "Persetujuan sedang diproses oleh permintaan lain.", false)
 		} else {
 			writeError(w, http.StatusConflict, "approval_expired", "Persetujuan sudah kedaluwarsa.", false)
 		}
 		return
 	}
-	if err != nil {
-		s.serverError(w, "mulai kirim", err)
+	if claimErr != nil {
+		s.serverError(w, "klaim kirim", claimErr)
 		return
 	}
 

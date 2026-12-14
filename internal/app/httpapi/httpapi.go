@@ -21,6 +21,7 @@ import (
 	"returjaga/internal/app/casesync"
 	"returjaga/internal/app/events"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/app/store"
 )
 
 // Go dan image alpine tidak punya tipe MIME bawaan untuk berkas ini.
@@ -52,9 +53,15 @@ type Deps struct {
 
 // approvalIssuer adalah subset approval.Store yang dipakai handler approve.
 type approvalIssuer interface {
-	Issue(ctx context.Context, shopID, approvalID string) (string, error)
+	// StartSendingAndIssue: satu UPDATE atomic pending/failed→sending + terbit token.
+	// 0 baris → pgx.ErrNoRows: harus berhenti SEBELUM memanggil marketplace.
+	StartSendingAndIssue(ctx context.Context, shopID, approvalID string) (token string, row approvalSendRow, err error)
 	RollbackConsume(ctx context.Context, approvalID, endpoint string) error
 }
+
+// approvalSendRow adalah bagian dari store.StartSendingRow yang dipakai handler.
+// Duplikasi kecil untuk menghindari impor store di httpapi.go (interface).
+type approvalSendRow = store.StartSendingRow
 
 type server struct {
 	Deps

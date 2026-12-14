@@ -91,7 +91,7 @@ func offerApproval(t *testing.T) *approvalFixture {
 	amount := int64(19200)
 	calls := []approval.Call{{Endpoint: "returns.offer", Args: map[string]any{"return_sn": "2612110204", "amount": amount}}}
 	raw, _ := json.Marshal(calls)
-	hash := approval.Hash("partial", "2612110204", &amount, calls)
+	hash := approval.Hash("shop_t", "R-04", "partial", "2612110204", &amount, calls)
 	if err := store.New(pool).CreateApproval(ctx, store.CreateApprovalParams{
 		ID: "apr_1", ShopID: "shop_t", CaseID: "R-04", Option: "partial", Gate: "G1", Title: "t", Effect: "e", Calls: raw,
 		CaseRevision: 1, PayloadHash: hash, ExpiresAt: t0.Add(30 * time.Minute),
@@ -197,7 +197,7 @@ func TestDisputeAndUploadProofShareOneApproval(t *testing.T) {
 		{Endpoint: "returns.upload_proof", Args: map[string]any{"return_sn": "2612110187", "files": []string{"paket-bukti.pdf"}}},
 	}
 	raw, _ := json.Marshal(calls)
-	hash := approval.Hash("dispute", "2612110187", nil, calls)
+	hash := approval.Hash("shop_t", "R-01", "dispute", "2612110187", nil, calls)
 	if err := store.New(pool).CreateApproval(ctx, store.CreateApprovalParams{
 		ID: "apr_g2", ShopID: "shop_t", CaseID: "R-01", Option: "dispute", Gate: "G2", Title: "t", Effect: "e", Calls: raw,
 		CaseRevision: 1, PayloadHash: hash, ExpiresAt: time.Now().Add(30 * time.Minute),

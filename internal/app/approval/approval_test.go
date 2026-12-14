@@ -40,7 +40,7 @@ func setup(t *testing.T) *fixture {
 		{Endpoint: "returns.upload_proof", Args: map[string]any{"return_sn": "2612110187", "files": []string{"paket-bukti.pdf"}}},
 	}
 	raw, _ := json.Marshal(calls)
-	hash := approval.Hash("dispute", "2612110187", nil, calls)
+	hash := approval.Hash("shop_t", "R-01", "dispute", "2612110187", nil, calls)
 	if err := q.CreateApproval(ctx, store.CreateApprovalParams{
 		ID: "apr_1", ShopID: "shop_t", CaseID: "R-01", Option: "dispute", Gate: "G2", Title: "Ajukan banding?", Effect: "e",
 		Irreversible: true, Calls: raw, CaseRevision: 1, PayloadHash: hash, ExpiresAt: t0.Add(30 * time.Minute),
@@ -210,16 +210,19 @@ func TestIssue(t *testing.T) {
 func TestHashIsDeterministicAndSensitive(t *testing.T) {
 	calls := []approval.Call{{Endpoint: "returns.offer", Args: map[string]any{"return_sn": "1", "amount": 19200, "x": "y"}}}
 	amt, other := int64(19200), int64(19201)
-	a := approval.Hash("partial", "1", &amt, calls)
-	if a != approval.Hash("partial", "1", &amt, calls) {
+	a := approval.Hash("shop_1", "R-01", "partial", "1", &amt, calls)
+	if a != approval.Hash("shop_1", "R-01", "partial", "1", &amt, calls) {
 		t.Fatal("hash tidak deterministik")
 	}
+	// Setiap perubahan satu argumen harus menghasilkan hash berbeda.
 	for name, h := range map[string]string{
-		"option":        approval.Hash("accept", "1", &amt, calls),
-		"return":        approval.Hash("partial", "2", &amt, calls),
-		"nominal":       approval.Hash("partial", "1", &other, calls),
-		"tanpa nominal": approval.Hash("partial", "1", nil, calls),
-		"calls":         approval.Hash("partial", "1", &amt, nil),
+		"shop_id":       approval.Hash("shop_2", "R-01", "partial", "1", &amt, calls),
+		"case_id":       approval.Hash("shop_1", "R-02", "partial", "1", &amt, calls),
+		"option":        approval.Hash("shop_1", "R-01", "accept", "1", &amt, calls),
+		"return":        approval.Hash("shop_1", "R-01", "partial", "2", &amt, calls),
+		"nominal":       approval.Hash("shop_1", "R-01", "partial", "1", &other, calls),
+		"tanpa nominal": approval.Hash("shop_1", "R-01", "partial", "1", nil, calls),
+		"calls":         approval.Hash("shop_1", "R-01", "partial", "1", &amt, nil),
 	} {
 		if h == a {
 			t.Errorf("hash tidak berubah ketika %s berubah", name)

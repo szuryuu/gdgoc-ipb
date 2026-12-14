@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"returjaga/internal/app/agent"
 	"returjaga/internal/app/approval"
@@ -14,6 +15,7 @@ import (
 	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/orders"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/app/scheduler"
 	"returjaga/internal/brand"
 	"returjaga/internal/platform"
 	"returjaga/web"
@@ -81,6 +83,8 @@ func main() {
 		queue.AnalyzeOnly[id] = true
 	}
 	go queue.Run(ctx)
+	// Pemulihan approval 'sending' yang macet (crash di tengah pengiriman).
+	go scheduler.RunRecovery(ctx, verifier, log, 2*time.Minute)
 
 	h, err := httpapi.New(httpapi.Deps{
 		Static:             web.FS,
