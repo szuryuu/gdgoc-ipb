@@ -185,6 +185,57 @@ func New(c Config) http.Handler {
 		_, _ = io.Copy(w, f)
 	}))
 
+	// Konfirmasi retur (terima): dana dikembalikan ke pembeli.
+	mux.Handle("POST /api/v2/returns/confirm", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ReturnSN       string `json:"return_sn"`
+			IdempotencyKey string `json:"idempotency_key"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ReturnSN == "" || body.IdempotencyKey == "" {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn dan idempotency_key wajib ada")
+			return
+		}
+		_, found := c.Store.Detail(body.ReturnSN)
+		if !found {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
+			return
+		}
+		_, err := c.Store.Confirm(body.ReturnSN, body.IdempotencyKey)
+		if errors.Is(err, state.ErrAlreadyDone) {
+			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
+			return
+		}
+		ok(w, map[string]string{"result": "SUCCESS"})
+	}))
+
+	// Tawaran refund sebagian: menunggu balasan pembeli.
+	mux.Handle("POST /api/v2/returns/offer", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ReturnSN       string `json:"return_sn"`
+			Amount         int64  `json:"amount"`
+			IdempotencyKey string `json:"idempotency_key"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ReturnSN == "" || body.IdempotencyKey == "" {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn, amount, dan idempotency_key wajib ada")
+			return
+		}
+		if body.Amount <= 0 {
+			fail(w, http.StatusBadRequest, "error_param", "amount harus > 0")
+			return
+		}
+		_, found := c.Store.Detail(body.ReturnSN)
+		if !found {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
+			return
+		}
+		_, err := c.Store.Offer(body.ReturnSN, body.Amount, body.IdempotencyKey)
+		if errors.Is(err, state.ErrAlreadyDone) {
+			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
+			return
+		}
+		ok(w, map[string]string{"result": "SUCCESS"})
+	}))
+
 	if c.Media != nil {
 		mux.Handle("GET /media/", http.StripPrefix("/media/", http.FileServerFS(c.Media)))
 	}

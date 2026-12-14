@@ -7,10 +7,14 @@ package state
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 )
+
+var ErrAlreadyDone = errors.New("retur sudah selesai atau ditawarkan")
 
 type Item struct {
 	Name      string `json:"name"`
@@ -68,10 +72,26 @@ type Order struct {
 	ItemList          []OrderItem `json:"item_list"`
 }
 
+// confirmedReturn adalah catatan konfirmasi retur (idempotency per return_sn).
+type confirmedReturn struct {
+	idempotencyKey string
+	at             int64 // Unix timestamp
+}
+
+// offeredReturn adalah catatan tawaran refund sebagian (idempotency per return_sn).
+type offeredReturn struct {
+	idempotencyKey string
+	amount         int64
+	at             int64
+}
+
 type Store struct {
-	returns  []Return
-	orders   map[string]Order
-	evidence map[string][]Evidence
+	mu        sync.Mutex
+	returns   []Return
+	orders    map[string]Order
+	evidence  map[string][]Evidence
+	confirmed map[string]confirmedReturn // return_sn → record
+	offered   map[string]offeredReturn   // return_sn → record
 }
 
 type seedCase struct {
@@ -105,7 +125,12 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		return nil, fmt.Errorf("seed: %w", err)
 	}
 	at := func(min int) int64 { return now.Add(time.Duration(min) * time.Minute).Unix() }
-	s := &Store{orders: map[string]Order{}, evidence: map[string][]Evidence{}}
+	s := &Store{
+		orders:    map[string]Order{},
+		evidence:  map[string][]Evidence{},
+		confirmed: map[string]confirmedReturn{},
+		offered:   map[string]offeredReturn{},
+	}
 	for _, c := range seeds {
 		if c.ReturnSN == "" || c.OrderSN == "" || c.Status == "" {
 			return nil, fmt.Errorf("seed: return_sn, order_sn, dan status wajib ada (%q)", c.ReturnSN)
@@ -144,6 +169,56 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		}
 	}
 	return s, nil
+}
+
+// Confirm mencatat konfirmasi retur. Panggilan pertama dengan idempotencyKey baru mengembalikan true;
+// panggilan berikutnya dengan key yang sama mengembalikan false (idempotent, tidak ada efek lagi).
+// ErrAlreadyDone bila return_sn sudah ditawarkan atau dikonfirmasi dengan key berbeda.
+func (s *Store) Confirm(sn, idempotencyKey string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.confirmed[sn]; ok {
+		if r.idempotencyKey == idempotencyKey {
+			return false, nil // sudah dilakukan, idempotent
+		}
+		return false, ErrAlreadyDone // key berbeda = duplikat yang tidak sah
+	}
+	if _, ok := s.offered[sn]; ok {
+		return false, ErrAlreadyDone // sudah ditawarkan
+	}
+	s.confirmed[sn] = confirmedReturn{idempotencyKey: idempotencyKey, at: time.Now().Unix()}
+	s.updateReturnStatus(sn, "ACCEPTED") // pemetaan ke appStatus 'done' di casesync.go
+	return true, nil
+}
+
+// Offer mencatat tawaran refund sebagian. Idempoten untuk key yang sama.
+func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.offered[sn]; ok {
+		if r.idempotencyKey == idempotencyKey {
+			return false, nil // idempotent
+		}
+		return false, ErrAlreadyDone
+	}
+	if _, ok := s.confirmed[sn]; ok {
+		return false, ErrAlreadyDone
+	}
+	s.offered[sn] = offeredReturn{idempotencyKey: idempotencyKey, amount: amount, at: time.Now().Unix()}
+	// Status REQUESTED dipertahankan: pembeli belum membalas tawaran.
+	// Aplikasi sudah mengatur status 'waiting_buyer' di DB, dan sync REQUESTED menjaga statusnya.
+	return true, nil
+}
+
+// updateReturnStatus memperbarui status retur; harus dipanggil saat mu terkunci.
+func (s *Store) updateReturnStatus(sn, status string) {
+	for i := range s.returns {
+		if s.returns[i].ReturnSN == sn {
+			s.returns[i].Status = status
+			s.returns[i].UpdateTime = time.Now().Unix()
+			break
+		}
+	}
 }
 
 // Returns mengembalikan satu halaman (page 0-based) dan apakah masih ada halaman berikutnya.
