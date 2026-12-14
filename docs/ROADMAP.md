@@ -42,6 +42,23 @@ Opsi:
 - Batas laju `POST /api/session/demo` (`429 rate_limited`, sudah ada di kontrak).
 - Tes: dua sesi demo tidak saling melihat kasus, persetujuan, dan riwayat; `make reset-demo` tetap menghapus semuanya.
 
+## Catatan teknis: DB mock dan app berbagi skema yang sama
+
+**Situasi (dicatat 15 Des 2026).** Mock membaca dan menulis ke skema `mock` di database
+yang sama dengan aplikasi (`mock.shop_state`). Isolasi hanya berdasarkan skema, bukan role
+database atau koneksi terpisah. Mock menggunakan `DATABASE_URL` yang sama dengan app.
+
+**Risiko.** Kalau app mendapat bug SQL yang menulis ke `mock.*`, data mock bisa rusak.
+Sebaliknya, mock tidak punya akses ke tabel app (tidak ada impor `internal/app`), tapi
+kalau credential DB bocor, penyerang bisa membaca atau memodifikasi semua data.
+
+**Yang perlu dilakukan (setelah lomba).** Buat role Postgres terpisah:
+- `app_role`: akses baca/tulis ke skema `public` (tabel app).
+- `mock_role`: akses baca/tulis ke skema `mock` saja.
+Dua koneksi pool terpisah, dua variabel env terpisah (`APP_DATABASE_URL`, `MOCK_DATABASE_URL`).
+
+---
+
 ## Sesudahnya (belum diurutkan)
 
 - TODO (slice 3): `GET /api/cases/{id}/media/{nama}` belum mendukung header `Range`; video bukti di browser butuh Range supaya bisa di-seek.

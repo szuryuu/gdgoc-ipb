@@ -358,10 +358,10 @@ func TestDemoCleanupIdle(t *testing.T) {
 	}
 }
 
-// TestDemoNoCacheHitOnSameContent: toko dengan data yang sama memakai cache yang sama.
-// Verifikasi bahwa CountCalls tidak berubah setelah toko kedua dibuat (bila cache hangat).
-// Ini adalah verifikasi struktural; tes unit penuh ada di agent_test.go.
-func TestDemoNoCacheHitOnSameContent(t *testing.T) {
+// TestDemoNewShopUsesWarmCache: toko baru dengan seed yang sama langsung memakai cache analisis.
+// Verifikasi bahwa contentHash tidak menyertakan shop_id, hanya konten kasus.
+// Tes ini bersifat struktural (periksa cache DB); integrasi penuh ada di agent_test.go.
+func TestDemoNewShopUsesWarmCache(t *testing.T) {
 	// Buat dua toko; keduanya punya return_sn yang sama (dari seed yang sama).
 	// Kalau cache sudah ada untuk return_sn tersebut, toko kedua tidak memanggil model.
 	// Di sini kita hanya verifikasi bahwa contentHash tidak menyertakan shop_id.
