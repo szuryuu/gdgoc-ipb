@@ -396,6 +396,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 
 	rounds := 0
 	validationRetry := false
+	seenCalls := map[string]tools.Result{} // panggilan identik tidak diulang dalam satu pemeriksaan
 	for {
 		// Langkah analisis menandai putaran model yang sedang berjalan (SSE: Berjalan -> Selesai/Gagal).
 		started := a.now()
@@ -464,6 +465,20 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			stage := toolStage(t.Name)
 			step := TraceStep{Round: 1, Stage: stage, Step: r.nextStep(stage), Kind: "read",
 				Label: t.Label, Tool: sp(t.Name), Params: sp(briefParams(call.Args))}
+			// Panggilan identik dalam satu pemeriksaan tidak diulang: hasilnya sama, jadi cukup
+			// dikembalikan dari memori (model tetap bebas memilih tool, hanya pengulangan yang dipangkas).
+			key := t.Name + "|" + briefParams(call.Args)
+			if prev, seen := seenCalls[key]; seen {
+				now := a.now()
+				step.StartedAt, step.FinishedAt = &now, &now
+				step.Status = "skipped"
+				step.Result = sp("Sudah diambil sebelumnya; hasilnya sama.")
+				if err := r.step(step); err != nil {
+					return rules.Observation{}, err
+				}
+				frParts = append(frParts, genai.NewPartFromFunctionResponse(call.Name, map[string]any{"output": prev.Text}))
+				continue
+			}
 			started := a.now()
 			step.StartedAt = &started
 			step.Status = "running"
@@ -481,12 +496,18 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			} else {
 				step.Status = "done"
 				step.Result = sp(result.Text)
+				seenCalls[key] = result
 				frParts = append(frParts, genai.NewPartFromFunctionResponseWithParts(call.Name,
 					map[string]any{"output": result.Text}, result.Parts))
 			}
 			if err := r.step(step); err != nil {
 				return rules.Observation{}, err
 			}
+		}
+		// Putaran ke-4 dan seterusnya: ingatkan model untuk berhenti memanggil tool yang hasilnya
+		// tidak akan berubah — jawab JSON temuan. Bukan urutan hardcode, hanya rem pengulangan.
+		if rounds >= 4 {
+			frParts = append(frParts, &genai.Part{Text: "Hasil tool tidak akan berubah bila dipanggil lagi dengan parameter yang sama. Jangan ulangi panggilan; sekarang jawab dengan JSON temuan sesuai skema."})
 		}
 		contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: frParts})
 	}

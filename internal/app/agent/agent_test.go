@@ -720,3 +720,43 @@ func TestQuotaErrorValueAndRetryAfter(t *testing.T) {
 		t.Error("retryAfter tanpa detail harus 0")
 	}
 }
+
+// Panggilan tool identik dalam satu pemeriksaan tidak dieksekusi ulang: langkah kedua skipped
+// dan model diberi hasil yang sama (rem pengulangan, tanpa urutan hardcode).
+func TestDuplicateToolCallSkipped(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genToolCall("evidence.list_buyer_evidence", nil), nil
+		case 2:
+			return genToolCall("evidence.list_buyer_evidence", nil), nil // ulangan identik
+		case 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto.svg", Clarity: "high"})), nil
+		default:
+			return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", got)
+	}
+	skipped := 0
+	done := 0
+	for _, s := range h.trace("R-01") {
+		if s.Tool.String != "evidence.list_buyer_evidence" {
+			continue
+		}
+		switch s.Status {
+		case "skipped":
+			skipped++
+		case "done":
+			done++
+		}
+	}
+	if done != 1 || skipped != 1 {
+		t.Errorf("panggilan list bukti: %d done %d skipped, mau 1 dan 1", done, skipped)
+	}
+}
