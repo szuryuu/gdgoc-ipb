@@ -488,10 +488,10 @@ func TestListCasesMarketplaceDown(t *testing.T) {
 func TestNotImplementedRoutes(t *testing.T) {
 	e := newEnv(t, "http")
 	cookies := e.login(t)
+	// Slice 4: approvals dan history sudah diimplementasikan; dihapus dari daftar 501.
 	routes := []string{
 		"POST /api/shop/connect", "POST /api/shop/disconnect", "POST /api/telegram/link", "GET /api/telegram/status",
-		"POST /api/cases/R-01/approvals",
-		"POST /api/approvals/apr_1/approve", "POST /api/approvals/apr_1/cancel", "GET /api/audit", "POST /api/uploads",
+		"POST /api/uploads",
 	}
 	for _, r := range routes {
 		method, path, _ := strings.Cut(r, " ")

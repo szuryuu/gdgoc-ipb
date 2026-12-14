@@ -105,7 +105,8 @@ func offerApproval(t *testing.T) *approvalFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &approvalFixture{v: v, c: returns.NewMockClient("http://tidak-dipakai", marketplace.Credentials{}, v), clock: &clock, hash: hash, token: tok}
+	srv := mockServer(t) // mock sungguhan: Confirm/Offer sekarang memanggil marketplace tiruan
+	return &approvalFixture{v: v, c: returns.NewMockClient(srv.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: "2000001"}, v), clock: &clock, hash: hash, token: tok}
 }
 
 func TestWriteMethodsVerifyApproval(t *testing.T) {
@@ -137,15 +138,16 @@ func TestWriteMethodsVerifyApproval(t *testing.T) {
 			return f.c.Offer(ctx, sn, 19200, approval.Grant{Token: f.token, PayloadHash: f.hash})
 		}, approval.ErrExpired},
 		{"dipakai dua kali", func(f *approvalFixture) error {
-			g := approval.Grant{Token: f.token, PayloadHash: f.hash}
-			if err := f.c.Offer(ctx, sn, 19200, g); !errors.Is(err, returns.ErrNotImplemented) {
-				return errors.New("pemakaian pertama harus lolos verifikasi, dapat: " + err.Error())
+			g := approval.Grant{Token: f.token, PayloadHash: f.hash, ApprovalID: "apr_1"}
+			if err := f.c.Offer(ctx, sn, 19200, g); err != nil {
+				return errors.New("pemakaian pertama harus lolos: " + err.Error())
 			}
 			return f.c.Offer(ctx, sn, 19200, g)
 		}, approval.ErrUsed},
 		{"benar", func(f *approvalFixture) error {
-			return f.c.Offer(ctx, sn, 19200, approval.Grant{Token: f.token, PayloadHash: f.hash})
-		}, returns.ErrNotImplemented},
+			// Setelah slice 4: Offer benar-benar memanggil marketplace; nil berarti sukses.
+			return f.c.Offer(ctx, sn, 19200, approval.Grant{Token: f.token, PayloadHash: f.hash, ApprovalID: "apr_1"})
+		}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := offerApproval(t)
