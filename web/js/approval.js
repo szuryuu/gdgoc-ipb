@@ -151,7 +151,7 @@ export function createDock(ctx, hooks) {
       const t = errorText(st.error);
       h = `${I('circleAlert')}<span id="gTitle" role="alert">${esc(t.title)}</span>`;
       body = `<p class="gtext">${esc(t.text)}</p>`;
-      acts = `${st.error.status === 501 ? '' : `<button class="btn pri" id="gRedo">Coba lagi</button>`}<button class="btn no" id="gNo">Batal</button>`;
+      acts = `${st.error.status === 501 ? '<button class="btn" disabled aria-disabled="true">Segera</button>' : `<button class="btn pri" id="gRedo">Coba lagi</button>`}<button class="btn no" id="gNo">Batal</button>`;
     }
 
     const wasOpen = box.classList.contains('open');
