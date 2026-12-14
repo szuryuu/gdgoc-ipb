@@ -36,12 +36,12 @@ func TestShopIDIncludedInSigningString(t *testing.T) {
 // ke tanda tangan dan tidak bisa diganti tanpa membatalkan tanda tangan.
 func TestTamperedShopIDRejected(t *testing.T) {
 	const (
-		key       = "rahasia"
-		pid       = "partner1"
-		path      = "/api/v2/returns/get_return_list"
-		ts        = "1700000000"
-		origShop  = "shop_demo_abc123"
-		tampShop  = "shop_demo_xyz999"
+		key      = "rahasia"
+		pid      = "partner1"
+		path     = "/api/v2/returns/get_return_list"
+		ts       = "1700000000"
+		origShop = "shop_demo_abc123"
+		tampShop = "shop_demo_xyz999"
 	)
 	now := time.Unix(1700000000, 0)
 
