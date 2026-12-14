@@ -24,7 +24,7 @@ Hanya butir "Berikutnya" yang sudah diprioritaskan. Sisanya belum diurutkan.
 
 - TODO (slice 3): `GET /api/cases/{id}/media/{nama}` belum mendukung header `Range`; video bukti di browser butuh Range supaya bisa di-seek.
 - Verifikasi bentuk mock terhadap `docs/shopee-returns-reference.md` (menunggu dari pemilik produk), lalu perbarui `docs/MOCK_API.md`.
-- `GET /api/cases/{id}` (CaseDetail) dan rute media bukti, analisis bukti oleh agen, hitungan tiga pilihan, linimasa langkah lewat SSE.
+- Analisis bukti oleh agen, hitungan tiga pilihan, linimasa langkah lewat SSE. (`GET /api/cases/{id}` dan rute media bukti sudah ada sejak slice 2.)
 - Persetujuan G1/G2/G3 lewat HTTP dan panggilan tulis ke mock (`confirm`, `offer`, `dispute`, `upload_proof`, `accept_offer`); penegakan di adapter sudah ada.
 - Paket bukti PDF (`signintech/gopdf` >= v0.39.1).
 - Unggah video packing dan ekstraksi frame.
