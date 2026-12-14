@@ -351,6 +351,10 @@ func (a *Analyzer) writeLegacySteps(ctx context.Context, q *store.Queries, c sto
 	}
 	idx := int32(0)
 	for _, s := range rows {
+		// case_steps warisan hanya mengenal queued/running/done/failed; skipped (panggilan ulang) tidak disalin.
+		if s.Status == "skipped" {
+			continue
+		}
 		if s.Round != 1 || s.Stage > 3 || (s.Kind != "read" && s.Kind != "analyze") || s.Status == "failed" {
 			if s.Status == "failed" {
 				if err := q.InsertCaseStep(ctx, store.InsertCaseStepParams{ShopID: c.ShopID, CaseID: c.ID, Idx: idx, Label: s.Label, Tool: s.Tool.String, Status: "failed"}); err != nil {
