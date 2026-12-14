@@ -18,13 +18,16 @@ VALUES ($1, $2, 'queued', 0, NULL, NULL, NULL, NULL, NULL)
 ON CONFLICT (shop_id, case_id) DO UPDATE SET
     status = 'queued', attempt = 0, next_at = NULL, input_hash = NULL, error = NULL, started_at = NULL, finished_at = NULL;
 
+-- ClaimRun: klaim SATU kasus dari antrean. Memakai ctid, bukan IN (SELECT ... LIMIT 1):
+-- planner PostgreSQL boleh meratakan subkueri IN dan mengabaikan LIMIT-nya, yang membuat satu
+-- pernyataan mengklaim SEMUA baris sekaligus (dua kasus mulai bersama, satu menggantung running).
 -- name: ClaimRun :one
 UPDATE agent_runs SET status = 'running', started_at = now()
-WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
-  AND (shop_id, case_id) IN (
-      SELECT shop_id, case_id FROM agent_runs
-      WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
-      ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+WHERE ctid = (
+    SELECT ctid FROM agent_runs
+    WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
+    ORDER BY created_at LIMIT 1
+    FOR UPDATE SKIP LOCKED)
 RETURNING shop_id, case_id, attempt;
 
 -- name: GetRun :one
