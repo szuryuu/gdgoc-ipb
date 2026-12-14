@@ -1,0 +1,162 @@
+package rules
+
+import "testing"
+
+// Satu test per baris tabel docs/RULES.md (R1..R13) plus aturan sebelum tabel.
+func finding(side, clarity string) Finding {
+	return Finding{Side: side, Text: "t", Source: "s", Clarity: clarity}
+}
+
+func obs(conf float64, fs ...Finding) Observation {
+	return Observation{Findings: fs, Confidence: conf}
+}
+
+func assertDecision(t *testing.T, name string, d Decision, wantOption, wantConf string) {
+	t.Helper()
+	if d.Failed {
+		t.Fatalf("%s: pemeriksaan seharusnya tidak gagal", name)
+	}
+	if d.Option != wantOption {
+		t.Errorf("%s: saran %s, mau %s", name, d.Option, wantOption)
+	}
+	if d.Confidence != wantConf {
+		t.Errorf("%s: keyakinan %s, mau %s", name, d.Confidence, wantConf)
+	}
+	if got := len(d.Options); got != 3 {
+		t.Fatalf("%s: %d pilihan, mau 3", name, got)
+	}
+	rec := 0
+	for _, o := range d.Options {
+		if o.Recommended {
+			rec++
+		}
+	}
+	if rec != 1 {
+		t.Errorf("%s: %d pilihan direkomendasikan, mau tepat 1", name, rec)
+	}
+}
+
+func TestLowConfidenceFails(t *testing.T) {
+	d := Evaluate(obs(0.2, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 100, Qty: 1})
+	if !d.Failed {
+		t.Fatal("confidence di bawah ambang harus gagal")
+	}
+}
+
+func TestNoFindingsFails(t *testing.T) {
+	d := Evaluate(obs(0.9), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 100, Qty: 1})
+	if !d.Failed {
+		t.Fatal("temuan kosong harus gagal")
+	}
+}
+
+// R1: ITEM_DAMAGED + buyer kuat -> terima; keyakinan tinggi kalau seller juga kuat, rendah kalau tidak.
+func TestR1DamagedBuyerStrong(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R1 tanpa seller", d, "accept", "low")
+	d = Evaluate(obs(0.9, finding("buyer", "high"), finding("seller", "high")),
+		Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1, VideoAvailable: true})
+	assertDecision(t, "R1 dengan seller", d, "accept", "high")
+}
+
+// R2: MISSING_ITEM + seller kuat -> banding.
+func TestR2MissingItemSellerStrong(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R2", d, "dispute", "high")
+}
+
+// R3/R4: WRONG_SIZE -> terima.
+func TestR3R4WrongSize(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "WRONG_SIZE", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R3", d, "accept", "high")
+	d = Evaluate(obs(0.9, finding("buyer", "medium")), Case{ReasonCode: "WRONG_SIZE", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R4", d, "accept", "low")
+}
+
+// R5/R6: NONRECEIPT.
+func TestR5R6NonReceipt(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "NONRECEIPT", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R5", d, "dispute", "high")
+	d = Evaluate(obs(0.9, finding("buyer", "low")), Case{ReasonCode: "NONRECEIPT", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R6", d, "partial", "low")
+}
+
+// R7/R8: DIFFERENT_COLOR.
+func TestR7R8DifferentColor(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "DIFFERENT_COLOR", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R7", d, "partial", "medium")
+	d = Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "DIFFERENT_COLOR", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R8", d, "partial", "low")
+}
+
+// R9: kedua pihak kuat dan bertentangan -> refund sebagian, medium.
+func TestR9BothStrong(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "high"), finding("seller", "high")),
+		Case{ReasonCode: "OTHER", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R9", d, "partial", "medium")
+}
+
+// R10: MISSING_ITEM + qty > 1 -> refund seharga 1 unit.
+func TestR10MissingItemPerUnit(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "medium")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 96000, Qty: 6})
+	assertDecision(t, "R10", d, "partial", "low")
+	want := int64(16000)
+	if d.Options[1].DefaultAmount != want {
+		t.Errorf("R10: nominal %d, mau %d", d.Options[1].DefaultAmount, want)
+	}
+	if d.Options[1].Loss != want {
+		t.Errorf("R10: rugi %d, mau %d", d.Options[1].Loss, want)
+	}
+}
+
+// R11: MISSING_ITEM + qty 1 -> refund 30%.
+func TestR11MissingItem30Percent(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "medium")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 89000, Qty: 1})
+	assertDecision(t, "R11", d, "partial", "low")
+	if want := int64(26700); d.Options[1].DefaultAmount != want {
+		t.Errorf("R11: nominal %d, mau %d", d.Options[1].DefaultAmount, want)
+	}
+}
+
+// R12: buyer kuat tanpa bantahan (alasan lain) -> terima, kuning.
+func TestR12BuyerStrongNoSeller(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "OTHER", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R12", d, "accept", "low")
+}
+
+// R13: tidak ada bukti kuat -> refund sebagian, kuning.
+func TestR13NoStrongEvidence(t *testing.T) {
+	d := Evaluate(obs(0.7, finding("buyer", "medium"), finding("neutral", "low")),
+		Case{ReasonCode: "OTHER", ItemPrice: 1000, Qty: 1})
+	assertDecision(t, "R13", d, "partial", "low")
+}
+
+// Angka dihitung kode: rugi tiap pilihan dan fakta saran tidak boleh kosong.
+func TestOptionLosses(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 149000, Qty: 1})
+	if d.Options[0].Loss != 149000 {
+		t.Errorf("rugi terima %d, mau 149000", d.Options[0].Loss)
+	}
+	if d.Options[2].Loss != 0 {
+		t.Errorf("rugi banding %d, mau 0 (kalau menang)", d.Options[2].Loss)
+	}
+	if d.Options[1].DefaultAmount != 44700 {
+		t.Errorf("nominal refund %d, mau 44700", d.Options[1].DefaultAmount)
+	}
+	for i, o := range d.Options {
+		if o.Loss < 0 || o.Note == "" || o.Evidence == "" {
+			t.Errorf("pilihan %d tidak lengkap: %+v", i, o)
+		}
+	}
+	if len(d.Facts) != 4 {
+		t.Errorf("fakta saran %d, mau 4", len(d.Facts))
+	}
+}
+
+// Tanpa video packing: perbandingan "tidak bisa dibandingkan" dan catatan bukti terisi.
+func TestNoVideoComparison(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1})
+	if d.Comparison.Tone != "none" || d.EvidenceNote == "" {
+		t.Errorf("perbandingan tanpa video salah: %+v", d.Comparison)
+	}
+}
