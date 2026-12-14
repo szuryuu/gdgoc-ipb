@@ -13,6 +13,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +192,36 @@ func TestDemoIPRateLimit(t *testing.T) {
 	if code, _ := errObj["code"].(string); code != "rate_limited" {
 		t.Errorf("kode error: %q, want rate_limited", code)
 	}
+}
+
+// TestDemoIPRateLimitXFFIgnoredWithoutTrustedProxy: XFF palsu dari klien langsung diabaikan.
+func TestDemoIPRateLimitXFFIgnoredWithoutTrustedProxy(t *testing.T) {
+	e := newDemoIsoEnv(t) // maxPerHour=3, TrustedProxies=nil
+
+	// Buat 3 toko dari IP yang sama (192.0.2.1 = RemoteAddr default httptest).
+	for i := 0; i < 3; i++ {
+		rec := e.do(http.MethodPost, "/api/session/demo", nil, true)
+		if rec.Code != 200 {
+			t.Fatalf("permintaan ke-%d: %d", i+1, rec.Code)
+		}
+	}
+
+	// Klien mencoba bypass rate limit dengan XFF palsu.
+	// Karena tidak ada TrustedProxies, XFF diabaikan → rate limit tetap berlaku.
+	req := newRequestWithXFF(http.MethodPost, "/api/session/demo", "99.99.99.99")
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Errorf("XFF bypass: %d, want 429 (XFF harus diabaikan)", rec.Code)
+	}
+}
+
+// newRequestWithXFF membuat request dengan XFF header dan header XHR wajib.
+func newRequestWithXFF(method, path, xff string) *http.Request {
+	r := httptest.NewRequest(method, path, nil)
+	r.Header.Set("X-Requested-With", "returjaga")
+	r.Header.Set("X-Forwarded-For", xff)
+	return r
 }
 
 // TestDemoMaxShopsEvictsIdle: batas DEMO_MAX_SHOPS → toko idle terlama dihapus.

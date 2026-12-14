@@ -49,8 +49,7 @@ func (s *server) getSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) demoLogin(w http.ResponseWriter, r *http.Request) {
-	ip := auth.ClientIP(r)
-	sess, err := s.auth.LoginDemo(r.Context(), w, r, ip, s.DemoMaxPerHour, s.DemoMaxShops)
+	sess, err := s.auth.LoginDemo(r.Context(), w, r, s.TrustedProxies, s.DemoMaxPerHour, s.DemoMaxShops)
 	if err != nil {
 		var rateLimited *auth.ErrRateLimited
 		if errors.As(err, &rateLimited) {

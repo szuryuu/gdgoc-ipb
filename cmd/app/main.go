@@ -106,6 +106,7 @@ func main() {
 		ApprovalVerifier:   verifier,
 		DemoMaxPerHour:     cfg.DemoMaxPerHour,
 		DemoMaxShops:       cfg.DemoMaxShops,
+		TrustedProxies:     cfg.TrustedProxies,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -50,8 +51,9 @@ type Deps struct {
 	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
 	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
 	// Batas toko demo per sesi.
-	DemoMaxPerHour int // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
-	DemoMaxShops   int // batas total toko demo aktif (0 = tanpa batas)
+	DemoMaxPerHour int          // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
+	DemoMaxShops   int          // batas total toko demo aktif (0 = tanpa batas)
+	TrustedProxies []*net.IPNet // CIDR proxy tepercaya untuk XFF; nil = abaikan XFF
 }
 
 // approvalIssuer adalah subset approval.Store yang dipakai handler approve.

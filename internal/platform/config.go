@@ -3,6 +3,7 @@ package platform
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -39,8 +40,9 @@ type Config struct {
 	WebAPIMode string
 
 	// Batas toko demo.
-	DemoMaxPerHour int // batas pembuatan toko demo per IP per jam (default 10)
-	DemoMaxShops   int // batas total toko demo aktif (default 200)
+	DemoMaxPerHour int          // batas pembuatan toko demo per IP per jam (default 10)
+	DemoMaxShops   int          // batas total toko demo aktif (default 200)
+	TrustedProxies []*net.IPNet // CIDR proxy tepercaya untuk XFF (env TRUSTED_PROXIES)
 }
 
 // SecureCookies: cookie sesi hanya dikirim lewat HTTPS bila aplikasi diakses lewat HTTPS.
@@ -104,7 +106,26 @@ func Load() (Config, error) {
 
 		DemoMaxPerHour: envInt("DEMO_MAX_PER_HOUR", 10),
 		DemoMaxShops:   envInt("DEMO_MAX_SHOPS", 200),
+		TrustedProxies: parseCIDRList(env("TRUSTED_PROXIES", "")),
 	}, nil
+}
+
+// parseCIDRList mengurai daftar CIDR yang dipisah koma. Entri kosong diabaikan.
+// Nilai yang tidak valid diabaikan (tidak fatal: konfigurasi proxy tidak wajib ada).
+func parseCIDRList(s string) []*net.IPNet {
+	var out []*net.IPNet
+	for _, cidr := range strings.Split(s, ",") {
+		cidr = strings.TrimSpace(cidr)
+		if cidr == "" {
+			continue
+		}
+		_, ipNet, err := net.ParseCIDR(cidr)
+		if err != nil {
+			continue // abaikan entri tidak valid
+		}
+		out = append(out, ipNet)
+	}
+	return out
 }
 
 func envInt(key string, def int) int {

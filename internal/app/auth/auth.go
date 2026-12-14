@@ -77,24 +77,59 @@ func (m *Manager) hash(token string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// ClientIP mengekstrak IP klien dari request: X-Forwarded-For (proxy) atau RemoteAddr.
-// Dipakai untuk batas laju demo per IP.
-func ClientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		return strings.TrimSpace(strings.SplitN(xff, ",", 2)[0])
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+// ClientIP mengekstrak IP klien dari request.
+//
+// X-Forwarded-For hanya dipercaya kalau RemoteAddr termasuk dalam trustedProxies.
+// Kalau dipercaya, IP diambil dari XFF dari kanan, melewati proxy tepercaya.
+// Kalau tidak ada proxy tepercaya (nil atau kosong), selalu pakai RemoteAddr.
+func ClientIP(r *http.Request, trustedProxies []*net.IPNet) string {
+	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		remoteHost = r.RemoteAddr
 	}
-	return host
+	// Tanpa proxy tepercaya, abaikan XFF.
+	if len(trustedProxies) == 0 || !ipInNets(net.ParseIP(remoteHost), trustedProxies) {
+		return remoteHost
+	}
+	// RemoteAddr adalah proxy tepercaya: cari IP klien dari XFF dari kanan.
+	xff := r.Header.Get("X-Forwarded-For")
+	if xff == "" {
+		return remoteHost
+	}
+	parts := strings.Split(xff, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		ip := strings.TrimSpace(parts[i])
+		parsed := net.ParseIP(ip)
+		if parsed == nil {
+			continue
+		}
+		if !ipInNets(parsed, trustedProxies) {
+			return ip // IP pertama yang bukan proxy tepercaya
+		}
+	}
+	// Semua IP di XFF adalah proxy tepercaya: kembalikan RemoteAddr.
+	return remoteHost
+}
+
+// ipInNets mengembalikan true bila ip terdapat dalam salah satu jaringan.
+func ipInNets(ip net.IP, nets []*net.IPNet) bool {
+	if ip == nil {
+		return false
+	}
+	for _, n := range nets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // LoginDemo membuat toko demo baru per sesi, atau mengembalikan sesi yang sudah ada.
-// ip dipakai untuk batas laju (10 toko per jam per IP). maxPerHour=0 menonaktifkan batas per IP.
-// maxShops=0 menonaktifkan batas total toko demo.
+// trustedProxies dipakai untuk memvalidasi X-Forwarded-For sebelum mengambil IP klien.
+// maxPerHour=0 menonaktifkan batas per IP. maxShops=0 menonaktifkan batas total toko demo.
 // Kalau batas IP terlampaui, mengembalikan *ErrRateLimited.
-func (m *Manager) LoginDemo(ctx context.Context, w http.ResponseWriter, r *http.Request, ip string, maxPerHour, maxShops int) (Session, error) {
+func (m *Manager) LoginDemo(ctx context.Context, w http.ResponseWriter, r *http.Request, trustedProxies []*net.IPNet, maxPerHour, maxShops int) (Session, error) {
+	ip := ClientIP(r, trustedProxies)
 	// 1. Kalau sudah punya sesi yang valid, kembalikan tanpa membuat toko baru.
 	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
 		if sess, err := m.Lookup(ctx, r); err == nil {
