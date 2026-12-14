@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"returjaga/internal/mock/api"
 	"returjaga/internal/mock/state"
 	"returjaga/internal/platform"
@@ -32,12 +34,6 @@ func main() {
 		log.Error("seed", "err", err)
 		os.Exit(1)
 	}
-	// Waktu seed dihitung dari sekarang: memulai ulang mock = reset demo (tenggat dihitung ulang).
-	store, err := state.Load(data, time.Now())
-	if err != nil {
-		log.Error("seed", "err", err)
-		os.Exit(1)
-	}
 	media, err := fs.Sub(seed.FS, "media")
 	if err != nil {
 		log.Error("seed", "err", err)
@@ -46,7 +42,28 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	h := api.New(api.Config{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, Store: store, Media: media})
+
+	// Koneksi DB opsional: state mock jadi persisten saat restart.
+	var pool *pgxpool.Pool
+	if cfg.DatabaseURL != "" {
+		dbCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		pool, err = pgxpool.New(dbCtx, cfg.DatabaseURL)
+		cancel()
+		if err != nil {
+			log.Warn("mock: koneksi DB gagal, state tidak akan persisten", "err", err)
+			pool = nil
+		}
+	}
+
+	// Registry per toko: seed dimuat saat toko pertama kali dipanggil, lalu state dari DB.
+	reg := state.NewRegistry(data, pool, nil)
+
+	h := api.New(api.Config{
+		PartnerID:  cfg.MarketplacePartnerID,
+		PartnerKey: cfg.MarketplacePartnerKey,
+		Registry:   reg,
+		Media:      media,
+	})
 	if err := platform.Serve(ctx, log, ":8081", h); err != nil {
 		log.Error("serve", "err", err)
 		os.Exit(1)

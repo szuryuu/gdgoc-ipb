@@ -26,8 +26,34 @@ type Config struct {
 	PartnerID  string
 	PartnerKey string
 	Now        func() time.Time // default time.Now
-	Store      *state.Store     // nil = marketplace kosong
+	Store      *state.Store     // nil = marketplace kosong; dipakai bila Registry nil (tes)
+	Registry   *state.Registry  // per-toko; diutamakan atas Store; ambil shopID dari query
 	Media      fs.FS            // berisi <nama>.svg, disajikan di /media/; nil = tidak disajikan
+}
+
+// storeFor mengembalikan store untuk shopID. Bila Registry ada, delegasi ke sana;
+// bila tidak, kembalikan Store global (backward compat untuk tes).
+func (c Config) storeFor(shopID string) *state.Store {
+	if c.Registry != nil {
+		return c.Registry.StoreFor(shopID)
+	}
+	return c.Store
+}
+
+// confirm mengonfirmasi retur: pakai Registry (dengan persistensi) atau Store global.
+func (c Config) confirm(shopID, returnSN, idempotencyKey string) (bool, error) {
+	if c.Registry != nil {
+		return c.Registry.Confirm(shopID, returnSN, idempotencyKey)
+	}
+	return c.Store.Confirm(returnSN, idempotencyKey)
+}
+
+// offer mencatat tawaran: pakai Registry (dengan persistensi) atau Store global.
+func (c Config) offer(shopID, returnSN string, amount int64, idempotencyKey string) (bool, error) {
+	if c.Registry != nil {
+		return c.Registry.Offer(shopID, returnSN, amount, idempotencyKey)
+	}
+	return c.Store.Offer(returnSN, amount, idempotencyKey)
 }
 
 type envelope struct {
@@ -92,6 +118,7 @@ func New(c Config) http.Handler {
 
 	mux.Handle("GET /api/v2/returns/get_return_list", signed(c, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		shopID := q.Get("shop_id")
 		page, size := 0, 20
 		var err error
 		if v := q.Get("page_no"); v != "" {
@@ -106,7 +133,7 @@ func New(c Config) http.Handler {
 				return
 			}
 		}
-		list, more := c.Store.Returns(page, size)
+		list, more := c.storeFor(shopID).Returns(page, size)
 		base := baseURL(r)
 		for i := range list {
 			imgs := make([]string, len(list[i].Image))
@@ -119,7 +146,9 @@ func New(c Config) http.Handler {
 	}))
 
 	mux.Handle("GET /api/v2/order/get_order_detail", signed(c, func(w http.ResponseWriter, r *http.Request) {
-		raw := r.URL.Query().Get("order_sn_list")
+		q2 := r.URL.Query()
+		shopID := q2.Get("shop_id")
+		raw := q2.Get("order_sn_list")
 		if raw == "" {
 			fail(w, http.StatusBadRequest, "error_param", "order_sn_list wajib ada")
 			return
@@ -129,9 +158,10 @@ func New(c Config) http.Handler {
 			fail(w, http.StatusBadRequest, "error_param", "order_sn_list maksimal 50")
 			return
 		}
+		st := c.storeFor(shopID)
 		orders := []state.Order{}
 		for _, sn := range sns {
-			if o, found := c.Store.Order(strings.TrimSpace(sn)); found {
+			if o, found := st.Order(strings.TrimSpace(sn)); found {
 				orders = append(orders, o)
 			}
 		}
@@ -140,12 +170,14 @@ func New(c Config) http.Handler {
 
 	// Detail retur: sama dengan entri daftar, ditambah daftar bukti foto/video pembeli.
 	mux.Handle("GET /api/v2/returns/get_return_detail", signed(c, func(w http.ResponseWriter, r *http.Request) {
-		sn := r.URL.Query().Get("return_sn")
+		q3 := r.URL.Query()
+		shopID := q3.Get("shop_id")
+		sn := q3.Get("return_sn")
 		if sn == "" {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn wajib ada")
 			return
 		}
-		d, found := c.Store.Detail(sn)
+		d, found := c.storeFor(shopID).Detail(sn)
 		if !found {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
 			return
@@ -159,13 +191,14 @@ func New(c Config) http.Handler {
 
 	// Isi satu berkas bukti (bukan JSON). Nama harus tercatat di daftar bukti retur itu.
 	mux.Handle("GET /api/v2/returns/get_evidence_file", signed(c, func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		sn, name := q.Get("return_sn"), q.Get("name")
+		q4 := r.URL.Query()
+		shopID := q4.Get("shop_id")
+		sn, name := q4.Get("return_sn"), q4.Get("name")
 		if sn == "" || name == "" {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn dan name wajib ada")
 			return
 		}
-		if !c.Store.HasEvidence(sn, name) {
+		if !c.storeFor(shopID).HasEvidence(sn, name) {
 			fail(w, http.StatusNotFound, "error_not_found", "berkas bukti tidak ada")
 			return
 		}
@@ -187,6 +220,7 @@ func New(c Config) http.Handler {
 
 	// Konfirmasi retur (terima): dana dikembalikan ke pembeli.
 	mux.Handle("POST /api/v2/returns/confirm", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		shopID := r.URL.Query().Get("shop_id")
 		var body struct {
 			ReturnSN       string `json:"return_sn"`
 			IdempotencyKey string `json:"idempotency_key"`
@@ -195,12 +229,12 @@ func New(c Config) http.Handler {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn dan idempotency_key wajib ada")
 			return
 		}
-		_, found := c.Store.Detail(body.ReturnSN)
+		_, found := c.storeFor(shopID).Detail(body.ReturnSN)
 		if !found {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
 			return
 		}
-		_, err := c.Store.Confirm(body.ReturnSN, body.IdempotencyKey)
+		_, err := c.confirm(shopID, body.ReturnSN, body.IdempotencyKey)
 		if errors.Is(err, state.ErrAlreadyDone) {
 			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
 			return
@@ -210,6 +244,7 @@ func New(c Config) http.Handler {
 
 	// Tawaran refund sebagian: menunggu balasan pembeli.
 	mux.Handle("POST /api/v2/returns/offer", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		shopID := r.URL.Query().Get("shop_id")
 		var body struct {
 			ReturnSN       string `json:"return_sn"`
 			Amount         int64  `json:"amount"`
@@ -223,12 +258,12 @@ func New(c Config) http.Handler {
 			fail(w, http.StatusBadRequest, "error_param", "amount harus > 0")
 			return
 		}
-		_, found := c.Store.Detail(body.ReturnSN)
+		_, found := c.storeFor(shopID).Detail(body.ReturnSN)
 		if !found {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
 			return
 		}
-		_, err := c.Store.Offer(body.ReturnSN, body.Amount, body.IdempotencyKey)
+		_, err := c.offer(shopID, body.ReturnSN, body.Amount, body.IdempotencyKey)
 		if errors.Is(err, state.ErrAlreadyDone) {
 			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
 			return
