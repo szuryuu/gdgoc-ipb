@@ -111,6 +111,22 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 		t.Fatalf("login demo: %v %v", err, resp.StatusCode)
 	}
 	cookies := resp.Cookies()
+	// Ambil shopID dari sesi untuk query DB langsung.
+	sessReq, _ := http.NewRequest("GET", srv.URL+"/api/session", nil)
+	for _, c := range cookies {
+		sessReq.AddCookie(c)
+	}
+	sessResp, err := http.DefaultClient.Do(sessReq)
+	if err != nil || sessResp.StatusCode != 200 {
+		t.Fatalf("ambil sesi: %v %v", err, sessResp.StatusCode)
+	}
+	var sessBody struct {
+		Shop struct{ ID string `json:"id"` } `json:"shop"`
+	}
+	_ = json.NewDecoder(sessResp.Body).Decode(&sessBody)
+	_ = sessResp.Body.Close()
+	shopID := sessBody.Shop.ID
+
 	req, _ := http.NewRequest("GET", srv.URL+"/api/cases", nil)
 	for _, c := range cookies {
 		req.AddCookie(c)
@@ -120,7 +136,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 	}
 
 	// Buktikan kasus R-01 mengantre untuk analisis.
-	run, err := store.New(pool).GetRun(context.Background(), store.GetRunParams{ShopID: "shop_demo_1", CaseID: "R-01"})
+	run, err := store.New(pool).GetRun(context.Background(), store.GetRunParams{ShopID: shopID, CaseID: "R-01"})
 	if err != nil || run.Status != "queued" {
 		t.Fatalf("R-01 harus queued: %v %v", run, err)
 	}
@@ -198,13 +214,13 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 	}
 	// Tiap langkah melewati status running sebelum selesai: snapshot + kejadian live sudah mencakup
 	// statusnya; pastikan tidak ada langkah berstatus kosong di database.
-	rows, _ := store.New(pool).ListTrace(context.Background(), store.ListTraceParams{ShopID: "shop_demo_1", CaseID: "R-01"})
+	rows, _ := store.New(pool).ListTrace(context.Background(), store.ListTraceParams{ShopID: shopID, CaseID: "R-01"})
 	for _, r := range rows {
 		if r.Status == "" {
 			t.Error("langkah tanpa status di database")
 		}
 	}
-	c, err := store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: "shop_demo_1", ID: "R-01"})
+	c, err := store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: shopID, ID: "R-01"})
 	if err != nil || c.Status != "needs_decision" {
 		t.Fatalf("kasus R-01: %v %v", c, err)
 	}
@@ -218,11 +234,11 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 	if r, err := http.DefaultClient.Do(req); err != nil || r.StatusCode != 202 {
 		t.Fatalf("recheck demo: %v %v", err, r.StatusCode)
 	}
-	c, err = store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: "shop_demo_1", ID: "R-01"})
+	c, err = store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: shopID, ID: "R-01"})
 	if err != nil || c.Status != "checking" || len(c.Analysis) != 0 {
 		t.Fatalf("setelah recheck: %v %v analysis=%s", c.Status, err, c.Analysis)
 	}
-	run, err = store.New(pool).GetRun(context.Background(), store.GetRunParams{ShopID: "shop_demo_1", CaseID: "R-01"})
+	run, err = store.New(pool).GetRun(context.Background(), store.GetRunParams{ShopID: shopID, CaseID: "R-01"})
 	if err != nil || run.Status != "queued" {
 		t.Fatalf("setelah recheck run: %v %v", run.Status, err)
 	}

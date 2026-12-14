@@ -101,6 +101,22 @@ func (e *env) login(t *testing.T) []*http.Cookie {
 	return rec.Result().Cookies()
 }
 
+// shopID mengembalikan ID toko dari sesi yang sedang aktif.
+func (e *env) shopID(t *testing.T, cookies []*http.Cookie) string {
+	t.Helper()
+	rec := e.do(http.MethodGet, "/api/session", cookies, false)
+	if rec.Code != 200 {
+		t.Fatalf("ambil sesi: %d %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	shop, ok := body["shop"].(map[string]any)
+	if !ok {
+		t.Fatalf("tidak ada field shop di sesi: %v", body)
+	}
+	id, _ := shop["id"].(string)
+	return id
+}
+
 // --- pemeriksa bentuk JSON: nama field dan tipe harus persis seperti docs/API.md ---
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
@@ -306,7 +322,8 @@ func TestDemoLoginSessionAndLogout(t *testing.T) {
 	body := decode(t, rec)
 	checkSession(t, body)
 	shop := body["shop"].(map[string]any)
-	if shop["id"] != "shop_demo_1" || shop["demo"] != true || shop["connected"] != true || shop["name"] != "Rumah Rapi" || shop["marketplace"] != "shopee" {
+	shopID := shop["id"].(string)
+	if !strings.HasPrefix(shopID, "shop_demo_") || shop["demo"] != true || shop["connected"] != true || shop["name"] != "Rumah Rapi" || shop["marketplace"] != "shopee" {
 		t.Errorf("toko demo salah: %v", shop)
 	}
 	if u := body["user"].(map[string]any); u["name"] != "Dewi Wulandari" || u["initials"] != "DW" {
@@ -614,8 +631,9 @@ func TestCaseThumbDoesNotFollowRedirects(t *testing.T) {
 	}
 	e := &env{h: h, pool: pool}
 	cookies := e.login(t)
-	testdb.SeedCase(t, pool, "shop_demo_1", "R-01", "1")
-	if _, err := pool.Exec(context.Background(), `UPDATE cases SET thumb_url = $1 WHERE id = 'R-01'`, redirector.URL+"/img.svg"); err != nil {
+	shopID := e.shopID(t, cookies)
+	testdb.SeedCase(t, pool, shopID, "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET thumb_url = $1 WHERE shop_id = $2 AND id = 'R-01'`, redirector.URL+"/img.svg", shopID); err != nil {
 		t.Fatal(err)
 	}
 

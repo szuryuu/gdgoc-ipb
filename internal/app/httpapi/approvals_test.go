@@ -309,11 +309,11 @@ func TestApproveWrongShop(t *testing.T) {
 	e1 := newApprovalEnv(t)
 	cookies1 := e1.login(t)
 	caseID := caseIDFromList(t, e1, cookies1)
-	apr := createApproval(t, e1, e1.login(t), caseID, "accept", nil)
+	apr := createApproval(t, e1, cookies1, caseID, "accept", nil)
 	aprID, hash := apr["id"].(string), apr["payload_hash"].(string)
 
-	// Login ke env berbeda → toko berbeda (apr milik shop_demo_1, env baru pun shop_demo_1
-	// karena demo, jadi ini tes bahwa ID approval tidak bisa ditebak saja).
+	// Login ke env berbeda → toko berbeda (tiap demo login buat shop unik, DB pun beda karena testdb.New).
+	// Verifikasi: ID approval dari toko lain tidak bisa dipakai (404).
 	// Verifikasi: setidaknya endpoint tersedia dan mengembalikan 404 jika toko tidak cocok.
 	e2 := newApprovalEnv(t)
 	cookies2 := e2.login(t)

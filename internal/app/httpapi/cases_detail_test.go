@@ -178,8 +178,9 @@ func mediaEnv(t *testing.T, client returns.Client) (*env, []*http.Cookie) {
 	}
 	e := &env{h: h, pool: pool}
 	cookies := e.login(t)
-	testdb.SeedCase(t, pool, "shop_demo_1", "R-01", "1")
-	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"besar.svg","type":"image"}]' WHERE id = 'R-01'`); err != nil {
+	shopID := e.shopID(t, cookies)
+	testdb.SeedCase(t, pool, shopID, "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"besar.svg","type":"image"}]' WHERE shop_id = $1 AND id = 'R-01'`, shopID); err != nil {
 		t.Fatal(err)
 	}
 	return e, cookies
@@ -236,8 +237,9 @@ func TestCaseMediaContentTypeFromAllowlist(t *testing.T) {
 	}
 	e := &env{h: h, pool: pool}
 	cookies := e.login(t)
-	testdb.SeedCase(t, pool, "shop_demo_1", "R-01", "1")
-	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"bottle.svg","type":"image"}]' WHERE id = 'R-01'`); err != nil {
+	shopID2 := e.shopID(t, cookies)
+	testdb.SeedCase(t, pool, shopID2, "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"bottle.svg","type":"image"}]' WHERE shop_id = $1 AND id = 'R-01'`, shopID2); err != nil {
 		t.Fatal(err)
 	}
 	rec := e.do("GET", "/api/cases/R-01/media/bottle.svg", cookies, false)
@@ -269,8 +271,9 @@ func TestCaseMediaMarketplaceError(t *testing.T) {
 	}
 	e := &env{h: h, pool: pool}
 	cookies := e.login(t)
-	testdb.SeedCase(t, pool, "shop_demo_1", "R-01", "1")
-	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"bottle.svg","type":"image"}]' WHERE id = 'R-01'`); err != nil {
+	shopID3 := e.shopID(t, cookies)
+	testdb.SeedCase(t, pool, shopID3, "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"bottle.svg","type":"image"}]' WHERE shop_id = $1 AND id = 'R-01'`, shopID3); err != nil {
 		t.Fatal(err)
 	}
 	rec := e.do("GET", "/api/cases/R-01/media/bottle.svg", cookies, false)
