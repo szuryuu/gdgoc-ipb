@@ -171,10 +171,14 @@ func Load(data []byte, now time.Time) (*Store, error) {
 	return s, nil
 }
 
-// Confirm mencatat konfirmasi retur. Panggilan pertama dengan idempotencyKey baru mengembalikan true;
-// panggilan berikutnya dengan key yang sama mengembalikan false (idempotent, tidak ada efek lagi).
+// ConfirmTx mencatat konfirmasi retur dengan urutan: commit → memori.
+// commit dipanggil saat s.mu terkunci, sebelum memori diperbarui.
+// Kalau commit gagal, memori tidak berubah dan error dikembalikan ke pemanggil.
+// commit nil berarti tanpa persistensi (pakai langsung di tes).
+// Panggilan pertama dengan idempotencyKey baru mengembalikan true;
+// panggilan berikutnya dengan key yang sama mengembalikan false (idempotent).
 // ErrAlreadyDone bila return_sn sudah ditawarkan atau dikonfirmasi dengan key berbeda.
-func (s *Store) Confirm(sn, idempotencyKey string) (bool, error) {
+func (s *Store) ConfirmTx(sn, idempotencyKey string, commit func() error) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r, ok := s.confirmed[sn]; ok {
@@ -186,13 +190,24 @@ func (s *Store) Confirm(sn, idempotencyKey string) (bool, error) {
 	if _, ok := s.offered[sn]; ok {
 		return false, ErrAlreadyDone // sudah ditawarkan
 	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return false, err // DB gagal → memori tidak berubah
+		}
+	}
 	s.confirmed[sn] = confirmedReturn{idempotencyKey: idempotencyKey, at: time.Now().Unix()}
 	s.updateReturnStatus(sn, "ACCEPTED") // pemetaan ke appStatus 'done' di casesync.go
 	return true, nil
 }
 
-// Offer mencatat tawaran refund sebagian. Idempoten untuk key yang sama.
-func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, error) {
+// Confirm adalah ConfirmTx tanpa persistensi. Dipakai langsung di tes.
+func (s *Store) Confirm(sn, idempotencyKey string) (bool, error) {
+	return s.ConfirmTx(sn, idempotencyKey, nil)
+}
+
+// OfferTx mencatat tawaran refund sebagian dengan urutan: commit → memori.
+// Lihat ConfirmTx untuk semantik commit.
+func (s *Store) OfferTx(sn string, amount int64, idempotencyKey string, commit func() error) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r, ok := s.offered[sn]; ok {
@@ -204,10 +219,20 @@ func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, err
 	if _, ok := s.confirmed[sn]; ok {
 		return false, ErrAlreadyDone
 	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return false, err // DB gagal → memori tidak berubah
+		}
+	}
 	s.offered[sn] = offeredReturn{idempotencyKey: idempotencyKey, amount: amount, at: time.Now().Unix()}
 	// Status REQUESTED dipertahankan: pembeli belum membalas tawaran.
 	// Aplikasi sudah mengatur status 'waiting_buyer' di DB, dan sync REQUESTED menjaga statusnya.
 	return true, nil
+}
+
+// Offer adalah OfferTx tanpa persistensi. Dipakai langsung di tes.
+func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, error) {
+	return s.OfferTx(sn, amount, idempotencyKey, nil)
 }
 
 // updateReturnStatus memperbarui status retur; harus dipanggil saat mu terkunci.

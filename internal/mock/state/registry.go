@@ -23,6 +23,11 @@ type offeredJSON struct {
 }
 
 // Registry mengelola satu *Store per toko marketplace dengan persistensi opsional ke Postgres.
+//
+// Urutan persistensi (DB-first): Confirm/Offer menulis ke mock.shop_state terlebih dahulu
+// dalam satu upsert atomik, lalu baru memperbarui memori. Kalau upsert gagal, memori tidak
+// berubah dan error dikembalikan ke pemanggil. Respons HTTP dikirim setelah commit selesai.
+//
 // Thread-safe.
 type Registry struct {
 	mu     sync.Mutex
@@ -112,59 +117,70 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	}
 }
 
-// snapshot membuat salinan confirmed/offered dari store tanpa menulis.
-func (r *Registry) snapshot(s *Store) (map[string]confirmedJSON, map[string]offeredJSON) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	conf := make(map[string]confirmedJSON, len(s.confirmed))
-	off := make(map[string]offeredJSON, len(s.offered))
-	for k, v := range s.confirmed {
-		conf[k] = confirmedJSON{K: v.idempotencyKey, At: v.at}
-	}
-	for k, v := range s.offered {
-		off[k] = offeredJSON{K: v.idempotencyKey, Amt: v.amount, At: v.at}
-	}
-	return conf, off
-}
-
-// persistToDB menyimpan state ke mock.shop_state (upsert).
-func (r *Registry) persistToDB(shopID string, conf map[string]confirmedJSON, off map[string]offeredJSON) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	confJSON, _ := json.Marshal(conf)
-	offJSON, _ := json.Marshal(off)
-	_, _ = r.pool.Exec(ctx, `
+// upsertConfirmedEntry atomically adds one confirmed entry to mock.shop_state.
+// Dipanggil saat s.mu terkunci (dari dalam ConfirmTx via commit func).
+func (r *Registry) upsertConfirmedEntry(ctx context.Context, shopID, returnSN, idempotencyKey string) error {
+	at := time.Now().Unix()
+	entryJSON, _ := json.Marshal(confirmedJSON{K: idempotencyKey, At: at})
+	_, err := r.pool.Exec(ctx, `
 		INSERT INTO mock.shop_state (marketplace_shop_id, confirmed, offered)
-		VALUES ($1, $2, $3)
+		VALUES ($1, jsonb_build_object($2::text, $3::jsonb), '{}'::jsonb)
 		ON CONFLICT (marketplace_shop_id) DO UPDATE
-			SET confirmed = $2, offered = $3, updated_at = now()
-	`, shopID, confJSON, offJSON)
+			SET confirmed = mock.shop_state.confirmed || jsonb_build_object($2::text, $3::jsonb),
+				updated_at = now()
+	`, shopID, returnSN, entryJSON)
+	return err
 }
 
-// Confirm mengonfirmasi retur untuk toko dan menyimpan ke DB.
+// upsertOfferedEntry atomically adds one offered entry to mock.shop_state.
+// Dipanggil saat s.mu terkunci (dari dalam OfferTx via commit func).
+func (r *Registry) upsertOfferedEntry(ctx context.Context, shopID, returnSN string, amount int64, idempotencyKey string) error {
+	at := time.Now().Unix()
+	entryJSON, _ := json.Marshal(offeredJSON{K: idempotencyKey, Amt: amount, At: at})
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO mock.shop_state (marketplace_shop_id, confirmed, offered)
+		VALUES ($1, '{}'::jsonb, jsonb_build_object($2::text, $3::jsonb))
+		ON CONFLICT (marketplace_shop_id) DO UPDATE
+			SET offered = mock.shop_state.offered || jsonb_build_object($2::text, $3::jsonb),
+				updated_at = now()
+	`, shopID, returnSN, entryJSON)
+	return err
+}
+
+// Confirm mengonfirmasi retur untuk toko.
+// DB-first: upsert ke mock.shop_state, lalu perbarui memori.
+// Kalau upsert gagal, memori tidak berubah.
 func (r *Registry) Confirm(shopID, returnSN, idempotencyKey string) (bool, error) {
 	r.mu.Lock()
 	s := r.storeFor(shopID)
 	r.mu.Unlock()
 
-	newEntry, err := s.Confirm(returnSN, idempotencyKey)
-	if err == nil && r.pool != nil && shopID != "" {
-		conf, off := r.snapshot(s)
-		r.persistToDB(shopID, conf, off)
+	var commit func() error
+	if r.pool != nil && shopID != "" {
+		commit = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return r.upsertConfirmedEntry(ctx, shopID, returnSN, idempotencyKey)
+		}
 	}
-	return newEntry, err
+	return s.ConfirmTx(returnSN, idempotencyKey, commit)
 }
 
-// Offer mencatat tawaran refund sebagian untuk toko dan menyimpan ke DB.
+// Offer mencatat tawaran refund sebagian untuk toko.
+// DB-first: upsert ke mock.shop_state, lalu perbarui memori.
+// Kalau upsert gagal, memori tidak berubah.
 func (r *Registry) Offer(shopID, returnSN string, amount int64, idempotencyKey string) (bool, error) {
 	r.mu.Lock()
 	s := r.storeFor(shopID)
 	r.mu.Unlock()
 
-	newEntry, err := s.Offer(returnSN, amount, idempotencyKey)
-	if err == nil && r.pool != nil && shopID != "" {
-		conf, off := r.snapshot(s)
-		r.persistToDB(shopID, conf, off)
+	var commit func() error
+	if r.pool != nil && shopID != "" {
+		commit = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return r.upsertOfferedEntry(ctx, shopID, returnSN, amount, idempotencyKey)
+		}
 	}
-	return newEntry, err
+	return s.OfferTx(returnSN, amount, idempotencyKey, commit)
 }

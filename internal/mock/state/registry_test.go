@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"os"
 	"testing"
@@ -110,6 +111,65 @@ func firstReturnSN(t *testing.T, r *state.Registry, shopID string) string {
 		t.Fatal("tidak ada retur di store")
 	}
 	return list[0].ReturnSN
+}
+
+// TestConfirmTxDBFailureDoesNotMutateMemory: kegagalan commit tidak mengubah state memori.
+func TestConfirmTxDBFailureDoesNotMutateMemory(t *testing.T) {
+	data := seedData(t)
+	s, err := state.Load(data, time.Unix(1_800_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.Returns(0, 1)
+	if len(list) == 0 {
+		t.Fatal("tidak ada retur di seed")
+	}
+	sn := list[0].ReturnSN
+
+	// Simulasikan kegagalan DB: commit selalu error.
+	dbFail := func() error { return errors.New("simulated DB error") }
+	_, err = s.ConfirmTx(sn, "key-fail", dbFail)
+	if err == nil {
+		t.Fatal("harus error kalau commit gagal")
+	}
+
+	// Memori tidak boleh berubah: status masih REQUESTED.
+	det, found := s.Detail(sn)
+	if !found {
+		t.Fatal("retur tidak ditemukan")
+	}
+	if det.Status == "ACCEPTED" {
+		t.Error("status berubah ke ACCEPTED padahal DB gagal")
+	}
+
+	// Confirm berikutnya tanpa commit harus berhasil (key berbeda, belum pernah confirmed).
+	newEntry, err := s.Confirm(sn, "key-ok")
+	if !newEntry || err != nil {
+		t.Errorf("Confirm setelah kegagalan DB: new=%v err=%v", newEntry, err)
+	}
+}
+
+// TestOfferTxDBFailureDoesNotMutateMemory: kegagalan commit pada Offer tidak mengubah memori.
+func TestOfferTxDBFailureDoesNotMutateMemory(t *testing.T) {
+	data := seedData(t)
+	s, err := state.Load(data, time.Unix(1_800_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.Returns(0, 1)
+	sn := list[0].ReturnSN
+
+	dbFail := func() error { return errors.New("simulated DB error") }
+	_, err = s.OfferTx(sn, 50000, "offer-fail", dbFail)
+	if err == nil {
+		t.Fatal("harus error kalau commit gagal")
+	}
+
+	// Confirm harus masih bisa dilakukan (Offer tidak tersimpan di memori).
+	newEntry, err := s.Confirm(sn, "confirm-after-failed-offer")
+	if !newEntry || err != nil {
+		t.Errorf("Confirm setelah Offer gagal: new=%v err=%v", newEntry, err)
+	}
 }
 
 // TestRegistryTwoShopsIsolated: dua toko tidak berbagi state.
