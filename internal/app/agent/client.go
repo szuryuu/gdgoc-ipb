@@ -41,18 +41,39 @@ func (g *Gemini) Generate(ctx context.Context, model string, contents []*genai.C
 // kasus tetap checking dan dijadwalkan ulang, bukan gagal merah.
 var ErrQuotaExhausted = errors.New("kuota model penuh, dicoba lagi nanti")
 
-// IsQuotaError mengenali 429/RESOURCE_EXHAUSTED dari SDK Gemini.
-// shortcut: SDK tidak meneruskan header Retry-After pada error, jadi backoff memakai jitter; kalau
-// Retry-After muncul di pesan, honor saja tidak bisa — cukup aman untuk free tier dengan backoff 1/2/4 dtk.
+// IsQuotaError mengenali 429/RESOURCE_EXHAUSTED dari SDK Gemini. SDK bisa mengembalikan APIError
+// sebagai nilai (bukan penunjuk) di jalur tertentu, yang tidak dikenali errors.As — jadi teks juga diperiksa.
 func IsQuotaError(err error) bool {
-	var apiErr *genai.APIError
-	if !errors.As(err, &apiErr) {
+	if err == nil {
 		return false
 	}
-	if apiErr.Code == 429 || strings.Contains(apiErr.Status, "RESOURCE_EXHAUSTED") || strings.Contains(apiErr.Message, "RESOURCE_EXHAUSTED") {
-		return true
+	var apiErr *genai.APIError
+	if errors.As(err, &apiErr) {
+		if apiErr.Code == 429 || strings.Contains(apiErr.Status, "RESOURCE_EXHAUSTED") {
+			return true
+		}
 	}
-	return false
+	s := err.Error()
+	return strings.Contains(s, "RESOURCE_EXHAUSTED") || strings.Contains(s, "Error 429")
+}
+
+// retryAfter membaca Retry-After dari detail error Gemini (google.rpc.RetryInfo retryDelay, mis. "22s").
+func retryAfter(err error) time.Duration {
+	var apiErr *genai.APIError
+	if !errors.As(err, &apiErr) {
+		return 0
+	}
+	for _, d := range apiErr.Details {
+		if t, _ := d["@type"].(string); !strings.Contains(t, "RetryInfo") {
+			continue
+		}
+		if rd, ok := d["retryDelay"].(string); ok {
+			if dur, err := time.ParseDuration(rd); err == nil && dur > 0 {
+				return dur
+			}
+		}
+	}
+	return 0
 }
 
 // quotaDelay menghitung jadwal ulang setelah kuota habis: 1, 2, 4, 8 menit ... maksimal 10 menit, dengan jitter.

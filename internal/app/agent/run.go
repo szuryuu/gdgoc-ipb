@@ -244,10 +244,11 @@ func pgint4(n int32) pgtype.Int4 {
 // --- ambil data (tahap 1) ---
 
 type caseData struct {
-	detail   returns.ReturnDetail
-	order    orders.Order
-	evidence map[string][]byte
-	hashes   map[string]string // nama berkas -> sha256 hex isi
+	detail     returns.ReturnDetail
+	order      orders.Order
+	evidence   map[string][]byte
+	hashes     map[string]string // nama berkas -> sha256 hex isi
+	videoReady bool              // false sampai slice 3b mengisi video packing
 }
 
 // fetchData mengambil detail retur, pesanan, dan isi berkas bukti dari marketplace sambil menulis
@@ -374,7 +375,7 @@ func contentHash(d *caseData, model string) string {
 // --- pemeriksaan (tahap 2: loop tool model) ---
 
 func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.Observation, error) {
-	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence})
+	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence, VideoReady: d.videoReady})
 	decls := make([]*genai.FunctionDeclaration, 0, len(ts))
 	byName := map[string]tools.Tool{}
 	for _, t := range ts {
@@ -424,7 +425,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		calls := functionCalls(resp)
 		if len(calls) == 0 {
 			text := responseText(resp)
-			obs, perr := parseObservation(text)
+			obs, perr := parseObservation(text, d.videoReady)
 			if perr == nil {
 				if validationRetry {
 					analyzeStep.Result = sp("Jawaban pertama tidak sesuai skema; jawaban kedua dipakai.")
@@ -566,6 +567,9 @@ func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, conten
 	for attempt := 0; attempt <= MaxQuotaRetries; attempt++ {
 		if attempt > 0 {
 			delay := quotaDelay(attempt-1, a.backoffBase())
+			if ra := retryAfter(lastErr); ra > delay {
+				delay = ra // hormati Retry-After dari marketplace model
+			}
 			a.log().Warn("gemini kuota penuh, coba lagi", "case", r.caseID, "attempt", attempt, "delay", delay)
 			a.sleep(delay)
 		}

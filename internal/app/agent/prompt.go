@@ -12,7 +12,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v1"
+const PromptVersion = "prompt-v2"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ReturJaga yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -31,6 +31,7 @@ BAHASA TEMUAN:
 - Bahasa Indonesia, faktual, tidak menuduh ("pembeli berbohong" dilarang).
 - Tanpa kata "agen" atau "AI", tanpa "pasti", tanpa "dijamin".
 - side: "buyer" bila menguatkan klaim pembeli, "seller" bila menguatkan posisi penjual, "neutral" bila netral.
+- Video packing yang TIDAK tersedia adalah fakta netral, bukan bukti yang menguatkan sisi mana pun: beri side "neutral".
 - clarity: "high" bila terlihat jelas, "medium" cukup jelas, "low" kurang jelas.
 - confidence 0-1: keyakinanmu pada keseluruhan pembacaan bukti.`
 
@@ -107,8 +108,23 @@ func validateObservation(o rules.Observation) error {
 	return nil
 }
 
+// guardVideo mengamankan temuan model: selama video packing belum tersedia, temuan bersumber "video packing"
+// tidak boleh menguatkan sisi mana pun — kalimat "video tidak tersedia" bukan bukti (dulu sempat membuat
+// saran banding hanya karena model salah memberi side=seller dengan clarity high).
+func guardVideo(obs *rules.Observation, videoReady bool) {
+	if videoReady {
+		return
+	}
+	for i := range obs.Findings {
+		f := &obs.Findings[i]
+		if strings.Contains(strings.ToLower(f.Source), "video packing") {
+			f.Side = "neutral"
+		}
+	}
+}
+
 // parseObservation membaca JSON dari jawaban model dan memvalidasinya.
-func parseObservation(text string) (rules.Observation, error) {
+func parseObservation(text string, videoReady bool) (rules.Observation, error) {
 	var o rules.Observation
 	if err := json.Unmarshal([]byte(text), &o); err != nil {
 		return rules.Observation{}, fmt.Errorf("bukan JSON: %w", err)
@@ -119,6 +135,7 @@ func parseObservation(text string) (rules.Observation, error) {
 	for i := range o.Findings {
 		o.Findings[i].Text = sanitizeText(o.Findings[i].Text)
 	}
+	guardVideo(&o, videoReady)
 	return o, nil
 }
 

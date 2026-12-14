@@ -407,14 +407,14 @@ func TestInjectionIgnored(t *testing.T) {
 func TestConflictingExplanationDiscarded(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
-	h.seedCase("R-01", "MISSING_ITEM", 89000, "tutupnya tidak ada", evidenceImg)
+	h.seedCase("R-01", "NONRECEIPT", 112000, "paketnya tidak sampai", evidenceImg)
 	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
 		switch n {
 		case 1:
-			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "tutup masuk kardus", Source: "video packing 0:14", Clarity: "high"})), nil
+			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "kurir mencatat paket terkirim", Source: "foto serah terima kurir", Clarity: "high"})), nil
 		default:
-			// Aturan memutuskan "dispute"; model malah menyarankan partial -> dibuang.
-			return genText(explJSON("partial", "Tawarkan refund sebagian saja, lebih aman. Bukti video ada.")), nil
+			// Aturan memutuskan "dispute" (R5); model malah menyarankan partial -> dibuang.
+			return genText(explJSON("partial", "Tawarkan refund sebagian saja, lebih aman. Ada foto serah terima.")), nil
 		}
 	}
 	h.run()
@@ -426,7 +426,7 @@ func TestConflictingExplanationDiscarded(t *testing.T) {
 	}
 	var analysis map[string]any
 	_ = json.Unmarshal(c.Analysis, &analysis)
-	if got := analysis["verdict"].(map[string]any)["text"]; got != templateExplanation("dispute", 89000) {
+	if got := analysis["verdict"].(map[string]any)["text"]; got != templateExplanation("dispute", 112000) {
 		t.Errorf("penjelasan %q, mau template", got)
 	}
 }
@@ -672,5 +672,51 @@ func TestClaimRunOneAtATime(t *testing.T) {
 	// Hanya dua baris yang diklaim; klaim ketiga kosong.
 	if _, err := s.ClaimRun(context.Background()); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("klaim ketiga: %v, mau antrean kosong", err)
+	}
+}
+
+// "Video packing tidak tersedia" bukan bukti seller: temuan itu dipaksa netral supaya aturan
+// tidak menyarankan banding hanya karena model salah memberi side=seller.
+func TestMissingVideoNotSellerEvidence(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "MISSING_ITEM", 96000, "gelasnya cuma 5", evidenceImg)
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genText(obsJSON(0.9,
+				rules.Finding{Side: "buyer", Text: "foto memperlihatkan 5 gelas", Source: "foto.svg", Clarity: "high"},
+				rules.Finding{Side: "seller", Text: "video packing tidak tersedia", Source: "video packing", Clarity: "high"})), nil
+		default:
+			return genText(explJSON("partial", "Foto pembeli memperlihatkan 5 gelas, dan tidak ada video packing untuk membuktikan isinya. Menawarkan refund sebagian paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	var sugg map[string]string
+	_ = json.Unmarshal(h.getCase("R-01").Suggestion, &sugg)
+	if sugg["option"] != "partial" {
+		t.Errorf("saran %q, mau partial (video hilang bukan bukti seller)", sugg["option"])
+	}
+}
+
+// SDK kadang mengembalikan APIError sebagai NILAI (bukan penunjuk), yang lolos dari errors.As:
+// penggolongan kuota harus tetap mengenalinya lewat teks, dan Retry-After dari detail dipakai.
+func TestQuotaErrorValueAndRetryAfter(t *testing.T) {
+	valueErr := genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED", Message: "quota exceeded"}
+	if !IsQuotaError(valueErr) {
+		t.Error("APIError nilai (bukan penunjuk) tidak dikenali sebagai kuota")
+	}
+	ptrErr := &genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED",
+		Details: []map[string]any{
+			{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "22s"},
+		}}
+	if !IsQuotaError(ptrErr) {
+		t.Error("APIError penunjuk tidak dikenali sebagai kuota")
+	}
+	if got := retryAfter(ptrErr); got != 22*time.Second {
+		t.Errorf("retryAfter %v, mau 22s", got)
+	}
+	if retryAfter(valueErr) != 0 {
+		t.Error("retryAfter tanpa detail harus 0")
 	}
 }
