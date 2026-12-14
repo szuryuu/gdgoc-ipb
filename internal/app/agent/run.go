@@ -397,6 +397,8 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	rounds := 0
 	validationRetry := false
 	seenCalls := map[string]tools.Result{} // panggilan identik tidak diulang dalam satu pemeriksaan
+	// buyerFiles melacak berkas yang dibuka via open_buyer_evidence; pemiliknya ditentukan tool, bukan model.
+	buyerFiles := map[string]bool{}
 	for {
 		// Langkah analisis menandai putaran model yang sedang berjalan (SSE: Berjalan -> Selesai/Gagal).
 		started := a.now()
@@ -428,6 +430,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			text := responseText(resp)
 			obs, perr := parseObservation(text, d.videoReady)
 			if perr == nil {
+				enforceEvidenceOwnership(&obs, buyerFiles)
 				if validationRetry {
 					analyzeStep.Result = sp("Jawaban pertama tidak sesuai skema; jawaban kedua dipakai.")
 				}
@@ -457,6 +460,12 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		// Jalankan tool yang diminta model, catat tiap panggilan sebagai langkah trace.
 		frParts := make([]*genai.Part, 0, len(calls))
 		for _, call := range calls {
+			// Lacak berkas bukti pembeli: pemilik ditentukan dari tool, bukan dari klasifikasi model.
+			if call.Name == "evidence.open_buyer_evidence" {
+				if name, _ := call.Args["name"].(string); name != "" {
+					buyerFiles[name] = true
+				}
+			}
 			t, ok := byName[call.Name]
 			if !ok {
 				frParts = append(frParts, genai.NewPartFromFunctionResponse(call.Name, map[string]any{"error": "tool tidak dikenal"}))

@@ -16,3 +16,10 @@ TRUNCATE case_trace;
 UPDATE cases
     SET status = 'checking', suggestion = NULL, analysis = NULL, check_error = NULL
 WHERE marketplace_status = 'REQUESTED';
+
+-- Buat run baru langsung setelah reset supaya kasus tidak terjebak checking tanpa antrean.
+-- ON CONFLICT DO UPDATE memastikan run yang sudah ada (mis. setelah restart) dikembalikan ke queued.
+INSERT INTO agent_runs (shop_id, case_id)
+SELECT shop_id, id FROM cases WHERE marketplace_status = 'REQUESTED' AND status = 'checking'
+ON CONFLICT (shop_id, case_id) DO UPDATE
+    SET status = 'queued', attempt = 0, next_at = NULL, error = NULL, started_at = NULL, finished_at = NULL;

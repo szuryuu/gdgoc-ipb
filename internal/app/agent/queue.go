@@ -29,6 +29,9 @@ func NewQueue(a *Analyzer) *Queue {
 // Run mengklaim dan menjalankan kasus yang mengantre sampai ctx selesai. Sekali-sekali memindai toko
 // yang belum dibuka antarmukanya (webhook menyusul): kasus checking selalu masuk antrean, idempoten.
 func (q *Queue) Run(ctx context.Context) {
+	// Penyembuhan saat startup: kasus checking tanpa run aktif (mis. setelah demo-reset + restart)
+	// langsung diantrekan tanpa menunggu ticker 30 detik.
+	q.enqueueAll(ctx)
 	rescan := time.NewTicker(30 * time.Second)
 	defer rescan.Stop()
 	for {

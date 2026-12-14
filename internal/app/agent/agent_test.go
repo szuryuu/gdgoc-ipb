@@ -823,3 +823,132 @@ func TestExplanationWrongAmountDiscarded(t *testing.T) {
 		t.Fatal("nilai barang penuh di penjelasan partial harus ditolak")
 	}
 }
+
+// TestRestartMidAnalysis: kasus checking tanpa run (seperti setelah demo-reset + restart app)
+// diambil oleh Enqueue dan diproses sampai selesai; tidak perlu menunggu ticker 30 detik.
+func TestRestartMidAnalysis(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	// Simulasi kondisi setelah demo-reset: tidak ada run di agent_runs.
+	// seedCase TIDAK membuat run; Enqueue yang seharusnya dijalankan saat startup.
+	ctx := context.Background()
+
+	// Verifikasi belum ada run sebelum Enqueue.
+	if _, err := store.New(h.pool).GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-01"}); err == nil {
+		t.Fatal("run tidak boleh ada sebelum Enqueue")
+	}
+
+	// Enqueue (setara startup enqueueAll): membuat run baru untuk kasus checking tanpa run.
+	h.q.Enqueue(ctx, h.shop)
+
+	run, err := store.New(h.pool).GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil {
+		t.Fatalf("run harus dibuat setelah Enqueue: %v", err)
+	}
+	if run.Status != "queued" {
+		t.Fatalf("run.Status %s, mau queued", run.Status)
+	}
+
+	// Setelah Enqueue, kasus bisa diproses normal.
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n == 1 {
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto.svg", Clarity: "high"})), nil
+		}
+		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+	}
+	h.q.claimAndRun(ctx)
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision setelah pemulihan restart", got)
+	}
+}
+
+// TestCacheHitAfterReset: setelah demo-reset (kasus kembali ke checking, agent_runs dikosongkan),
+// pemeriksaan ulang harus menggunakan cache tanpa memanggil model lagi.
+func TestCacheHitAfterReset(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n == 1 {
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto.svg", Clarity: "high"})), nil
+		}
+		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status awal %s, mau needs_decision", got)
+	}
+	if fm.calls() != 2 {
+		t.Fatalf("panggilan model pertama: %d, mau 2", fm.calls())
+	}
+
+	// Simulasi demo-reset: kosongkan agent_runs dan kembalikan kasus ke checking.
+	ctx := context.Background()
+	_, err := h.pool.Exec(ctx, "TRUNCATE agent_runs")
+	if err != nil {
+		t.Fatalf("truncate agent_runs: %v", err)
+	}
+	q := store.New(h.pool)
+	if err := q.ResetCaseToChecking(ctx, store.ResetCaseToCheckingParams{ShopID: h.shop, ID: "R-01"}); err != nil {
+		t.Fatalf("reset kasus: %v", err)
+	}
+	if got := h.getCase("R-01").Status; got != "checking" {
+		t.Fatalf("status sesudah reset %s, mau checking", got)
+	}
+
+	// Enqueue (startup / demo-reset SQL) → worker → cache hit → tidak ada panggilan model baru.
+	h.q.Enqueue(ctx, h.shop)
+	callsBefore := fm.calls()
+	h.q.claimAndRun(ctx)
+
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status sesudah cache hit %s, mau needs_decision", got)
+	}
+	if fm.calls() != callsBefore {
+		t.Errorf("model dipanggil %d kali sesudah cache hit, mau 0", fm.calls()-callsBefore)
+	}
+}
+
+// TestBuyerEvidenceOwnershipEnforced: model mengklaim foto pembeli sebagai bukti seller (bug R-01),
+// tetapi enforceEvidenceOwnership mengoreksi sisi berdasarkan tool yang membukanya.
+func TestBuyerEvidenceOwnershipEnforced(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			// Model membuka foto.svg lewat tool bukti pembeli.
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "foto.svg"}), nil
+		case 2:
+			// Bug R-01: model mengklaim foto pembeli sebagai bukti seller (side: "seller").
+			return genText(obsJSON(0.9,
+				rules.Finding{Side: "seller", Text: "foto menunjukkan kemasan utuh", Source: "foto.svg", Clarity: "high"},
+			)), nil
+		default:
+			// Setelah enforcement: foto.svg adalah buyer, clarity high → strongBuyer → R1 → accept.
+			return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	c := h.getCase("R-01")
+	if c.Status != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", c.Status)
+	}
+	// Saran harus accept (foto.svg diperlakukan sebagai bukti pembeli, bukan seller).
+	var sugg map[string]string
+	_ = json.Unmarshal(c.Suggestion, &sugg)
+	if sugg["option"] != "accept" {
+		t.Errorf("saran %q, mau accept (foto pembeli diperlakukan sebagai bukti pembeli setelah enforcement)", sugg["option"])
+	}
+	// Findings di analysis harus menyimpan sisi yang sudah dikoreksi.
+	var analysis map[string]any
+	_ = json.Unmarshal(c.Analysis, &analysis)
+	for _, raw := range analysis["findings"].([]any) {
+		f := raw.(map[string]any)
+		if f["source"] == "foto.svg" && f["side"] == "seller" {
+			t.Error("foto.svg adalah bukti pembeli; side tidak boleh seller setelah enforcement")
+		}
+	}
+}

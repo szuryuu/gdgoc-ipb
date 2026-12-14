@@ -61,11 +61,15 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	// Cache berdasarkan isi kasus (bukan toko): kasus identik memakai hasil yang sama tanpa panggilan model.
 	if cached, err := q.GetAnalysisCache(ctx, hash); err == nil {
 		a.log().Info("cache dipakai", "case", caseID, "model", a.ModelName)
-		if err := a.applyCache(ctx, r, q, cached.Analysis, c); err != nil {
+		cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c)
+		if cerr != nil {
 			a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa dipakai.")
 			return
 		}
-		_ = q.FinishRun(ctx, store.FinishRunParams{ShopID: shopID, CaseID: caseID, Status: "done", InputHash: pgtext(hash), Model: pgtext(a.ModelName)})
+		if err := a.commitCaseResult(ctx, c, cachedAnalysis, dec, verdictText, hash, shopID, caseID); err != nil {
+			a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa disimpan.")
+			return
+		}
 		r.publish(events.Event{Type: "done", Data: map[string]string{"status": "needs_decision"}})
 		return
 	}
@@ -92,11 +96,10 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	verdictText := a.explain(r, d, obs, dec)
 
 	analysis := a.composeAnalysis(c, d, obs, dec, verdictText)
-	if err := a.writeResult(ctx, q, c, analysis, dec, verdictText, hash); err != nil {
+	if err := a.commitCaseResult(ctx, c, analysis, dec, verdictText, hash, shopID, caseID); err != nil {
 		a.failCase(ctx, q, shopID, caseID, "Hasil pemeriksaan tidak bisa disimpan.")
 		return
 	}
-	_ = q.FinishRun(ctx, store.FinishRunParams{ShopID: shopID, CaseID: caseID, Status: "done", InputHash: pgtext(hash), Model: pgtext(a.ModelName)})
 	r.publish(events.Event{Type: "done", Data: map[string]string{"status": "needs_decision"}})
 	a.log().Info("pemeriksaan selesai", "case", caseID, "saran", dec.Option, "confidence", dec.Confidence)
 }
@@ -233,23 +236,42 @@ func suggestionFromDecision(dec rules.Decision, verdictText string) json.RawMess
 	return b
 }
 
-// writeResult menyimpan hasil pemeriksaan: analysis, suggestion, status needs_decision, dan langkah
-// case_steps warisan (tahap 1-3) supaya CaseDetail.steps tetap sesuai kontrak.
-func (a *Analyzer) writeResult(ctx context.Context, q *store.Queries, c store.Case, analysis json.RawMessage, dec rules.Decision, verdictText, hash string) error {
+// commitCaseResult menyimpan hasil pemeriksaan dan menandai run selesai dalam satu transaksi.
+// Cache kanonis ditulis dulu di luar transaksi (idempoten; aman diulang jika transaksi gagal).
+func (a *Analyzer) commitCaseResult(ctx context.Context, c store.Case, analysis json.RawMessage, dec rules.Decision, verdictText, hash, shopID, caseID string) error {
 	suggestion := suggestionFromDecision(dec, verdictText)
-	if err := q.SetCaseAnalysis(ctx, store.SetCaseAnalysisParams{
+	// Cache kanonis untuk toko lain dengan kasus identik (di luar transaksi, ON CONFLICT DO NOTHING).
+	if hash != "" {
+		q := store.New(a.Pool)
+		if canonical, err := canonicalAnalysis(analysis, c.ID); err == nil {
+			_ = q.PutAnalysisCache(ctx, store.PutAnalysisCacheParams{
+				ContentHash: hash, Analysis: canonical, Model: a.ModelName,
+				RulesVersion: rules.Version, PromptVersion: PromptVersion,
+			})
+		}
+	}
+	// Status kasus dan status run berubah dalam satu transaksi: invariant "checking ↔ ada run aktif".
+	tx, err := a.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	txq := store.New(tx)
+	if err := txq.SetCaseAnalysis(ctx, store.SetCaseAnalysisParams{
 		ShopID: c.ShopID, ID: c.ID, Status: "needs_decision", Suggestion: suggestion, Analysis: analysis,
 	}); err != nil {
 		return err
 	}
-	// Cache kanonis untuk toko lain dengan kasus identik: media diganti nama berkas, bukan URL.
-	canonical, err := canonicalAnalysis(analysis, c.ID)
-	if err == nil {
-		_ = q.PutAnalysisCache(ctx, store.PutAnalysisCacheParams{
-			ContentHash: hash, Analysis: canonical, Model: a.ModelName, RulesVersion: rules.Version, PromptVersion: PromptVersion,
-		})
+	if err := txq.FinishRun(ctx, store.FinishRunParams{
+		ShopID: shopID, CaseID: caseID, Status: "done",
+		InputHash: pgtext(hash), Model: pgtext(a.ModelName),
+	}); err != nil {
+		return err
 	}
-	return a.writeLegacySteps(ctx, q, c)
+	if err := a.writeLegacySteps(ctx, txq, c); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // canonicalAnalysis mengganti URL media (/api/cases/ID/media/nama) dengan nama berkas supaya bisa dipakai
@@ -286,41 +308,38 @@ func materializeAnalysis(analysis json.RawMessage, caseID string) (json.RawMessa
 	return json.Marshal(out)
 }
 
-// applyCache menulis hasil tersimpan (cache) ke kasus tanpa panggilan model, dengan langkah trace jujur.
-func (a *Analyzer) applyCache(ctx context.Context, r *runner, q *store.Queries, cached json.RawMessage, c store.Case) error {
-	analysis, err := materializeAnalysis(cached, c.ID)
+// applyCache mempersiapkan data dari hasil tersimpan dan menulis langkah trace; tanpa menulis ke
+// tabel cases atau agent_runs (dilakukan oleh pemanggil via commitCaseResult agar satu transaksi).
+func (a *Analyzer) applyCache(ctx context.Context, r *runner, cached json.RawMessage, c store.Case) (analysis json.RawMessage, dec rules.Decision, verdictText string, err error) {
+	analysis, err = materializeAnalysis(cached, c.ID)
 	if err != nil {
-		return err
+		return
 	}
 	var parsed map[string]any
-	if err := json.Unmarshal(analysis, &parsed); err != nil {
-		return err
+	if err = json.Unmarshal(analysis, &parsed); err != nil {
+		return
 	}
-	dec := decisionFromAnalysis(parsed)
+	dec = decisionFromAnalysis(parsed)
 	if dec.Option == "" {
-		return errors.New("cache tidak memuat saran")
+		err = errors.New("cache tidak memuat saran")
+		return
 	}
-	verdictText := ""
 	if v, ok := parsed["verdict"].(map[string]any); ok {
 		verdictText, _ = v["text"].(string)
 	}
+	now := a.now()
 	step := TraceStep{Round: 1, Stage: 2, Step: r.nextStep(2), Kind: "analyze", Status: "done",
 		Label: "Pakai hasil pemeriksaan tersimpan", Tool: sp("analysis.cache"),
 		Result: sp("Isi kasusnya sama persis dengan yang sudah diperiksa, jadi hasil tersimpan dipakai tanpa membaca ulang.")}
-	now := a.now()
 	step.StartedAt, step.FinishedAt = &now, &now
-	if err := r.step(step); err != nil {
-		return err
-	}
+	_ = r.step(step)
 	// Tahap 3 tetap tampil di linimasa: pilihan dihitung dari hasil tersimpan, tanpa panggilan model.
 	calc := TraceStep{Round: 1, Stage: 3, Step: r.nextStep(3), Kind: "analyze", Status: "done",
 		Label: "Hitung pilihan dari hasil tersimpan", Tool: sp("options.calculate"),
 		Result: sp("Saran, rugi tiap pilihan, dan ringkasannya diambil dari hasil tersimpan.")}
 	calc.StartedAt, calc.FinishedAt = &now, &now
-	if err := r.step(calc); err != nil {
-		return err
-	}
-	return a.writeResult(ctx, q, c, analysis, dec, verdictText, "")
+	_ = r.step(calc)
+	return
 }
 
 // decisionFromAnalysis membaca saran dari blok verdict analysis (cache), untuk menyusun suggestion.

@@ -12,7 +12,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v3"
+const PromptVersion = "prompt-v4"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ReturJaga yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -111,21 +111,47 @@ func validateObservation(o rules.Observation) error {
 }
 
 // guardVideo mengamankan temuan model: selama video packing belum tersedia, temuan bersumber "video packing"
-// tidak boleh menguatkan sisi mana pun — kalimat "video tidak tersedia" bukan bukti (dulu sempat membuat
-// saran banding hanya karena model salah memberi side=seller dengan clarity high).
+// yang mengklaim mendukung satu sisi dibuang (model tidak mungkin melihat sesuatu yang tidak ada).
+// Temuan netral tentang ketidaktersediaan video tetap disimpan karena memang faktual.
 func guardVideo(obs *rules.Observation, videoReady bool) {
 	if videoReady {
 		return
 	}
+	kept := obs.Findings[:0]
+	for _, f := range obs.Findings {
+		if strings.Contains(strings.ToLower(f.Source), "video packing") && f.Side != "neutral" {
+			// Buang: model mengklaim video mendukung satu sisi padahal video tidak tersedia.
+			continue
+		}
+		kept = append(kept, f)
+	}
+	obs.Findings = kept
+}
+
+// enforceEvidenceOwnership memastikan pemilik bukti ditentukan dari tool, bukan dari model.
+// Berkas yang dibuka via evidence.open_buyer_evidence adalah milik pembeli; model tidak boleh
+// mengklaim berkas itu sebagai bukti seller. Pemilik ditentukan kode Go, bukan klasifikasi model.
+func enforceEvidenceOwnership(obs *rules.Observation, buyerFiles map[string]bool) {
+	if len(buyerFiles) == 0 {
+		return
+	}
 	for i := range obs.Findings {
 		f := &obs.Findings[i]
-		if strings.Contains(strings.ToLower(f.Source), "video packing") {
-			f.Side = "neutral"
+		if f.Side != "seller" {
+			continue
+		}
+		for name := range buyerFiles {
+			if strings.Contains(f.Source, name) {
+				// Berkas pembeli: sisi tidak boleh seller, koreksi ke buyer.
+				f.Side = "buyer"
+				break
+			}
 		}
 	}
 }
 
-// parseObservation membaca JSON dari jawaban model dan memvalidasinya.
+// parseObservation membaca JSON dari jawaban model, memvalidasi, dan mengamankan temuan video.
+// enforceEvidenceOwnership dipanggil terpisah oleh pemanggil yang tahu tool mana yang dipakai.
 func parseObservation(text string, videoReady bool) (rules.Observation, error) {
 	var o rules.Observation
 	if err := json.Unmarshal([]byte(text), &o); err != nil {
