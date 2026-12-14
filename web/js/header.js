@@ -10,11 +10,11 @@ export function mountHeader() {
     ${brand()}
     <nav class="nav" aria-label="Menu utama">
       <a href="#/antrean" data-nav="q"><span class="long">Antrean retur</span><span class="short">Antrean</span> <span class="cnt" id="navCnt" hidden></span></a>
-      <a href="#/unggah" data-nav="u"><span class="long">Unggah packing</span><span class="short">Unggah</span></a>
-      <a href="#/riwayat" data-nav="h">Riwayat</a>
+      <a href="#/unggah" data-nav="u"><span class="long">Unggah packing</span><span class="short">Unggah</span><span class="soon" id="navUplSoon" hidden>Segera</span></a>
+      <a href="#/riwayat" data-nav="h">Riwayat<span class="soon" id="navHistSoon" hidden>Segera</span></a>
     </nav>
     <div class="right">
-      <a class="tg" id="hTg" href="#/telegram" hidden></a>
+      <a class="tg" id="hTg" hidden></a>
       <div class="bell">
         <button type="button" class="bellBtn" id="bellBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bellPop" aria-label="Notifikasi">${I('bell')}<span class="bellCnt" id="bellCnt" hidden></span></button>
         <div class="bellPop" id="bellPop" role="menu" hidden>
@@ -28,7 +28,7 @@ export function mountHeader() {
         <div class="pop" id="pop" role="menu" hidden>
           <div class="who"><b id="popName"></b><small id="popMail"></small></div>
           <a href="#/hubungkan" role="menuitem">${I('store')}Toko terhubung<span class="sub" id="popShop"></span></a>
-          <a href="#/telegram" role="menuitem">${I('bell')}Notifikasi Telegram<span class="sub" id="popTg"></span></a>
+          <a href="#/telegram" id="popTgItem" role="menuitem">${I('send')}Notifikasi Telegram<span class="sub" id="popTg"></span></a>
           <button type="button" id="popGuide" role="menuitem">${I('eye')}Lihat panduan</button>
           <button type="button" id="popInst" role="menuitem">${I('phone')}Pasang di HP</button>
           <button type="button" id="popOut" role="menuitem">${I('logout')}Keluar</button>
@@ -90,11 +90,50 @@ export function updateHeader(path = '') {
   $('#popName').textContent = s.user.name;
   $('#popMail').textContent = s.user.email;
   $('#popShop').textContent = s.shop.connected ? 'Shopee' : 'Belum';
-  $('#popTg').textContent = s.telegram.connected ? 'Aktif' : 'Belum';
   const tg = $('#hTg');
-  tg.hidden = false;
-  tg.className = 'tg' + (s.telegram.connected ? '' : ' off');
-  tg.innerHTML = s.telegram.connected ? '<span class="dot"></span>Notifikasi Telegram aktif' : `${I('bell')}Hubungkan Telegram`;
+  const tgDis = (store.caps || {}).telegram === false;
+  if (tgDis) {
+    // Telegram belum aktif: tampilkan item tapi tidak bisa diklik.
+    tg.hidden = false;
+    tg.removeAttribute('href');
+    tg.setAttribute('aria-disabled', 'true');
+    tg.className = 'tg off';
+    tg.innerHTML = `${I('send')}Hubungkan Telegram<span class="soon">Segera</span>`;
+  } else {
+    tg.hidden = false;
+    tg.setAttribute('href', '#/telegram');
+    tg.removeAttribute('aria-disabled');
+    tg.className = 'tg' + (s.telegram.connected ? '' : ' off');
+    tg.innerHTML = s.telegram.connected ? '<span class="dot"></span>Notifikasi Telegram aktif' : `${I('send')}Hubungkan Telegram`;
+  }
+
+  // Telegram menu item
+  const tgItem = $('#popTgItem');
+  if (tgItem) {
+    if (tgDis) {
+      tgItem.setAttribute('aria-disabled', 'true');
+      $('#popTg').textContent = 'Segera';
+    } else {
+      tgItem.removeAttribute('aria-disabled');
+      $('#popTg').textContent = s.telegram.connected ? 'Aktif' : 'Belum';
+    }
+  }
+
+  // Nav items: upload & history
+  const uplDis = (store.caps || {}).upload === false;
+  const histDis = (store.caps || {}).history === false;
+  const setNavDis = (sel, disabled) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    if (disabled) { el.setAttribute('aria-disabled', 'true'); el.setAttribute('tabindex', '-1'); }
+    else { el.removeAttribute('aria-disabled'); el.removeAttribute('tabindex'); }
+  };
+  setNavDis('.nav a[data-nav="u"]', uplDis);
+  setNavDis('.nav a[data-nav="h"]', histDis);
+  const navUplSoon = $('#navUplSoon');
+  const navHistSoon = $('#navHistSoon');
+  if (navUplSoon) navUplSoon.hidden = !uplDis;
+  if (navHistSoon) navHistSoon.hidden = !histDis;
 
   document.querySelectorAll('.nav a').forEach(a => a.removeAttribute('aria-current'));
   const key = path.startsWith('/kasus') || path === '/antrean' ? 'q' : path === '/unggah' ? 'u' : path === '/riwayat' ? 'h' : '';

@@ -66,7 +66,9 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .nav a{display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--muted);text-decoration:none;font-size:var(--text-sm);font-weight:600;box-shadow:inset 0 -2px 0 transparent;white-space:nowrap}
 .nav a:hover{color:var(--ink)}
 .nav a[aria-current=page]{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.nav a[aria-disabled=true]{opacity:.45;pointer-events:none;cursor:default}
 .nav .short{display:none}
+.soon{font-size:var(--text-xs);font-weight:400;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
 .nav .cnt{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--yelTint);color:var(--yelT);font-size:var(--text-xs);display:grid;place-items:center}
 .bell{position:relative}
 .bellBtn{position:relative;width:40px;height:40px;border-radius:999px;border:0;background:none;display:grid;place-items:center;cursor:pointer}
@@ -102,7 +104,9 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .pop .who b{display:block;font-size:var(--text-sm)}.pop .who small{color:var(--muted);font-size:var(--text-xs)}
 .pop a,.pop button{display:flex;width:100%;gap:10px;align-items:center;padding:10px 12px;border:0;background:none;border-radius:4px;color:var(--n800);font-size:var(--text-sm);text-decoration:none;text-align:left}
 .pop a:hover,.pop button:hover{background:var(--sunk)}
+.pop a[aria-disabled=true],.pop button[aria-disabled=true]{opacity:.45;pointer-events:none;cursor:default}
 .pop .sub{margin-left:auto;font-size:var(--text-xs);color:var(--muted)}
+.tg[aria-disabled=true]{opacity:.45;pointer-events:none;cursor:default}
 @media(max-width:1100px){.tg{display:none}}
 @media(max-width:640px){:root{--hdr-h:56px}body[data-layout=auth] .brand b,body[data-layout=focus] .brand b{display:inline}.bar .in{padding:0 14px;gap:8px}.brand b{display:none}.nav{margin-left:0}.nav a{padding:0 8px}.nav .long{display:none}.nav .short{display:inline}.bell{position:static}.bellPop{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:70vh;overflow:auto;border-radius:16px 16px 0 0;padding:12px 8px 8px;z-index:var(--z-sheet)}.bpList{max-height:none}}
 

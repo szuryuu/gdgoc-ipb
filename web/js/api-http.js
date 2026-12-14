@@ -31,6 +31,7 @@ async function req(method, path, body) {
 export const httpApi = {
   mode: 'http',
 
+  capabilities: () => req('GET', '/api/capabilities'),
   session: () => req('GET', '/api/session'),
   demoLogin: () => req('POST', '/api/session/demo'),
   googleLoginUrl: () => '/auth/google/start',

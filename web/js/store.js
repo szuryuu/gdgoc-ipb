@@ -1,9 +1,10 @@
-// Keadaan bersama: sesi dan ringkasan kasus (dipakai header untuk jumlah dan peringatan).
-export const store = { session: null, cases: null };
+// Keadaan bersama: sesi, ringkasan kasus, dan kapabilitas fitur.
+export const store = { session: null, cases: null, caps: null };
 const listeners = new Set();
 
 export function setSession(s) { store.session = s; emit(); }
 export function setCases(c) { store.cases = c; emit(); }
+export function setCaps(c) { store.caps = c; emit(); }
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() { listeners.forEach(fn => fn(store)); }
 

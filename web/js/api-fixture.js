@@ -204,6 +204,9 @@ function applyApproval(ap, c) {
 export const fixtureApi = {
   mode: 'fixture',
 
+  // Di mode fixture semua fitur aktif.
+  capabilities: async () => ({ connect: true, telegram: true, approvals: true, history: true, upload: true }),
+
   async session() {
     await latency();
     if (on('offline')) throw new ApiError('network', 'Tidak bisa terhubung ke server.', { status: 0, retryable: true });

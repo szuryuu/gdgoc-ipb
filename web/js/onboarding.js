@@ -124,6 +124,7 @@ const STEPS = [
   },
   {
     title: 'Rekam video packing',
+    capability: 'upload',   // lewati kalau fitur upload belum aktif
     body: 'Sambungkan video packing ke nomor pesanan. Kalau nanti ada retur, video ini jadi bukti.',
     before: async () => {
       location.hash = '#/antrean';
@@ -387,6 +388,9 @@ export async function startOnboarding({ reset = false } = {}) {
   if (!uid) return;   // belum masuk
   running = true;
   plan = STEPS.slice();
+  // Buang langkah yang fiturnya belum aktif.
+  const caps = store.caps || {};
+  plan = plan.filter(s => !s.capability || caps[s.capability] !== false);
   i = 0;
   currentEls = [];
   prevFocus = document.activeElement;

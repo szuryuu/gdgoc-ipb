@@ -1,6 +1,6 @@
 import { api } from './api.js';
-import { $, $$, I, timeLeft, modal, toast, closeModal, loadError } from './ui.js';
-import { store, setSession, subscribe } from './store.js';
+import { $, $$, I, timeLeft, modal, toast, closeModal, loadError, stateBlock } from './ui.js';
+import { store, setSession, setCaps, subscribe } from './store.js';
 import { mountHeader, updateHeader } from './header.js';
 import * as queueView from './views/queue.js';
 import * as caseView from './views/case.js';
@@ -15,14 +15,15 @@ import { PRODUCT_NAME } from './brand.js';
 import { autoStartIfNeeded } from './onboarding.js';
 
 // layout: app = header + footer, focus = tanpa header (onboarding), auth = halaman masuk
+// capability: nama fitur di store.caps; kalau false, tampilkan halaman "Segera hadir".
 const ROUTES = [
   { re: /^\/antrean$/, view: queueView, layout: 'app', title: 'Antrean retur' },
   { re: /^\/kasus\/([A-Za-z0-9-]+)$/, view: caseView, layout: 'app', title: 'Kasus' },
-  { re: /^\/unggah$/, view: uploadView, layout: 'app', title: 'Unggah video packing' },
-  { re: /^\/riwayat$/, view: historyView, layout: 'app', title: 'Riwayat keputusan' },
+  { re: /^\/unggah$/, view: uploadView, layout: 'app', title: 'Unggah video packing', capability: 'upload' },
+  { re: /^\/riwayat$/, view: historyView, layout: 'app', title: 'Riwayat keputusan', capability: 'history' },
   { re: /^\/masuk$/, view: loginView, layout: 'auth', title: 'Masuk', public: true },
   { re: /^\/hubungkan$/, view: connectView, layout: 'focus', title: 'Hubungkan toko', allowUnconnected: true },
-  { re: /^\/telegram$/, view: telegramView, layout: 'focus', title: 'Notifikasi Telegram' },
+  { re: /^\/telegram$/, view: telegramView, layout: 'focus', title: 'Notifikasi Telegram', capability: 'telegram' },
   { re: /^\/kondisi$/, view: conditionsView, layout: 'app', title: 'Daftar kondisi antarmuka', public: true, fixtureOnly: true }
 ];
 
@@ -87,8 +88,14 @@ async function loadSession() {
   }
 }
 
+async function loadCaps() {
+  try { setCaps(await api.capabilities()); }
+  catch (e) { setCaps({}); }  // gagal: anggap semua fitur belum aktif
+}
+
 export async function route() {
   const seq = ++renderSeq;
+  const appDiv = $('#app');
   if (cleanup) { try { cleanup(); } catch (e) { /* abaikan */ } cleanup = null; }
   closeModal();
 
@@ -111,6 +118,21 @@ export async function route() {
   }
   if (r && r.layout === 'app' && !r.public && store.session && !store.session.shop.connected) return go('/hubungkan', true);
 
+  // Fitur belum aktif: tampilkan "Segera hadir" daripada halaman yang akan error.
+  const caps = store.caps || {};
+  if (r && r.capability && caps[r.capability] === false) {
+    setLayout(store.session ? 'app' : 'focus');
+    document.title = `Segera hadir · ${PRODUCT_NAME}`;
+    updateHeader(path);
+    appDiv.removeAttribute('aria-busy');
+    appDiv.innerHTML = `<div class="cx">${stateBlock({
+      icon: 'info',
+      title: 'Segera hadir',
+      actions: '<a class="btn pri" href="#/antrean">Kembali ke antrean</a>'
+    })}</div>`;
+    return;
+  }
+
   const view = r ? r.view : notFoundView;
   setLayout(r ? r.layout : (store.session ? 'app' : 'focus'));
   document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · ${PRODUCT_NAME}`;
@@ -122,21 +144,20 @@ export async function route() {
     onCleanup: fn => { const prev = cleanup; cleanup = () => { if (prev) prev(); fn(); }; }
   };
   try { scrollTo(0, 0); } catch (e) { /* jsdom */ }
-  const app = $('#app');
-  app.removeAttribute('aria-busy');
+  appDiv.removeAttribute('aria-busy');
   try {
-    await view.render(ctx, app);
+    await view.render(ctx, appDiv);
   } catch (e) {
     if (seq !== renderSeq) return;
     if (handleError(e)) return;
     console.error(e);
-    app.innerHTML = `<div class="cx">${loadError(e, 'viewRetry')}</div>`;
+    appDiv.innerHTML = `<div class="cx">${loadError(e, 'viewRetry')}</div>`;
     const retry = $('#viewRetry');
     if (retry) retry.addEventListener('click', route);
   }
   if (seq === renderSeq) {
     if (path === '/antrean') autoStartIfNeeded();
-    const h1 = app.querySelector('h1');
+    const h1 = appDiv.querySelector('h1');
     if (h1 && document.activeElement === document.body) { h1.setAttribute('tabindex', '-1'); }
   }
 }
@@ -182,7 +203,7 @@ async function boot() {
   const foot = $('#footDev');
   if (foot && api.mode === 'fixture') foot.hidden = false;
 
-  await loadSession();
+  await Promise.all([loadSession(), loadCaps()]);
   addEventListener('hashchange', route);
   await route();
   setInterval(tick, 30000);
