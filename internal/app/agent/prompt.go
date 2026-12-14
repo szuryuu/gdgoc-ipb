@@ -154,11 +154,13 @@ type explainResponse struct {
 }
 
 // optionKeyword adalah kata yang wajib muncul di penjelasan untuk tiap pilihan; dipakai memeriksa
-// bahwa penjelasan tidak bertentangan dengan keputusan aturan.
-var optionKeyword = map[string]string{
-	"accept":  "terima",
-	"partial": "refund",
-	"dispute": "banding",
+// bahwa penjelasan tidak bertentangan dengan keputusan aturan. "setuju" menutupi "disetujui" yang
+// sering dipakai model untuk "terima"; "sebagian"/"tawar" untuk refund; "banding" untuk sengketa.
+// optionKeywords: kata apa pun dalam daftar memenuhi syarat pilihan itu.
+var optionKeywords = map[string][]string{
+	"accept":  {"terima", "setuju"},
+	"partial": {"refund", "sebagian", "tawar"},
+	"dispute": {"banding"},
 }
 
 // templateExplanation dipakai kalau penjelasan model tidak sah (bertentangan dengan aturan, terlalu
@@ -187,11 +189,21 @@ func validateExplanation(resp explainResponse, decided string) error {
 	if n := strings.Count(text, ".") + strings.Count(text, "!") + strings.Count(text, "?"); n > 3 {
 		return fmt.Errorf("penjelasan lebih dari 3 kalimat")
 	}
-	kw, ok := optionKeyword[decided]
-	if !ok || !strings.Contains(strings.ToLower(text), kw) {
-		return fmt.Errorf("penjelasan tidak menyebut pilihan %s", decided)
+	keys, ok := optionKeywords[decided]
+	if !ok {
+		return fmt.Errorf("pilihan %s tidak dikenal", decided)
 	}
 	low := strings.ToLower(text)
+	hit := false
+	for _, kw := range keys {
+		if strings.Contains(low, kw) {
+			hit = true
+			break
+		}
+	}
+	if !hit {
+		return fmt.Errorf("penjelasan tidak menyebut pilihan %s", decided)
+	}
 	if !strings.Contains(low, "foto") && !strings.Contains(low, "video") && !strings.Contains(low, "bukti") {
 		return fmt.Errorf("penjelasan tidak menyebut buktinya")
 	}

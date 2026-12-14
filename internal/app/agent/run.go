@@ -690,6 +690,10 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 	}
 	if verr := validateExplanation(out, dec.Option); verr != nil {
 		a.log().Warn("penjelasan model dibuang", "case", r.caseID, "err", verr)
+		step.Status = "done"
+		step.Result = sp("Penjelasan model tidak sesuai, dipakai teks baku.")
+		step.Confidence = sp(dec.Confidence)
+		r.step(step)
 		return templateExplanation(dec.Option, casePrice(d))
 	}
 	step.Status = "done"
