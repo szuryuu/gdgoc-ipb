@@ -39,7 +39,7 @@ type Deps struct {
 	ReturnsFor         func(marketplaceShopID string) returns.Client // klien marketplace per toko
 	MarketplaceBaseURL string                                        // thumb hanya diambil dari host ini
 	MarketplaceShopID  string                                        // tidak dipakai lagi untuk demo; tetap ada untuk compat
-	WebAPIMode         string // "http" atau "fixture"
+	WebAPIMode         string                                        // "http" atau "fixture"
 	SessionSecret      string
 	SecureCookies      bool
 	Log                *slog.Logger

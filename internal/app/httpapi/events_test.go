@@ -121,7 +121,9 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 		t.Fatalf("ambil sesi: %v %v", err, sessResp.StatusCode)
 	}
 	var sessBody struct {
-		Shop struct{ ID string `json:"id"` } `json:"shop"`
+		Shop struct {
+			ID string `json:"id"`
+		} `json:"shop"`
 	}
 	_ = json.NewDecoder(sessResp.Body).Decode(&sessBody)
 	_ = sessResp.Body.Close()

@@ -27,8 +27,8 @@ type offeredJSON struct {
 type Registry struct {
 	mu     sync.Mutex
 	stores map[string]*Store
-	seed   []byte          // JSON dari seed/cases.json; dipakai untuk tiap toko baru
-	pool   *pgxpool.Pool   // nil = tidak ada persistensi (tes)
+	seed   []byte        // JSON dari seed/cases.json; dipakai untuk tiap toko baru
+	pool   *pgxpool.Pool // nil = tidak ada persistensi (tes)
 	now    func() time.Time
 }
 

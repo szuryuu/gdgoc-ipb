@@ -28,7 +28,9 @@ import (
 
 // sessionBody is a local type alias for decoding session responses in tests.
 type sessionBody struct {
-	Shop struct{ ID string `json:"id"` } `json:"shop"`
+	Shop struct {
+		ID string `json:"id"`
+	} `json:"shop"`
 }
 
 // newDemoIsoEnv membuat lingkungan tes dengan TTL pendek dan verifier sungguhan.
