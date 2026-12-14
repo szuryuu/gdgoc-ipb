@@ -101,25 +101,37 @@ func traceStepFromRow(r store.CaseTrace) map[string]any {
 		"round": r.Round, "stage": r.Stage, "step": r.Step, "attempt": r.Attempt, "kind": r.Kind, "status": r.Status,
 		"label": r.Label,
 	}
-	set := func(k string, v *string) {
-		if v != nil {
-			out[k] = *v
-		}
-	}
 	if r.StartedAt != nil {
 		out["started_at"] = r.StartedAt.UTC().Format(time.RFC3339)
 	}
 	if r.FinishedAt != nil {
 		out["finished_at"] = r.FinishedAt.UTC().Format(time.RFC3339)
 	}
-	set("tool", &r.Tool.String)
-	set("params_ringkas", &r.ParamsRingkas.String)
-	set("result_ringkas", &r.ResultRingkas.String)
-	set("payload_hash", &r.PayloadHash.String)
-	set("gate", &r.Gate.String)
-	set("confidence", &r.Confidence.String)
-	set("status_text", &r.StatusText.String)
-	set("catatan", &r.Catatan.String)
+	// Kolom opsional: null bila kosong, sesuai kontrak (bukan string kosong).
+	if r.Tool.Valid {
+		out["tool"] = r.Tool.String
+	}
+	if r.ParamsRingkas.Valid {
+		out["params_ringkas"] = r.ParamsRingkas.String
+	}
+	if r.ResultRingkas.Valid {
+		out["result_ringkas"] = r.ResultRingkas.String
+	}
+	if r.PayloadHash.Valid {
+		out["payload_hash"] = r.PayloadHash.String
+	}
+	if r.Gate.Valid {
+		out["gate"] = r.Gate.String
+	}
+	if r.Confidence.Valid {
+		out["confidence"] = r.Confidence.String
+	}
+	if r.StatusText.Valid {
+		out["status_text"] = r.StatusText.String
+	}
+	if r.Catatan.Valid {
+		out["catatan"] = r.Catatan.String
+	}
 	if r.InputTokens.Valid {
 		out["input_tokens"] = r.InputTokens.Int32
 	}

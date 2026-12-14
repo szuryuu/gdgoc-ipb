@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genai"
@@ -642,5 +643,34 @@ func TestThoughtSignatureEchoedBack(t *testing.T) {
 	h.run()
 	if got := h.getCase("R-01").Status; got != "needs_decision" {
 		t.Fatalf("status %s, mau needs_decision", got)
+	}
+}
+
+// ClaimRun mengklaim tepat SATU kasus per pernyataan: dua kasus mengantre tidak boleh mulai bersama
+// (regresi: planner PostgreSQL meratakan IN (SELECT ... LIMIT 1) dan mengklaim semua baris sekaligus).
+func TestClaimRunOneAtATime(t *testing.T) {
+	fm := &fakeModel{script: func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto.svg", Clarity: "high"})), nil
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.seedCase("R-02", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	s := store.New(h.pool)
+
+	first, err := s.ClaimRun(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.ClaimRun(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.CaseID == second.CaseID {
+		t.Fatalf("dua klaim mengembalikan kasus yang sama: %s", first.CaseID)
+	}
+	// Hanya dua baris yang diklaim; klaim ketiga kosong.
+	if _, err := s.ClaimRun(context.Background()); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("klaim ketiga: %v, mau antrean kosong", err)
 	}
 }

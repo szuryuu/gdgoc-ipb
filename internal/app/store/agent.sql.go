@@ -15,11 +15,11 @@ import (
 
 const claimRun = `-- name: ClaimRun :one
 UPDATE agent_runs SET status = 'running', started_at = now()
-WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
-  AND (shop_id, case_id) IN (
-      SELECT shop_id, case_id FROM agent_runs
-      WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
-      ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+WHERE ctid = (
+    SELECT ctid FROM agent_runs
+    WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
+    ORDER BY created_at LIMIT 1
+    FOR UPDATE SKIP LOCKED)
 RETURNING shop_id, case_id, attempt
 `
 
@@ -29,6 +29,9 @@ type ClaimRunRow struct {
 	Attempt int32
 }
 
+// ClaimRun: klaim SATU kasus dari antrean. Memakai ctid, bukan IN (SELECT ... LIMIT 1):
+// planner PostgreSQL boleh meratakan subkueri IN dan mengabaikan LIMIT-nya, yang membuat satu
+// pernyataan mengklaim SEMUA baris sekaligus (dua kasus mulai bersama, satu menggantung running).
 func (q *Queries) ClaimRun(ctx context.Context) (ClaimRunRow, error) {
 	row := q.db.QueryRow(ctx, claimRun)
 	var i ClaimRunRow

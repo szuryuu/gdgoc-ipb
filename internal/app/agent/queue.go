@@ -2,7 +2,10 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"returjaga/internal/app/store"
 )
@@ -71,8 +74,10 @@ func (q *Queue) RunOne(ctx context.Context) bool {
 func (q *Queue) claimAndRun(ctx context.Context) bool {
 	row, err := store.New(q.Pool).ClaimRun(ctx)
 	if err != nil {
-		q.log().Warn("klaim antrean", "err", err)
-		return false
+		if !errors.Is(err, pgx.ErrNoRows) {
+			q.log().Warn("klaim antrean", "err", err)
+		}
+		return false // antrean kosong
 	}
 	if row.ShopID == "" {
 		return false

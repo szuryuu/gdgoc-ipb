@@ -96,8 +96,8 @@ type TraceStep struct {
 func (s TraceStep) MarshalJSON() ([]byte, error) {
 	out := map[string]any{
 		"round": s.Round, "stage": s.Stage, "step": s.Step, "attempt": s.Attempt, "kind": s.Kind, "status": s.Status,
-		"started_at": iso(s.StartedAt), "finished_at": iso(s.FinishedAt), "label": s.Label, "tool": s.Tool,
-		"params_ringkas": s.Params, "result_ringkas": s.Result, "payload_hash": s.PayloadHash,
+		"started_at": iso(s.StartedAt), "finished_at": iso(s.FinishedAt), "label": s.Label, "tool": nullable(s.Tool),
+		"params_ringkas": nullable(s.Params), "result_ringkas": nullable(s.Result), "payload_hash": nullable(s.PayloadHash),
 	}
 	if s.Gate != nil {
 		out["gate"] = *s.Gate
@@ -118,6 +118,14 @@ func (s TraceStep) MarshalJSON() ([]byte, error) {
 		out["output_tokens"] = *s.OutputTokens
 	}
 	return json.Marshal(out)
+}
+
+// nullable: penunjuk ke string kosong menjadi null (kontrak: kolom opsional null, bukan "").
+func nullable(s *string) any {
+	if s == nil || *s == "" {
+		return nil
+	}
+	return *s
 }
 
 func iso(t *time.Time) *string {
@@ -641,7 +649,7 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 		Price:    casePrice(d),
 	}
 	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: explainUserPrompt(req)}}}}
-	step := TraceStep{Round: 1, Stage: 3, Step: r.nextStep(3), Kind: "analyze",
+	step := TraceStep{Round: 1, Stage: 3, Step: r.nextStep(3), Kind: "analyze", Attempt: r.attempt,
 		Label: "Tulis ringkasan saran", Tool: sp("model.explain")}
 	resp, err := a.callModel(r, cfg, contents, "explain", &step)
 	if err != nil {
