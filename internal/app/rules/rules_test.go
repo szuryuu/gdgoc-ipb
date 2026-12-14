@@ -61,8 +61,11 @@ func TestR1DamagedBuyerStrong(t *testing.T) {
 
 // R2: MISSING_ITEM + seller kuat -> banding.
 func TestR2MissingItemSellerStrong(t *testing.T) {
+	// R2 hanya aktif bila video packing tersedia: tanpa video, banding MISSING_ITEM tidak ada bukti.
 	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1})
-	assertDecision(t, "R2", d, "dispute", "high")
+	assertDecision(t, "R2 tanpa video -> jatuh ke R11", d, "partial", "low")
+	d = Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true})
+	assertDecision(t, "R2 dengan video", d, "dispute", "high")
 }
 
 // R3/R4: WRONG_SIZE -> terima.

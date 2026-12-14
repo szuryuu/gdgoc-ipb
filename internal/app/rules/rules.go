@@ -126,7 +126,7 @@ func Evaluate(o Observation, c Case) Decision {
 	switch {
 	case c.ReasonCode == "ITEM_DAMAGED" && strongBuyer: // R1
 		option, confidence = optAccept, confFor(strongSeller)
-	case c.ReasonCode == "MISSING_ITEM" && strongSeller: // R2
+	case c.ReasonCode == "MISSING_ITEM" && strongSeller && c.VideoAvailable: // R2: video packing wajib
 		option, confidence = optDispute, "high"
 	case c.ReasonCode == "WRONG_SIZE" && strongSeller: // R3
 		option, confidence = optAccept, "high"
