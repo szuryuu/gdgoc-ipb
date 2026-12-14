@@ -1,0 +1,754 @@
+// Handler persetujuan G1 (gerbang keputusan seller):
+//
+//	POST /api/cases/{id}/approvals        – siapkan persetujuan (hash + TTL)
+//	POST /api/approvals/{id}/approve      – setujui dan kirim ke marketplace
+//	POST /api/approvals/{id}/cancel       – batalkan
+//	GET  /api/audit                       – riwayat keputusan
+//
+// Prinsip keamanan (PRD §9.4):
+//
+//	– payload_hash disimpan di DB; isi yang dikirim ke marketplace HARUS cocok.
+//	– Dua klik approve bersamaan: hanya satu berhasil (UPDATE atomic status → 'sending').
+//	– Marketplace dipanggil dengan idempotency key (approval_id); retry aman.
+//	– Kalau marketplace gagal: status kembali ke 'failed' (seller bisa mencoba lagi).
+//	– 'sent' adalah terminal: tidak bisa disetujui ulang.
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"returjaga/internal/app/approval"
+	"returjaga/internal/app/auth"
+	"returjaga/internal/app/events"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/store"
+)
+
+// --- helper ---
+
+// randID menghasilkan ID pendek (apr_xxxx atau aud_xxxx): prefix + 8 hex char.
+func randID(prefix string) string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return prefix + hex.EncodeToString(b)
+}
+
+func ptrStr(s string) *string { return &s }
+
+// pgtext membungkus string menjadi pgtype.Text Valid.
+func pgtext(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+
+// pgint8 membungkus int64 menjadi pgtype.Int8 Valid.
+func pgint8(n int64) pgtype.Int8 { return pgtype.Int8{Int64: n, Valid: true} }
+
+// nowUTC mengembalikan waktu sekarang di UTC, menggunakan s.Now jika tersedia.
+func (s *server) nowUTC() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// --- createApproval: POST /api/cases/{id}/approvals ---
+
+type createApprovalReq struct {
+	Option   string `json:"option"`
+	Amount   *int64 `json:"amount"`
+	Revision int32  `json:"revision"`
+}
+
+// approvalResp adalah ApprovalRequest di docs/API.md.
+type approvalResp struct {
+	ID           string          `json:"id"`
+	Gate         string          `json:"gate"`
+	Title        string          `json:"title"`
+	Calls        []approval.Call `json:"calls"`
+	Effect       string          `json:"effect"`
+	Irreversible bool            `json:"irreversible"`
+	Amount       *int64          `json:"amount"`
+	PayloadHash  string          `json:"payload_hash"`
+	ExpiresAt    string          `json:"expires_at"`
+}
+
+func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	ctx := r.Context()
+	caseID := r.PathValue("id")
+
+	var req createApprovalReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "Body tidak valid.", false)
+		return
+	}
+
+	// G2 dan G3 belum diimplementasikan di slice ini.
+	if req.Option == "dispute" || req.Option == "accept_offer" {
+		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
+		return
+	}
+	if req.Option != "accept" && req.Option != "partial" {
+		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "option tidak valid.", false)
+		return
+	}
+
+	q := store.New(s.Pool)
+	c, err := q.GetCase(ctx, store.GetCaseParams{ShopID: sess.Shop.ID, ID: caseID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "Kasus tidak ditemukan.", false)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "baca kasus", err)
+		return
+	}
+
+	if c.Status != "needs_decision" {
+		writeError(w, http.StatusConflict, "case_changed", "Kasus tidak lagi membutuhkan keputusan.", false)
+		return
+	}
+	if c.Revision != req.Revision {
+		writeError(w, http.StatusConflict, "case_changed", "Kasus berubah sejak saran ini dibuat. Muat ulang untuk melihat data terbaru.", false)
+		return
+	}
+
+	// Validasi amount untuk partial.
+	var amount *int64
+	if req.Option == "partial" {
+		if req.Amount == nil || *req.Amount < 1 || *req.Amount >= c.ItemPrice {
+			msg := fmt.Sprintf("Nominal harus antara Rp1 dan Rp%d.", c.ItemPrice-1)
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+				"error": map[string]any{"code": "invalid_input", "message": msg, "retryable": false, "field": "amount"},
+			})
+			return
+		}
+		amount = req.Amount
+	}
+
+	// Bangun calls dan hash.
+	var calls []approval.Call
+	var title, effect string
+	var irreversible bool
+
+	switch req.Option {
+	case "accept":
+		calls = []approval.Call{{
+			Endpoint: "returns.confirm",
+			Args:     map[string]any{"return_sn": c.ReturnSn},
+		}}
+		title = fmt.Sprintf("Terima retur untuk %s?", c.ItemName)
+		effect = "Dana dikembalikan ke pembeli. Barang retur dikirim ke kamu."
+		irreversible = true
+	case "partial":
+		calls = []approval.Call{{
+			Endpoint: "returns.offer",
+			Args:     map[string]any{"return_sn": c.ReturnSn, "amount": *amount},
+		}}
+		title = fmt.Sprintf("Tawarkan refund Rp%s untuk retur %s?", formatRp(*amount), c.ItemName)
+		effect = "Pembeli akan menerima atau menolak tawaran ini."
+		irreversible = false
+	}
+
+	hash := approval.Hash(req.Option, c.ReturnSn, amount, calls)
+	callsJSON, _ := json.Marshal(calls)
+	now := s.nowUTC()
+	ttl := s.ApprovalTTL
+	if ttl <= 0 {
+		ttl = 30 * time.Minute
+	}
+	expiresAt := now.Add(ttl)
+	aprID := randID("apr_")
+
+	// Batalkan approval lama yang masih pending/failed untuk kasus ini.
+	if err := q.CancelPendingApprovalsForCase(ctx, sess.Shop.ID, caseID, aprID); err != nil {
+		s.serverError(w, "batalkan approval lama", err)
+		return
+	}
+
+	gate := "G1"
+	amountPG := pgtype.Int8{}
+	if amount != nil {
+		amountPG = pgint8(*amount)
+	}
+	if err := q.CreateApproval(ctx, store.CreateApprovalParams{
+		ID: aprID, ShopID: sess.Shop.ID, CaseID: caseID, Option: req.Option, Gate: gate,
+		Title: title, Effect: effect, Irreversible: irreversible, Amount: amountPG,
+		Calls: callsJSON, CaseRevision: c.Revision, PayloadHash: hash, ExpiresAt: expiresAt,
+	}); err != nil {
+		s.serverError(w, "buat approval", err)
+		return
+	}
+
+	// Tulis langkah trace stage 4 (Keputusanmu) dengan status 'waiting'.
+	s.writeTraceStep(ctx, sess.Shop.ID, caseID, traceStepInput{
+		stage: 4, kind: "decision", status: "waiting",
+		label: labelForOption(req.Option),
+		gate:  &gate,
+	})
+
+	resp := approvalResp{
+		ID: aprID, Gate: gate, Title: title, Calls: calls, Effect: effect,
+		Irreversible: irreversible, Amount: amount, PayloadHash: hash,
+		ExpiresAt: expiresAt.Format(time.RFC3339),
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// formatRp memformat angka rupiah dengan pemisah ribuan (sederhana, tanpa locale library).
+func formatRp(n int64) string {
+	s := fmt.Sprintf("%d", n)
+	out := make([]byte, 0, len(s)+len(s)/3)
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out = append(out, '.')
+		}
+		out = append(out, byte(c))
+	}
+	return string(out)
+}
+
+func labelForOption(option string) string {
+	switch option {
+	case "accept":
+		return "Keputusanmu: Terima retur"
+	case "partial":
+		return "Keputusanmu: Tawarkan refund sebagian"
+	case "dispute":
+		return "Keputusanmu: Ajukan banding"
+	case "accept_offer":
+		return "Keputusanmu: Setujui tawaran balik"
+	}
+	return "Keputusanmu"
+}
+
+func actionForOption(option string) string {
+	switch option {
+	case "accept":
+		return "Terima retur"
+	case "partial":
+		return "Tawarkan refund sebagian"
+	case "dispute":
+		return "Ajukan banding"
+	case "accept_offer":
+		return "Setujui tawaran balik"
+	}
+	return option
+}
+
+// --- approve: POST /api/approvals/{id}/approve ---
+
+type approveReq struct {
+	PayloadHash string `json:"payload_hash"`
+}
+
+func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	ctx := r.Context()
+	aprID := r.PathValue("id")
+
+	var req approveReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.PayloadHash == "" {
+		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "payload_hash wajib ada.", false)
+		return
+	}
+
+	now := s.nowUTC()
+	q := store.New(s.Pool)
+
+	// Ambil approval terlebih dahulu untuk verifikasi payload_hash dan status.
+	apr, err := q.GetApproval(ctx, store.GetApprovalParams{ID: aprID, ShopID: sess.Shop.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "Persetujuan tidak ditemukan.", false)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "baca approval", err)
+		return
+	}
+
+	// Periksa kedaluwarsa pada tingkat approval.
+	if now.After(apr.ExpiresAt) || apr.Status == "expired" {
+		writeError(w, http.StatusConflict, "approval_expired", "Persetujuan sudah kedaluwarsa.", false)
+		return
+	}
+	// Approval yang sudah dikirim tidak bisa disetujui lagi.
+	if apr.Status == "sent" {
+		writeError(w, http.StatusConflict, "approval_used", "Persetujuan sudah dipakai.", false)
+		return
+	}
+	// Approval yang dibatalkan tidak bisa disetujui.
+	if apr.Status == "cancelled" {
+		writeError(w, http.StatusConflict, "approval_used", "Persetujuan sudah dibatalkan.", false)
+		return
+	}
+	// Periksa payload_hash.
+	if req.PayloadHash != apr.PayloadHash {
+		writeError(w, http.StatusConflict, "case_changed", "Hash payload tidak cocok. Muat ulang kasus.", false)
+		return
+	}
+
+	// Periksa revision kasus.
+	c, err := q.GetCase(ctx, store.GetCaseParams{ShopID: sess.Shop.ID, ID: apr.CaseID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "Kasus tidak ditemukan.", false)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "baca kasus", err)
+		return
+	}
+	if c.Revision != apr.CaseRevision {
+		writeError(w, http.StatusConflict, "case_changed", "Kasus berubah sejak persetujuan ini dibuat.", false)
+		return
+	}
+
+	// Terbitkan token SEBELUM StartSending (IssueApprovalToken butuh status 'pending'/'failed').
+	var token string
+	if s.ApprovalVerifier != nil {
+		token, err = s.ApprovalVerifier.Issue(ctx, sess.Shop.ID, aprID)
+		if err != nil {
+			writeError(w, http.StatusConflict, "approval_expired", "Persetujuan sudah kedaluwarsa atau sudah dipakai.", false)
+			return
+		}
+	}
+
+	// Atomic transition: pending/failed → sending.
+	// Dua klik bersamaan: hanya satu UPDATE berhasil karena status berubah.
+	row, err := q.StartSending(ctx, store.StartSendingParams{ID: aprID, ShopID: sess.Shop.ID, Now: now})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Approval tidak lagi dalam status yang bisa dikirim (mungkin 'sending' oleh request lain atau 'sent').
+		if apr.Status == "sending" {
+			writeError(w, http.StatusConflict, "approval_used", "Persetujuan sedang diproses.", false)
+		} else {
+			writeError(w, http.StatusConflict, "approval_expired", "Persetujuan sudah kedaluwarsa.", false)
+		}
+		return
+	}
+	if err != nil {
+		s.serverError(w, "mulai kirim", err)
+		return
+	}
+
+	// Hitung langkah trace stage 5 (Kirim ke marketplace), attempt baru.
+	stage5attempt := s.nextTraceAttempt(ctx, sess.Shop.ID, apr.CaseID, 1, 5, 1)
+	gate := "G1"
+	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+		stage: 5, step: 1, attempt: stage5attempt,
+		kind: "write", status: "running",
+		label: labelSendingForOption(row.Option),
+		gate:  &gate,
+	})
+
+	// Panggil marketplace.
+	shop, err := q.GetShop(ctx, sess.Shop.ID)
+	if err != nil {
+		s.serverError(w, "baca toko", err)
+		return
+	}
+	client := s.ReturnsFor(shop.MarketplaceShopID.String)
+	grant := approval.Grant{Token: token, ApprovalID: aprID, PayloadHash: req.PayloadHash}
+
+	var marketErr error
+	var consumedEndpoint string
+	switch row.Option {
+	case "accept":
+		consumedEndpoint = "returns.confirm"
+		marketErr = client.Confirm(ctx, c.ReturnSn, grant)
+	case "partial":
+		consumedEndpoint = "returns.offer"
+		marketErr = client.Offer(ctx, c.ReturnSn, row.Amount.Int64, grant)
+	}
+
+	if marketErr != nil {
+		// Marketplace gagal: rollback Consume (agar token bisa dipakai lagi saat retry).
+		if s.ApprovalVerifier != nil && consumedEndpoint != "" {
+			_ = s.ApprovalVerifier.RollbackConsume(ctx, aprID, consumedEndpoint)
+		}
+		// Kembalikan status ke 'failed' (seller bisa mencoba lagi).
+		_ = q.MarkApprovalFailed(ctx, aprID)
+		s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+			stage: 5, step: 1, attempt: stage5attempt,
+			kind: "write", status: "failed",
+			label:  "Gagal dikirim ke marketplace.",
+			result: ptrStr(marketErrMsg(marketErr)),
+		})
+		s.writeAuditEntry(ctx, sess, apr, row, now, "failed")
+		s.publishTrace(sess.Shop.ID, apr.CaseID)
+
+		var me *marketplace.Error
+		if errors.As(marketErr, &me) {
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"error": map[string]any{
+					"code":      "marketplace_error",
+					"message":   me.Message,
+					"retryable": true,
+				},
+			})
+		} else {
+			writeError(w, http.StatusBadGateway, "marketplace_error", "Marketplace tidak menjawab. Coba lagi.", true)
+		}
+		return
+	}
+
+	// Sukses: perbarui approval, kasus, trace, audit.
+	approvedBy := sess.User.Name
+	_ = q.MarkApprovalSent(ctx, store.MarkApprovalSentParams{ID: aprID, DecidedBy: approvedBy, DecidedAt: now})
+
+	// Perbarui trace stage 4 (Keputusanmu) → done.
+	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+		stage: 4, step: 1, attempt: 1,
+		kind: "decision", status: "done",
+		label: labelForOption(row.Option),
+		gate:  &gate,
+	})
+
+	// Perbarui trace stage 5 → done.
+	phash := req.PayloadHash
+	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+		stage: 5, step: 1, attempt: stage5attempt,
+		kind: "write", status: "done",
+		label:       labelSentForOption(row.Option),
+		tool:        ptrStr(endpointForOption(row.Option)),
+		payloadHash: &phash,
+		result:      ptrStr("Terkirim ke marketplace."),
+	})
+
+	// Tulis trace stage 6 (Tunggu hasil).
+	stage6Status, stage6Label := stage6ForOption(row.Option)
+	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+		stage: 6, step: 1, attempt: 1,
+		kind: "wait", status: stage6Status,
+		label: stage6Label,
+	})
+
+	// Perbarui status kasus.
+	histEntry := buildHistoryEntry(now, row.Option, row.Amount.Int64)
+	updatedCase := s.updateCaseAfterApproval(ctx, q, c, row, now, histEntry)
+
+	s.writeAuditEntry(ctx, sess, apr, row, now, "sent")
+	s.publishTrace(sess.Shop.ID, apr.CaseID)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "sent",
+		"message": sentMessageForOption(row.Option),
+		"case":    newCaseDetail(updatedCase, nil),
+	})
+}
+
+func marketErrMsg(err error) string {
+	var me *marketplace.Error
+	if errors.As(err, &me) && me.Message != "" {
+		return me.Message
+	}
+	return "Marketplace tidak menjawab."
+}
+
+func labelSendingForOption(option string) string {
+	switch option {
+	case "accept":
+		return "Mengirim konfirmasi retur ke marketplace…"
+	case "partial":
+		return "Mengirim tawaran refund ke marketplace…"
+	}
+	return "Mengirim ke marketplace…"
+}
+
+func labelSentForOption(option string) string {
+	switch option {
+	case "accept":
+		return "Konfirmasi retur terkirim ke marketplace."
+	case "partial":
+		return "Tawaran refund terkirim ke marketplace."
+	}
+	return "Terkirim ke marketplace."
+}
+
+func endpointForOption(option string) string {
+	switch option {
+	case "accept":
+		return "returns.confirm"
+	case "partial":
+		return "returns.offer"
+	}
+	return ""
+}
+
+func stage6ForOption(option string) (status, label string) {
+	switch option {
+	case "accept":
+		return "done", "Retur selesai. Dana dikembalikan ke pembeli."
+	case "partial":
+		return "waiting", "Menunggu balasan pembeli atas tawaran refund."
+	}
+	return "done", "Selesai."
+}
+
+func sentMessageForOption(option string) string {
+	switch option {
+	case "accept":
+		return "Retur diterima. Dana dikembalikan ke pembeli."
+	case "partial":
+		return "Tawaran refund terkirim. Menunggu balasan pembeli."
+	}
+	return "Terkirim."
+}
+
+func buildHistoryEntry(now time.Time, option string, amount int64) map[string]any {
+	var text, tool string
+	switch option {
+	case "accept":
+		text = "Kamu menerima retur."
+		tool = "returns.confirm"
+	case "partial":
+		text = fmt.Sprintf("Kamu menawarkan refund Rp%s.", formatRp(amount))
+		tool = "returns.offer"
+	}
+	return map[string]any{
+		"at":   now.Format(time.RFC3339),
+		"text": text,
+		"tool": tool,
+	}
+}
+
+func (s *server) updateCaseAfterApproval(ctx context.Context, q *store.Queries, c store.Case, row store.StartSendingRow, now time.Time, histEntry map[string]any) store.Case {
+	var status string
+	var outcome, offer json.RawMessage
+
+	switch row.Option {
+	case "accept":
+		status = "done"
+		outcome, _ = json.Marshal(map[string]any{
+			"type":   "accepted",
+			"amount": c.ItemPrice,
+			"at":     now.Format(time.RFC3339),
+		})
+	case "partial":
+		status = "waiting_buyer"
+		offer, _ = json.Marshal(map[string]any{
+			"amount":  row.Amount.Int64,
+			"sent_at": now.Format(time.RFC3339),
+			"counter": nil,
+		})
+	}
+
+	// Tambahkan entri history.
+	var hist []any
+	_ = json.Unmarshal(c.History, &hist)
+	hist = append(hist, histEntry)
+	histJSON, _ := json.Marshal(hist)
+
+	_ = q.UpdateCaseStatus(ctx, store.UpdateCaseStatusParams{
+		ShopID: c.ShopID, ID: c.ID, Status: status,
+		Outcome: outcome, Offer: offer, History: histJSON,
+	})
+
+	// Kembalikan kasus yang sudah diperbarui untuk respons.
+	c.Status = status
+	c.Outcome = outcome
+	c.Offer = offer
+	c.History = histJSON
+	c.Revision++
+	return c
+}
+
+// --- cancelApproval: POST /api/approvals/{id}/cancel ---
+
+func (s *server) cancelApproval(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	ctx := r.Context()
+	aprID := r.PathValue("id")
+	q := store.New(s.Pool)
+
+	apr, err := q.GetApprovalForCancel(ctx, store.GetApprovalParams{ID: aprID, ShopID: sess.Shop.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Sudah dibatalkan atau dikirim: 204 tetap (idempotent).
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "baca approval untuk batal", err)
+		return
+	}
+
+	if err := q.CancelApproval(ctx, aprID, sess.Shop.ID); err != nil {
+		s.serverError(w, "batalkan approval", err)
+		return
+	}
+
+	// Catat pembatalan di audit.
+	now := s.nowUTC()
+	var calls []approval.Call
+	_ = json.Unmarshal(apr.Calls, &calls)
+	endpoints := make([]string, 0, len(calls))
+	for _, call := range calls {
+		endpoints = append(endpoints, call.Endpoint)
+	}
+	var amount pgtype.Int8
+	if apr.Amount.Valid {
+		amount = pgint8(apr.Amount.Int64)
+	}
+	_ = q.InsertAuditEntry(ctx, store.InsertAuditEntryParams{
+		ID: randID("aud_"), ShopID: sess.Shop.ID, At: now,
+		CaseID: apr.CaseID, Item: "", Action: actionForOption(apr.Option),
+		Endpoints: endpoints, Amount: amount, ApprovedBy: sess.User.Name,
+		Result: "cancelled", PayloadHash: apr.PayloadHash, ApprovalID: pgtext(aprID),
+	})
+
+	// Perbarui trace stage 4 → cancelled.
+	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+		stage: 4, step: 1, attempt: 1,
+		kind: "decision", status: "cancelled",
+		label: labelForOption(apr.Option),
+	})
+	s.publishTrace(sess.Shop.ID, apr.CaseID)
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- listAudit: GET /api/audit ---
+
+type auditEntryResp struct {
+	ID          string   `json:"id"`
+	At          string   `json:"at"`
+	CaseID      string   `json:"case_id"`
+	Item        string   `json:"item"`
+	Action      string   `json:"action"`
+	Endpoints   []string `json:"endpoints"`
+	Amount      *int64   `json:"amount"`
+	ApprovedBy  string   `json:"approved_by"`
+	Result      string   `json:"result"`
+	PayloadHash string   `json:"payload_hash"`
+}
+
+func (s *server) listAudit(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	entries, err := store.New(s.Pool).ListAuditEntries(r.Context(), sess.Shop.ID)
+	if err != nil {
+		s.serverError(w, "baca audit", err)
+		return
+	}
+	out := make([]auditEntryResp, 0, len(entries))
+	for _, e := range entries {
+		resp := auditEntryResp{
+			ID: e.ID, At: e.At.UTC().Format(time.RFC3339),
+			CaseID: e.CaseID, Item: e.Item, Action: e.Action,
+			Endpoints: e.Endpoints, ApprovedBy: e.ApprovedBy,
+			Result: e.Result, PayloadHash: e.PayloadHash,
+		}
+		if e.Endpoints == nil {
+			resp.Endpoints = []string{}
+		}
+		if e.Amount.Valid {
+			v := e.Amount.Int64
+			resp.Amount = &v
+		}
+		out = append(out, resp)
+	}
+	writeJSON(w, http.StatusOK, map[string][]auditEntryResp{"entries": out})
+}
+
+// --- trace helpers ---
+
+type traceStepInput struct {
+	stage, step, attempt int // step default 1, attempt default 1
+	kind, status         string
+	label                string
+	tool                 *string
+	gate                 *string
+	payloadHash          *string
+	result               *string
+}
+
+// writeTraceStep menulis satu langkah trace ke DB dan mengumumkan lewat hub.
+func (s *server) writeTraceStep(ctx context.Context, shopID, caseID string, in traceStepInput) {
+	step := in.step
+	if step == 0 {
+		step = 1
+	}
+	attempt := in.attempt
+	if attempt == 0 {
+		attempt = 1
+	}
+	now := s.nowUTC()
+	var finishedAt *time.Time
+	if in.status != "running" && in.status != "waiting" && in.status != "queued" {
+		finishedAt = &now
+	}
+	params := store.UpsertTraceParams{
+		ShopID: shopID, CaseID: caseID, Round: 1,
+		Stage: int32(in.stage), Step: int32(step), Attempt: int32(attempt),
+		Kind: in.kind, Status: in.status,
+		StartedAt: &now, FinishedAt: finishedAt,
+		Label: in.label,
+	}
+	if in.tool != nil {
+		params.Tool = pgtype.Text{String: *in.tool, Valid: true}
+	}
+	if in.gate != nil {
+		params.Gate = pgtype.Text{String: *in.gate, Valid: true}
+	}
+	if in.payloadHash != nil {
+		params.PayloadHash = pgtype.Text{String: *in.payloadHash, Valid: true}
+	}
+	if in.result != nil {
+		params.ResultRingkas = pgtype.Text{String: *in.result, Valid: true}
+	}
+	_ = store.New(s.Pool).UpsertTrace(ctx, params)
+}
+
+// nextTraceAttempt mengembalikan nomor percobaan berikutnya untuk (round, stage, step).
+func (s *server) nextTraceAttempt(ctx context.Context, shopID, caseID string, round, stage, step int) int {
+	const sql = `SELECT COALESCE(MAX(attempt), 0) + 1 FROM case_trace
+		WHERE shop_id = $1 AND case_id = $2 AND round = $3 AND stage = $4 AND step = $5`
+	var n int32
+	_ = s.Pool.QueryRow(ctx, sql, shopID, caseID, int32(round), int32(stage), int32(step)).Scan(&n)
+	if n < 1 {
+		n = 1
+	}
+	return int(n)
+}
+
+// publishTrace mempublikasikan event "trace" ke hub SSE untuk klien yang sedang menonton.
+func (s *server) publishTrace(shopID, caseID string) {
+	if s.Events == nil {
+		return
+	}
+	s.Events.Publish(shopID+"/"+caseID, events.Event{Type: "trace", Data: map[string]string{
+		"shop_id": shopID, "case_id": caseID,
+	}})
+}
+
+// writeAuditEntry menyimpan satu entri audit untuk persetujuan ini.
+func (s *server) writeAuditEntry(ctx context.Context, sess auth.Session, apr store.Approval, row store.StartSendingRow, now time.Time, result string) {
+	var calls []approval.Call
+	_ = json.Unmarshal(apr.Calls, &calls)
+	endpoints := make([]string, 0, len(calls))
+	for _, c := range calls {
+		endpoints = append(endpoints, c.Endpoint)
+	}
+
+	// Item name dari kasus.
+	c, err := store.New(s.Pool).GetCase(ctx, store.GetCaseParams{ShopID: sess.Shop.ID, ID: apr.CaseID})
+	itemName := ""
+	if err == nil {
+		itemName = c.ItemName
+	}
+
+	var amount pgtype.Int8
+	if row.Amount.Valid {
+		amount = pgint8(row.Amount.Int64)
+	}
+
+	_ = store.New(s.Pool).InsertAuditEntry(ctx, store.InsertAuditEntryParams{
+		ID: randID("aud_"), ShopID: sess.Shop.ID, At: now,
+		CaseID: apr.CaseID, Item: itemName, Action: actionForOption(row.Option),
+		Endpoints: endpoints, Amount: amount, ApprovedBy: sess.User.Name,
+		Result: result, PayloadHash: apr.PayloadHash,
+		ApprovalID: pgtext(apr.ID),
+	})
+}

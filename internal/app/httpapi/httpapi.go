@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +46,14 @@ type Deps struct {
 	HTTP               *http.Client     // untuk mengambil thumb; default timeout 10 detik
 	Analyzer           *agent.Queue     // pekerja analisis kasus; kasus baru masuk antrean lewat Enqueue
 	Events             *events.Hub      // pembaruan langsung (SSE) per kasus
+	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
+	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
+}
+
+// approvalIssuer adalah subset approval.Store yang dipakai handler approve.
+type approvalIssuer interface {
+	Issue(ctx context.Context, shopID, approvalID string) (string, error)
+	RollbackConsume(ctx context.Context, approvalID, endpoint string) error
 }
 
 type server struct {
@@ -107,6 +116,11 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("GET /api/cases/{id}/events", s.authed(s.caseEvents))
 	mux.Handle("GET /api/cases/{id}/trace", s.authed(s.caseTrace))
 	mux.Handle("POST /api/cases/{id}/recheck", s.authed(s.recheckCase))
+	// Persetujuan G1 (slice 4)
+	mux.Handle("POST /api/cases/{id}/approvals", s.authed(s.createApproval))
+	mux.Handle("POST /api/approvals/{id}/approve", s.authed(s.approveAction))
+	mux.Handle("POST /api/approvals/{id}/cancel", s.authed(s.cancelApproval))
+	mux.Handle("GET /api/audit", s.authed(s.listAudit))
 	for _, route := range notImplemented {
 		mux.Handle(route, s.authed(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
 			writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
@@ -213,9 +227,10 @@ var featureRoutes = map[string][]string{
 	"upload":    {"POST /api/uploads"},
 }
 
-// notImplemented: berasal dari featureRoutes (sumber tunggal kebenaran).
+// notImplemented: rute yang belum punya handler sungguhan.
+// Slice 4 mengimplementasikan approvals dan history; keduanya dihapus dari sini.
 var notImplemented = func() []string {
-	order := []string{"connect", "telegram", "approvals", "history", "upload"}
+	order := []string{"connect", "telegram", "upload"} // approvals dan history sudah ada
 	seen := make(map[string]bool)
 	var routes []string
 	for _, k := range order {

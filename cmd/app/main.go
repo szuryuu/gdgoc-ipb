@@ -94,6 +94,8 @@ func main() {
 		Log:                log,
 		Analyzer:           queue,
 		Events:             hub,
+		ApprovalTTL:        cfg.ApprovalTokenTTL,
+		ApprovalVerifier:   verifier,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)
