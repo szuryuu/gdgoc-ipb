@@ -432,7 +432,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				return rules.Observation{}, fmt.Errorf("skema tidak sah: %w", perr)
 			}
 			validationRetry = true
-			contents = append(contents, &genai.Content{Role: "model", Parts: textPart(text)},
+			contents = append(contents, modelContent(resp),
 				&genai.Content{Role: "user", Parts: []*genai.Part{{Text: "Jawabanmu tidak sesuai skema yang diminta (" + perr.Error() + "). Perbaiki dan jawab ulang dengan JSON yang sah."}}})
 			continue
 		}
@@ -479,20 +479,20 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				return rules.Observation{}, err
 			}
 		}
-		contents = append(contents, &genai.Content{Role: "model", Parts: callParts(calls)}, &genai.Content{Role: "user", Parts: frParts})
+		contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: frParts})
 	}
 }
 
-func callParts(calls []*genai.FunctionCall) []*genai.Part {
-	out := make([]*genai.Part, 0, len(calls))
-	for _, c := range calls {
-		out = append(out, &genai.Part{FunctionCall: c})
+// modelContent mengembalikan isi kandidat pertama persis seperti dikirim model. Penting untuk model
+// thinking (gemini-3.5-flash-lite): bagian function call membawa thought_signature yang WAJIB dikirim
+// balik apa adanya; menyusun ulang part dari FunctionCall saja membuat API menolak dengan 400.
+func modelContent(resp *genai.GenerateContentResponse) *genai.Content {
+	for _, cand := range resp.Candidates {
+		if cand.Content != nil {
+			return cand.Content
+		}
 	}
-	return out
-}
-
-func textPart(text string) []*genai.Part {
-	return []*genai.Part{{Text: text}}
+	return &genai.Content{Role: "model", Parts: []*genai.Part{}}
 }
 
 func functionCalls(resp *genai.GenerateContentResponse) []*genai.FunctionCall {

@@ -611,3 +611,36 @@ func TestUnknownToolNameRejected(t *testing.T) {
 		t.Errorf("saran %q, mau accept (aturan)", sugg["option"])
 	}
 }
+
+// Model thinking (flash-lite) menandatangani tiap function call dengan thought_signature;
+// isi model wajib dikirim balik apa adanya, bukan disusun ulang (400 INVALID_ARGUMENT kalau tidak).
+func TestThoughtSignatureEchoedBack(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	sig := []byte{1, 2, 3}
+	fm.script = func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n == 1 {
+			return &genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Role: "model", Parts: []*genai.Part{
+				{Thought: true, ThoughtSignature: sig},
+				{FunctionCall: &genai.FunctionCall{Name: "evidence.list_buyer_evidence"}, ThoughtSignature: sig},
+			}}}}}, nil
+		}
+		// Panggilan berikutnya: pastikan bagian dengan tanda tangan ikut dikirim balik.
+		for _, c := range contents {
+			for _, p := range c.Parts {
+				if p.FunctionCall != nil && string(p.ThoughtSignature) == string(sig) {
+					if n == 2 {
+						return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto.svg", Clarity: "high"})), nil
+					}
+					return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+				}
+			}
+		}
+		return nil, errors.New("thought_signature hilang dari isi yang dikirim balik")
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", got)
+	}
+}
