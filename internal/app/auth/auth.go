@@ -41,6 +41,12 @@ type ErrRateLimited struct {
 
 func (e *ErrRateLimited) Error() string { return e.Message }
 
+// ErrShopsAtCapacity dikembalikan bila DEMO_MAX_SHOPS tercapai dan tidak ada toko idle
+// yang bisa dihapus (semua toko aktif dalam 2 jam terakhir).
+type ErrShopsAtCapacity struct{ Message string }
+
+func (e *ErrShopsAtCapacity) Error() string { return e.Message }
+
 type User struct{ Name, Email, Initials string }
 
 type Shop struct {
@@ -168,7 +174,10 @@ func (m *Manager) LoginDemo(ctx context.Context, w http.ResponseWriter, r *http.
 				return Session{}, fmt.Errorf("hapus toko idle: %w", err)
 			}
 			if deleted == "" {
-				break // tidak ada toko idle; batas penuh tapi tidak bisa kosongkan
+				// Tidak ada toko idle yang bisa dihapus (semua aktif dalam 2 jam terakhir).
+				return Session{}, &ErrShopsAtCapacity{
+					Message: "Semua slot demo sedang dipakai. Coba lagi dalam beberapa jam.",
+				}
 			}
 			count--
 		}

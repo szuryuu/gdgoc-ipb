@@ -38,9 +38,13 @@ func (q *Queries) CountDemoShops(ctx context.Context) (int, error) {
 	return count, err
 }
 
-// DeleteOldestIdleDemoShop deletes the oldest demo shop with no active session.
-// Returns the deleted shop ID, or "" if none found.
+// DeleteOldestIdleDemoShop deletes the oldest demo shop that has:
+//   - no currently active session (expires_at > now), AND
+//   - no session created within the last 2 hours (recently active).
+//
+// Returns the deleted shop ID, or "" if no evictable shop is found.
 func (q *Queries) DeleteOldestIdleDemoShop(ctx context.Context, now time.Time) (string, error) {
+	recentCutoff := now.Add(-2 * time.Hour)
 	var id string
 	err := q.db.QueryRow(ctx, `
 		DELETE FROM shops
@@ -48,13 +52,18 @@ func (q *Queries) DeleteOldestIdleDemoShop(ctx context.Context, now time.Time) (
 			SELECT s.id FROM shops s
 			WHERE s.demo = true
 			  AND NOT EXISTS (
-			      SELECT 1 FROM sessions ss WHERE ss.shop_id = s.id AND ss.expires_at > $1
+			      SELECT 1 FROM sessions ss
+			      WHERE ss.shop_id = s.id AND ss.expires_at > $1
+			  )
+			  AND NOT EXISTS (
+			      SELECT 1 FROM sessions ss
+			      WHERE ss.shop_id = s.id AND ss.created_at > $2
 			  )
 			ORDER BY s.created_at ASC
 			LIMIT 1
 		)
 		RETURNING id
-	`, now).Scan(&id)
+	`, now, recentCutoff).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

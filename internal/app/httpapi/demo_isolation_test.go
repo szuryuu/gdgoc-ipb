@@ -282,6 +282,45 @@ func TestDemoMaxShopsEvictsIdle(t *testing.T) {
 	}
 }
 
+// TestDemoMaxShopsProtectsActiveShops: kalau semua toko aktif (session dibuat <2 jam), tolak pembuatan baru.
+func TestDemoMaxShopsProtectsActiveShops(t *testing.T) {
+	pool := testdb.New(t)
+	m := mockServer(t, nil)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+		MarketplaceBaseURL: m.URL, WebAPIMode: "http", SessionSecret: "rahasia-uji",
+		DemoMaxShops:   2,
+		DemoMaxPerHour: 0, // nonaktifkan batas per IP untuk tes ini
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool, mock: m}
+
+	// Buat 2 toko dengan sesi yang baru dibuat (aktif dalam 2 jam).
+	e.login(t)
+	e.login(t)
+
+	// Percobaan membuat toko ke-3 harus ditolak karena semua toko aktif.
+	rec := e.do(http.MethodPost, "/api/session/demo", nil, true)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Errorf("toko ke-3 saat semua aktif: %d, want 429", rec.Code)
+	}
+	body := decode(t, rec)
+	errObj, _ := body["error"].(map[string]any)
+	if code, _ := errObj["code"].(string); code != "rate_limited" {
+		t.Errorf("kode error: %q, want rate_limited", code)
+	}
+	// Pesan harus ramah (tidak ada stack trace).
+	msg, _ := errObj["message"].(string)
+	if msg == "" {
+		t.Error("pesan error kosong")
+	}
+}
+
 // TestDemoCleanupIdle: scheduler menghapus toko idle > 24 jam.
 func TestDemoCleanupIdle(t *testing.T) {
 	pool := testdb.New(t)

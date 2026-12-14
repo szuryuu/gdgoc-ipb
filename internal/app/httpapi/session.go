@@ -56,6 +56,11 @@ func (s *server) demoLogin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusTooManyRequests, "rate_limited", rateLimited.Message, false)
 			return
 		}
+		var atCap *auth.ErrShopsAtCapacity
+		if errors.As(err, &atCap) {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", atCap.Message, false)
+			return
+		}
 		s.serverError(w, "masuk toko contoh", err)
 		return
 	}
