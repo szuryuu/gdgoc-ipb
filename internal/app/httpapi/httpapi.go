@@ -89,6 +89,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
+	mux.HandleFunc("GET /api/capabilities", s.capabilities)
 	mux.HandleFunc("GET /{$}", s.serveIndex)
 
 	mux.HandleFunc("GET /api/session", s.getSession)
@@ -117,6 +118,27 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("/", http.FileServerFS(d.Static))
 
 	return requireXHR(mux), nil
+}
+
+// capabilities mengembalikan daftar fitur yang sudah diimplementasikan.
+// Fitur true = semua rute-nya sudah punya handler sungguhan (tidak ada di notImplemented).
+func (s *server) capabilities(w http.ResponseWriter, _ *http.Request) {
+	ni := make(map[string]bool, len(notImplemented))
+	for _, r := range notImplemented {
+		ni[r] = true
+	}
+	caps := make(map[string]bool, len(featureRoutes))
+	for name, routes := range featureRoutes {
+		active := true
+		for _, r := range routes {
+			if ni[r] {
+				active = false
+				break
+			}
+		}
+		caps[name] = active
+	}
+	writeJSON(w, http.StatusOK, caps)
 }
 
 func (s *server) serveIndex(w http.ResponseWriter, _ *http.Request) {
@@ -180,15 +202,29 @@ func writeError(w http.ResponseWriter, status int, code, msg string, retryable b
 	writeJSON(w, status, map[string]apiError{"error": {Code: code, Message: msg, Retryable: retryable}})
 }
 
-// notImplemented: rute yang dipanggil antarmuka tetapi belum ada handler-nya (balasan 501 bentuk error kontrak).
-var notImplemented = []string{
-	"POST /api/shop/connect",
-	"POST /api/shop/disconnect",
-	"POST /api/telegram/link",
-	"GET /api/telegram/status",
-	"POST /api/cases/{id}/approvals",
-	"POST /api/approvals/{id}/approve",
-	"POST /api/approvals/{id}/cancel",
-	"GET /api/audit",
-	"POST /api/uploads",
+// featureRoutes: nama fitur → rute yang perlu ada agar fitur itu aktif.
+// Satu tempat untuk semua; saat slice mengimplementasikan suatu fitur, hapus rute-rutenya dari sini
+// dan daftarkan handler sungguhan. Endpoint GET /api/capabilities membaca map ini.
+var featureRoutes = map[string][]string{
+	"connect":   {"POST /api/shop/connect", "POST /api/shop/disconnect"},
+	"telegram":  {"POST /api/telegram/link", "GET /api/telegram/status"},
+	"approvals": {"POST /api/cases/{id}/approvals", "POST /api/approvals/{id}/approve", "POST /api/approvals/{id}/cancel"},
+	"history":   {"GET /api/audit"},
+	"upload":    {"POST /api/uploads"},
 }
+
+// notImplemented: berasal dari featureRoutes (sumber tunggal kebenaran).
+var notImplemented = func() []string {
+	order := []string{"connect", "telegram", "approvals", "history", "upload"}
+	seen := make(map[string]bool)
+	var routes []string
+	for _, k := range order {
+		for _, r := range featureRoutes[k] {
+			if !seen[r] {
+				seen[r] = true
+				routes = append(routes, r)
+			}
+		}
+	}
+	return routes
+}()
