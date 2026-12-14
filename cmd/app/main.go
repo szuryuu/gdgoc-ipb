@@ -87,6 +87,8 @@ func main() {
 	go scheduler.RunRecovery(ctx, verifier, log, 2*time.Minute)
 	// Pemulihan pekerjaan analisis 'running' yang macet (crash saat analisis berjalan).
 	go scheduler.RunAnalysisRecovery(ctx, queue, log, 2*time.Minute)
+	// Pembersihan toko demo idle dan penegakan batas DEMO_MAX_SHOPS.
+	go scheduler.RunDemoCleanup(ctx, pool, cfg.DemoMaxShops, log, 15*time.Minute)
 
 	h, err := httpapi.New(httpapi.Deps{
 		Static:             web.FS,
@@ -102,6 +104,8 @@ func main() {
 		Events:             hub,
 		ApprovalTTL:        cfg.ApprovalTokenTTL,
 		ApprovalVerifier:   verifier,
+		DemoMaxPerHour:     cfg.DemoMaxPerHour,
+		DemoMaxShops:       cfg.DemoMaxShops,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)

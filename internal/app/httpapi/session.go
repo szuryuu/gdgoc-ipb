@@ -49,8 +49,14 @@ func (s *server) getSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) demoLogin(w http.ResponseWriter, r *http.Request) {
-	sess, err := s.auth.LoginDemo(r.Context(), w, s.MarketplaceShopID)
+	ip := auth.ClientIP(r)
+	sess, err := s.auth.LoginDemo(r.Context(), w, r, ip, s.DemoMaxPerHour, s.DemoMaxShops)
 	if err != nil {
+		var rateLimited *auth.ErrRateLimited
+		if errors.As(err, &rateLimited) {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", rateLimited.Message, false)
+			return
+		}
 		s.serverError(w, "masuk toko contoh", err)
 		return
 	}

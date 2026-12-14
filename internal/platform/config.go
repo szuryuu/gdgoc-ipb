@@ -37,6 +37,10 @@ type Config struct {
 
 	// WebAPIMode menentukan isi <meta name="returjaga-api"> pada index.html: "http" (backend) atau "fixture" (data contoh).
 	WebAPIMode string
+
+	// Batas toko demo.
+	DemoMaxPerHour int // batas pembuatan toko demo per IP per jam (default 10)
+	DemoMaxShops   int // batas total toko demo aktif (default 200)
 }
 
 // SecureCookies: cookie sesi hanya dikirim lewat HTTPS bila aplikasi diakses lewat HTTPS.
@@ -97,7 +101,22 @@ func Load() (Config, error) {
 		MediaDir:         env("MEDIA_DIR", "var/media"),
 
 		WebAPIMode: mode,
+
+		DemoMaxPerHour: envInt("DEMO_MAX_PER_HOUR", 10),
+		DemoMaxShops:   envInt("DEMO_MAX_SHOPS", 200),
 	}, nil
+}
+
+func envInt(key string, def int) int {
+	v := env(key, "")
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return def
+	}
+	return n
 }
 
 func env(key, def string) string {

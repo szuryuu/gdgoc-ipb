@@ -11,7 +11,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,14 +25,21 @@ import (
 )
 
 const (
-	CookieName = "rj_session"
+	CookieName     = "rj_session"
+	DemoShopPrefix = "shop_demo_"
 	// SessionTTL: keputusan sementara, belum ada kebijakan dari PRD.
 	SessionTTL = 24 * time.Hour
-
-	DemoShopID = "shop_demo_1"
 )
 
 var ErrNoSession = errors.New("belum masuk")
+
+// ErrRateLimited dikembalikan oleh LoginDemo bila IP melampaui batas pembuatan toko demo per jam.
+type ErrRateLimited struct {
+	Message string
+	Limit   int
+}
+
+func (e *ErrRateLimited) Error() string { return e.Message }
 
 type User struct{ Name, Email, Initials string }
 
@@ -67,28 +77,95 @@ func (m *Manager) hash(token string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// LoginDemo membuat (atau menyegarkan) toko contoh bersama dan membuka sesi untuk Dewi.
-// shortcut: semua sesi demo berbagi satu toko dan satu set kasus; pisahkan per sesi bila juri perlu data sendiri-sendiri.
-func (m *Manager) LoginDemo(ctx context.Context, w http.ResponseWriter, marketplaceShopID string) (Session, error) {
+// ClientIP mengekstrak IP klien dari request: X-Forwarded-For (proxy) atau RemoteAddr.
+// Dipakai untuk batas laju demo per IP.
+func ClientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		return strings.TrimSpace(strings.SplitN(xff, ",", 2)[0])
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// LoginDemo membuat toko demo baru per sesi, atau mengembalikan sesi yang sudah ada.
+// ip dipakai untuk batas laju (10 toko per jam per IP). maxPerHour=0 menonaktifkan batas per IP.
+// maxShops=0 menonaktifkan batas total toko demo.
+// Kalau batas IP terlampaui, mengembalikan *ErrRateLimited.
+func (m *Manager) LoginDemo(ctx context.Context, w http.ResponseWriter, r *http.Request, ip string, maxPerHour, maxShops int) (Session, error) {
+	// 1. Kalau sudah punya sesi yang valid, kembalikan tanpa membuat toko baru.
+	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
+		if sess, err := m.Lookup(ctx, r); err == nil {
+			return sess, nil
+		}
+	}
+
 	q := store.New(m.Pool)
+	now := m.now()
+
+	// 2. Batas laju per IP.
+	if maxPerHour > 0 && ip != "" {
+		count, err := q.IncrDemoRateLimit(ctx, ip, now)
+		if err != nil {
+			return Session{}, fmt.Errorf("rate limit: %w", err)
+		}
+		if count > maxPerHour {
+			return Session{}, &ErrRateLimited{
+				Message: "Terlalu banyak percobaan. Coba lagi dalam satu jam.",
+				Limit:   maxPerHour,
+			}
+		}
+		// Bersihkan window lama (best-effort, gagal tidak apa-apa).
+		_ = q.DeleteOldRateLimits(ctx, now)
+	}
+
+	// 3. Batas total toko demo: hapus toko idle terlama bila di batas.
+	if maxShops > 0 {
+		count, err := q.CountDemoShops(ctx)
+		if err != nil {
+			return Session{}, fmt.Errorf("hitung toko: %w", err)
+		}
+		for count >= maxShops {
+			deleted, err := q.DeleteOldestIdleDemoShop(ctx, now)
+			if err != nil {
+				return Session{}, fmt.Errorf("hapus toko idle: %w", err)
+			}
+			if deleted == "" {
+				break // tidak ada toko idle; batas penuh tapi tidak bisa kosongkan
+			}
+			count--
+		}
+	}
+
+	// 4. Buat toko demo baru dengan ID unik.
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		return Session{}, err
+	}
+	shopID := DemoShopPrefix + hex.EncodeToString(b)
+
+	_ = q.DeleteExpiredSessions(ctx, now)
+
 	shop, err := q.UpsertShop(ctx, store.UpsertShopParams{
-		ID: DemoShopID, Name: "Rumah Rapi", Initials: "RR", Marketplace: "shopee",
-		MarketplaceShopID: pgtype.Text{String: marketplaceShopID, Valid: marketplaceShopID != ""},
+		ID: shopID, Name: "Rumah Rapi", Initials: "RR", Marketplace: "shopee",
+		MarketplaceShopID: pgtype.Text{String: shopID, Valid: true},
 		Connected:         true, Demo: true,
 	})
 	if err != nil {
 		return Session{}, err
 	}
-	_ = q.DeleteExpiredSessions(ctx, m.now())
 
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+	// 5. Buat sesi.
+	tb := make([]byte, 32)
+	if _, err := rand.Read(tb); err != nil {
 		return Session{}, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(b)
-	exp := m.now().Add(SessionTTL)
+	token := base64.RawURLEncoding.EncodeToString(tb)
+	exp := now.Add(SessionTTL)
 	if err := q.CreateSession(ctx, store.CreateSessionParams{
-		TokenHash: m.hash(token), ShopID: DemoShopID,
+		TokenHash: m.hash(token), ShopID: shopID,
 		UserName: demoUser.Name, UserEmail: demoUser.Email, UserInitials: demoUser.Initials, ExpiresAt: exp,
 	}); err != nil {
 		return Session{}, err

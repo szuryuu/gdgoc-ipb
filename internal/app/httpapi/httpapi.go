@@ -38,7 +38,7 @@ type Deps struct {
 	Pool               *pgxpool.Pool
 	ReturnsFor         func(marketplaceShopID string) returns.Client // klien marketplace per toko
 	MarketplaceBaseURL string                                        // thumb hanya diambil dari host ini
-	MarketplaceShopID  string
+	MarketplaceShopID  string                                        // tidak dipakai lagi untuk demo; tetap ada untuk compat
 	WebAPIMode         string // "http" atau "fixture"
 	SessionSecret      string
 	SecureCookies      bool
@@ -49,6 +49,9 @@ type Deps struct {
 	Events             *events.Hub      // pembaruan langsung (SSE) per kasus
 	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
 	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
+	// Batas toko demo per sesi.
+	DemoMaxPerHour int // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
+	DemoMaxShops   int // batas total toko demo aktif (0 = tanpa batas)
 }
 
 // approvalIssuer adalah subset approval.Store yang dipakai handler approve.
