@@ -299,25 +299,31 @@ Berkas bukti untuk `evidence.*.media` pada CaseDetail. Server mengambilnya dari 
 
 ### `GET /api/cases/{id}/events` (Server-Sent Events)
 
-Dipakai selama `status = checking`.
+Dipakai selama `status = checking`. Server membuka aliran, mengirim semua catatan trace yang sudah
+tersimpan (snapshot dari database), lalu tiap langkah baru lewat event `trace`. Begitu pemeriksaan
+selesai, aliran ditutup dengan `done` atau `failed`.
 
 ```
-event: step
-data: {"index": 2, "label": "Cari video packing", "tool": "evidence.find_packing_media", "status": "running"}
+event: trace
+data: {"round": 1, "stage": 1, "step": 1, "attempt": 1, "kind": "read", "status": "running", ...}
 
-event: step
-data: {"index": 2, "label": "Cari video packing", "tool": "evidence.find_packing_media", "status": "done", "ms": 100}
+event: trace
+data: {"round": 1, "stage": 1, "step": 1, "attempt": 1, "kind": "read", "status": "done", ...}
 
 event: done
 data: {"status": "needs_decision"}
 
 event: failed
-data: {"index": 4, "message": "Video packing tidak bisa dibaca."}
+data: {"index": 4, "message": "Bukti tidak bisa diperiksa. Coba periksa ulang nanti."}
 ```
+
+Isi `data` pada `trace` adalah satu catatan trace (lihat "trace kasus" di bawah).
 
 ### `POST /api/cases/{id}/recheck`
 
-`202`. Kasus kembali ke `checking`.
+`202`. Kasus kembali ke `checking` dan masuk antrean analisis lagi. Endpoint pengembang: hanya aktif
+untuk toko demo (sesi demo); permintaan lain menjawab `501 not_implemented`. Wajib `X-Requested-With`
+(berlaku untuk semua POST).
 
 ---
 
@@ -437,11 +443,12 @@ Kolom: `order_sn` (teks), `file` (MP4 atau MOV, maksimal 100 MB).
 
 ---
 
-## DRAF: trace kasus
+## Trace kasus
 
-**Belum dibuat.** `GET /api/cases/{id}/trace` menjawab `501 not_implemented` sampai slice 3 (analisis oleh agen dan linimasa lewat SSE). Bentuk di bawah ini sudah dipakai antarmuka (bagian "Proses" di halaman kasus), jadi server cukup mengisinya; tampilan tidak perlu didesain ulang. Nama tool di contoh belum final.
-
-Satu catatan = satu langkah: panggilan tool, atau keputusan manusia.
+`GET /api/cases/{id}/trace` mengembalikan semua catatan trace kasus. Satu catatan = satu langkah:
+panggilan tool, analisis model, atau keputusan manusia. Tahap 1 sampai 3 diisi agen pemeriksa
+(slice 3a); tahap 4 sampai 6 masih diisi dari data kasus dan Riwayat keputusan seperti sebelumnya
+(slice 4 mengisinya dari server).
 
 ```json
 {
@@ -487,15 +494,29 @@ Tahap tidak disimpan: antarmuka mengelompokkan catatan per `round` dan `stage`. 
 
 Selama tahap 4 menunggu, aksi tulis yang akan dikirim (tahap 5) boleh dikirim server sebagai `queued` dengan `payload_hash` dari persetujuan yang sedang terbuka; antarmuka menggantikannya dengan isi panel persetujuan yang aktif.
 
+### Kolom tambahan catatan analyze (slice 3a)
+
+Langkah `analyze` yang merupakan panggilan model membawa dua kolom tambahan: `input_tokens` dan
+`output_tokens` (dari usage metadata model). Hanya muncul di detail teknis; tidak ditampilkan ke seller.
+
 ### SSE
 
-Pada `GET /api/cases/{id}/events` ditambahkan event `trace` (event `step` lama tetap ada). Isinya satu catatan di atas; antarmuka mengganti catatan dengan `round`, `stage`, `step`, `attempt` yang sama, atau menambahkannya kalau belum ada.
+`GET /api/cases/{id}/events` mengirim satu catatan trace per event `trace` (bentuk di atas); antarmuka
+mengganti catatan dengan `round`, `stage`, `step`, `attempt` yang sama, atau menambahkannya kalau belum ada.
+Server juga mengirim ulang semua catatan tersimpan sebagai snapshot saat aliran dibuka, jadi antarmuka yang
+tersambung belakangan (atau setelah app di-restart) tidak kehilangan langkah.
 
 ```
 event: trace
-data: {"round": 1, "stage": 2, "step": 2, "attempt": 1, "kind": "read", "status": "running", "started_at": "2026-12-12T08:44:06Z", "finished_at": null, "label": "Buka video packing, detik 0:12–0:16", "tool": "evidence.extract_frames", "params_ringkas": "order_sn 261209HC4P7R1D, detik 0:12–0:16", "result_ringkas": null, "payload_hash": null}
+data: {"round": 1, "stage": 2, "step": 2, "attempt": 1, "kind": "read", "status": "running", "started_at": "2026-12-12T08:44:06Z", "finished_at": null, "label": "Cari video packing", "tool": "evidence.open_packing_video", "params_ringkas": null, "result_ringkas": null, "payload_hash": null}
 ```
 
-### Mode http sebelum slice 3
+### Kuota model dan cache (slice 3a)
 
-Selama rute ini 501, antarmuka menurunkan trace dari data yang sudah ada: `CaseDetail.steps` (tahap 1 sampai 3), Riwayat keputusan `GET /api/audit` (tahap 4 dan 5: siapa menyetujui, kapan, hasilnya, kode isi), serta `status`, `offer`, `appeal`, dan `outcome` (tahap 6 dan putaran). Yang tidak punya data tampil "Belum dimulai", tidak dikarang. Selama `GET /api/audit` juga 501, Riwayat menampilkan "Bagian ini belum tersedia.".
+- Kalau kuota model penuh (429/RESOURCE_EXHAUSTED), kasus TETAP berstatus `checking` dan mendapat
+  langkah netral "Pemeriksaan tertunda, dicoba lagi otomatis"; pemeriksaan dijadwalkan ulang otomatis.
+  Tidak pernah ada pesan error mentah ke seller.
+- Kasus dengan isi identik (detail retur + bukti + versi aturan/prompt + model) memakai hasil cache
+  bersama, tanpa panggilan model lagi — termasuk antar toko.
+- `ANALYZE_ONLY=R-01,R-03` (env): hanya kasus yang disebut dianalisis; kasus lain tetap `checking`
+  dengan langkah netral "Belum dijadwalkan". Kosong = semua kasus.
