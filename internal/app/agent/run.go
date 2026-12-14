@@ -348,13 +348,18 @@ func (r *runner) nextStep(stage int) int {
 // contentHash menghitung hash isi kasus: detail retur, daftar bukti + hash berkas, versi aturan, versi
 // prompt, dan nama model. TIDAK memuat shop_id: dua toko dengan kasus identik berbagi hasil yang sama.
 func contentHash(d *caseData, model string) string {
+	// Order dipakai tanpa CreateTime dan ShipTime: keduanya dihitung relatif dari startup mock
+	// (time.Now() di mock/state.go), jadi berubah setiap mock restart dan membatalkan cache.
+	// DueDate juga dibuang: tenggat marketplace tidak mempengaruhi analisis bukti.
+	o := d.order
+	o.ShipTime = 0
+	o.CreateTime = 0
 	canonical, _ := json.Marshal(struct {
 		ReturnSN      string                 `json:"return_sn"`
 		OrderSN       string                 `json:"order_sn"`
 		Reason        string                 `json:"reason"`
 		TextReason    string                 `json:"text_reason"`
 		RefundAmount  int64                  `json:"refund_amount"`
-		DueDate       int64                  `json:"due_date"`
 		Items         []returns.Item         `json:"items"`
 		Order         orders.Order           `json:"order"`
 		Evidence      []returns.EvidenceFile `json:"evidence"`
@@ -364,7 +369,7 @@ func contentHash(d *caseData, model string) string {
 		Model         string                 `json:"model"`
 	}{
 		ReturnSN: d.detail.ReturnSN, OrderSN: d.detail.OrderSN, Reason: d.detail.Reason, TextReason: d.detail.TextReason,
-		RefundAmount: d.detail.RefundAmount, DueDate: d.detail.DueDate, Items: d.detail.Item, Order: d.order,
+		RefundAmount: d.detail.RefundAmount, Items: d.detail.Item, Order: o,
 		Evidence: d.detail.Evidence, EvidenceHash: d.hashes, RulesVersion: rules.Version, PromptVersion: PromptVersion,
 		Model: model,
 	})
