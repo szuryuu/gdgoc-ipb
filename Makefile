@@ -2,7 +2,7 @@
 -include .env
 export
 
-.PHONY: env dev down build test test-web lint tokens secrets sqlc migrate seed reset-demo demo-reset demo-warm gemini-usage
+.PHONY: env dev down build test test-web lint tokens secrets sqlc migrate seed reset-demo demo-reset demo-warm gemini-usage facts
 
 env: ## buat .env dengan rahasia lokal acak (tidak menimpa)
 	./scripts/init-env.sh
@@ -38,6 +38,9 @@ secrets: ## pindai rahasia di isi index git; jalankan setelah git add, sebelum c
 
 gemini-usage: env ## panggilan dan token model hari ini, plus perkiraan biaya
 	./scripts/gemini-usage.sh
+
+facts: ## hasilkan docs/FACTS.md untuk proposal lomba
+	python3 scripts/generate-facts.py
 
 sqlc:
 	go tool sqlc generate
