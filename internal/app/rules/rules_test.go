@@ -22,8 +22,8 @@ func assertDecision(t *testing.T, name string, d Decision, wantOption, wantConf 
 	if d.Confidence != wantConf {
 		t.Errorf("%s: keyakinan %s, mau %s", name, d.Confidence, wantConf)
 	}
-	if got := len(d.Options); got != 3 {
-		t.Fatalf("%s: %d pilihan, mau 3", name, got)
+	if got := len(d.Options); got < 2 || got > 3 {
+		t.Fatalf("%s: %d pilihan, mau 2 atau 3", name, got)
 	}
 	rec := 0
 	for _, o := range d.Options {
@@ -136,7 +136,8 @@ func TestR13NoStrongEvidence(t *testing.T) {
 
 // Angka dihitung kode: rugi tiap pilihan dan fakta saran tidak boleh kosong.
 func TestOptionLosses(t *testing.T) {
-	d := Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 149000, Qty: 1})
+	d := Evaluate(obs(0.9, finding("buyer", "high"), finding("seller", "high")),
+		Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 149000, Qty: 1, VideoAvailable: true})
 	if d.Options[0].Loss != 149000 {
 		t.Errorf("rugi terima %d, mau 149000", d.Options[0].Loss)
 	}
@@ -153,6 +154,46 @@ func TestOptionLosses(t *testing.T) {
 	}
 	if len(d.Facts) != 4 {
 		t.Errorf("fakta saran %d, mau 4", len(d.Facts))
+	}
+}
+
+// Banding hanya ditawarkan bila ada temuan pendukung (RULES.md): bukti seller kuat atau video
+// pembeli memperlihatkan barang yang diklaim hilang dalam kondisi baik.
+func TestDisputeOfferedOnlyWithSupportingFinding(t *testing.T) {
+	has := func(o []Option) bool {
+		for _, x := range o {
+			if x.Key == "dispute" {
+				return true
+			}
+		}
+		return false
+	}
+	// R2: seller kuat + video packing -> banding ditawarkan dan disarankan.
+	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true})
+	if !has(d.Options) || d.Option != "dispute" {
+		t.Errorf("R2: banding tidak ditawarkan: %+v", d.Options)
+	}
+	// R14: video pembeli memperlihatkan barang baik -> banding ditawarkan.
+	v := &VideoObservation{Barang: []VideoItem{{Nama: "Barang", Terlihat: "ya", Detik: "0:03", Kondisi: "baik"}}}
+	d = Evaluate(Observation{Findings: []Finding{finding("neutral", "low")}, Confidence: 0, Video: v},
+		Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, BuyerVideoAvailable: true})
+	if !has(d.Options) {
+		t.Error("R14: banding tidak ditawarkan")
+	}
+	// Tanpa temuan pendukung: hanya terima dan refund sebagian.
+	for name, c := range map[string]Case{
+		"R1 tanpa seller":   {ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1},
+		"R8 warna":          {ReasonCode: "DIFFERENT_COLOR", ItemPrice: 1000, Qty: 1},
+		"R11 barang kurang": {ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1},
+		"R13 serba kurang":  {ReasonCode: "OTHER", ItemPrice: 1000, Qty: 1},
+	} {
+		d := Evaluate(obs(0.9, finding("buyer", "medium"), finding("neutral", "low")), c)
+		if has(d.Options) {
+			t.Errorf("%s: banding seharusnya tidak ditawarkan: %+v", name, d.Options)
+		}
+		if len(d.Options) != 2 {
+			t.Errorf("%s: %d pilihan, mau 2", name, len(d.Options))
+		}
 	}
 }
 

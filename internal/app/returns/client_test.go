@@ -187,7 +187,8 @@ func TestEveryWriteMethodRejectsWithoutToken(t *testing.T) {
 	}
 }
 
-// G2: satu persetujuan mengesahkan dispute dan upload_proof, masing-masing sekali.
+// G2: satu persetujuan mengesahkan dispute dan upload_proof, masing-masing sekali (retry dengan key
+// yang sama tidak membuat banding ganda di mock).
 func TestDisputeAndUploadProofShareOneApproval(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
@@ -209,16 +210,27 @@ func TestDisputeAndUploadProofShareOneApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := approval.Grant{Token: tok, PayloadHash: hash}
-	c := returns.NewMockClient("http://x", marketplace.Credentials{}, v)
+	g := approval.Grant{Token: tok, PayloadHash: hash, ApprovalID: "apr_g2"}
+	srv := mockServer(t)
+	c := returns.NewMockClient(srv.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: "2000001"}, v)
 
-	if err := c.Dispute(ctx, "2612110187", "dikirim sesuai pesanan", g); !errors.Is(err, returns.ErrNotImplemented) {
+	// Retur seed 2612110187 belum diproses: dispute dan upload harus lolos ke mock.
+	if err := c.Dispute(ctx, "2612110187", "dikirim sesuai pesanan", g); err != nil {
 		t.Fatalf("Dispute: %v", err)
 	}
-	if err := c.UploadProof(ctx, "2612110187", returns.Proof{Files: []string{"paket-bukti.pdf"}}, g); !errors.Is(err, returns.ErrNotImplemented) {
+	proof := returns.Proof{Files: []string{"paket-bukti.pdf"}, File: returns.ProofFile{Name: "paket-bukti.pdf", Data: []byte("%PDF-1.4")}}
+	if err := c.UploadProof(ctx, "2612110187", proof, g); err != nil {
 		t.Fatalf("UploadProof: %v", err)
 	}
+	// Panggilan ketiga ditolak verifier (endpoint sudah terpakai), bukan memanggil marketplace lagi.
 	if err := c.Dispute(ctx, "2612110187", "dikirim sesuai pesanan", g); !errors.Is(err, approval.ErrUsed) {
 		t.Fatalf("Dispute kedua kali: %v, want ErrUsed", err)
+	}
+	if err := c.UploadProof(ctx, "2612110187", proof, g); !errors.Is(err, approval.ErrUsed) {
+		t.Fatalf("UploadProof kedua kali: %v, want ErrUsed", err)
+	}
+	// Retry menyeluruh (mis. setelah upload_proof gagal): dispute dengan key yang sama idempotent di mock.
+	if err := c.Dispute(ctx, "2612110187", "dikirim sesuai pesanan", g); !errors.Is(err, approval.ErrUsed) {
+		t.Fatalf("dispute setelah terpakai: %v, want ErrUsed (rollback diserahkan handler)", err)
 	}
 }

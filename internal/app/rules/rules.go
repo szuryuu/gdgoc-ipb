@@ -188,28 +188,35 @@ func Evaluate(o Observation, c Case) Decision {
 
 	amount := partial()
 	title := map[string]string{optAccept: labelAccept, optPartial: labelPartial, optDispute: labelDispute}[option]
+	// Banding hanya ditawarkan bila ada temuan yang mendukungnya (docs/RULES.md): bukti seller kuat
+	// (R2, R5) atau video unboxing pembeli memperlihatkan barang yang diklaim hilang (R14).
+	disputeSupported := strongSeller ||
+		(c.ReasonCode == "MISSING_ITEM" && c.BuyerVideoAvailable && videoShows("baik"))
+	options := []Option{
+		{
+			Key: optAccept, Title: labelAccept, Loss: c.ItemPrice,
+			Evidence: "Tanpa bukti, hari ini",
+			Note:     "Barang dikirim balik ke kamu, dana penuh kembali ke pembeli.",
+		},
+		{
+			Key: optPartial, Title: fmt.Sprintf("Tawarkan refund %s", rp(amount)), Loss: amount,
+			Evidence:      "1–2 hari kerja",
+			Note:          "Pembeli tetap pegang barangnya dan dapat sebagian dana.",
+			DefaultAmount: amount,
+		},
+	}
+	if disputeSupported {
+		options = append(options, Option{
+			Key: optDispute, Title: labelDispute, Loss: 0,
+			Evidence: "5–7 hari kerja",
+			Note:     fmt.Sprintf("%s kalau banding ditolak. Dananya ditahan sampai ada keputusan.", rp(c.ItemPrice)),
+		})
+	}
 	d := Decision{
 		Option:     option,
 		Confidence: confidence,
 		Title:      title,
-		Options: []Option{
-			{
-				Key: optAccept, Title: labelAccept, Loss: c.ItemPrice,
-				Evidence: "Tanpa bukti, hari ini",
-				Note:     "Barang dikirim balik ke kamu, dana penuh kembali ke pembeli.",
-			},
-			{
-				Key: optPartial, Title: fmt.Sprintf("Tawarkan refund %s", rp(amount)), Loss: amount,
-				Evidence:      "1–2 hari kerja",
-				Note:          "Pembeli tetap pegang barangnya dan dapat sebagian dana.",
-				DefaultAmount: amount,
-			},
-			{
-				Key: optDispute, Title: labelDispute, Loss: 0,
-				Evidence: "5–7 hari kerja",
-				Note:     fmt.Sprintf("%s kalau banding ditolak. Dananya ditahan sampai ada keputusan.", rp(c.ItemPrice)),
-			},
-		},
+		Options:    options,
 		Facts: []Fact{
 			{Value: strengthWord(buyer), Label: "bukti pembeli"},
 			{Value: strengthWord(seller), Label: "bukti kamu"},

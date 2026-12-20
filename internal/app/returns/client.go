@@ -61,8 +61,16 @@ type ListParams struct {
 
 type Tracking struct{}
 
+// ProofFile adalah isi satu berkas yang diunggah ke upload_proof.
+type ProofFile struct {
+	Name string
+	Data []byte
+}
+
+// Proof adalah daftar nama berkas yang disetujui (ikut payload_hash) dan isi berkas yang dikirim.
 type Proof struct {
-	Files []string
+	Files []string  // nama yang tercantum di persetujuan, mis. ["paket-bukti-….pdf", "2 potongan video packing"]
+	File  ProofFile // isi PDF paket bukti; dikirim sebagai multipart
 }
 
 // EvidenceBody adalah isi satu berkas bukti dari marketplace. Size -1 bila marketplace tidak memberi
@@ -89,6 +97,11 @@ type Client interface {
 	Dispute(ctx context.Context, returnSN, reason string, g approval.Grant) error          // G2
 	UploadProof(ctx context.Context, returnSN string, proof Proof, g approval.Grant) error // G2
 	AcceptOffer(ctx context.Context, returnSN string, g approval.Grant) error              // G3
+}
+
+// DemoDisputer hanya ada di mock (DEMO_MODE): menetapkan hasil banding untuk demo.
+type DemoDisputer interface {
+	SetDisputeResult(ctx context.Context, returnSN, result string) error
 }
 
 // unimplemented menyediakan method baca yang belum diisi implementasi yang menyematnya.

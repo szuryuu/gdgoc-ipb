@@ -144,3 +144,46 @@ func isAlreadyDone(err error) bool {
 	var me *marketplace.Error
 	return errors.As(err, &me) && me.Code == "already_done"
 }
+
+// Dispute mengajukan banding ke marketplace tiruan setelah memverifikasi grant.
+func (c *MockClient) Dispute(ctx context.Context, sn, reason string, g approval.Grant) error {
+	if err := c.writer.authorize(ctx, g, "returns.dispute", map[string]any{"return_sn": sn, "reason": reason}); err != nil {
+		return err
+	}
+	err := c.mp.Post(ctx, "/api/v2/returns/dispute", nil, map[string]any{
+		"return_sn":       sn,
+		"reason":          reason,
+		"idempotency_key": g.ApprovalID,
+	}, nil)
+	if isAlreadyDone(err) {
+		return nil // idempotent: mock sudah mencatat
+	}
+	return err
+}
+
+// UploadProof mengunggah PDF paket bukti ke marketplace tiruan setelah memverifikasi grant.
+func (c *MockClient) UploadProof(ctx context.Context, sn string, p Proof, g approval.Grant) error {
+	files := p.Files
+	if files == nil {
+		files = []string{}
+	}
+	if err := c.writer.authorize(ctx, g, "returns.upload_proof", map[string]any{"return_sn": sn, "files": files}); err != nil {
+		return err
+	}
+	err := c.mp.PostMultipart(ctx, "/api/v2/returns/upload_proof", nil, map[string]string{
+		"return_sn": sn, "idempotency_key": g.ApprovalID,
+	}, []marketplace.MultipartFile{{Field: "proof_files", Name: p.File.Name, Data: p.File.Data}}, nil)
+	if isAlreadyDone(err) {
+		return nil // idempotent
+	}
+	return err
+}
+
+// SetDisputeResult menetapkan hasil banding (won/lost) di mock untuk keperluan demo.
+func (c *MockClient) SetDisputeResult(ctx context.Context, returnSN, result string) error {
+	return c.mp.Post(ctx, "/api/v2/demo/set_dispute_result", nil, map[string]any{
+		"return_sn": returnSN, "result": result,
+	}, nil)
+}
+
+var _ DemoDisputer = (*MockClient)(nil)
