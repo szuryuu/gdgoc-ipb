@@ -5,6 +5,7 @@ import { mountHeader, updateHeader } from './header.js';
 import * as queueView from './views/queue.js';
 import * as caseView from './views/case.js';
 import * as uploadView from './views/upload.js';
+import * as testCaseView from './views/test-case.js';
 import * as historyView from './views/history.js';
 import * as loginView from './views/login.js';
 import * as connectView from './views/connect.js';
@@ -20,6 +21,7 @@ const ROUTES = [
   { re: /^\/antrean$/, view: queueView, layout: 'app', title: 'Antrean retur' },
   { re: /^\/kasus\/([A-Za-z0-9-]+)$/, view: caseView, layout: 'app', title: 'Kasus' },
   { re: /^\/unggah$/, view: uploadView, layout: 'app', title: 'Unggah video packing', capability: 'upload' },
+  { re: /^\/uji-kasus$/, view: testCaseView, layout: 'app', title: 'Buat kasus uji', capability: 'test_cases' },
   { re: /^\/riwayat$/, view: historyView, layout: 'app', title: 'Riwayat keputusan', capability: 'history' },
   { re: /^\/masuk$/, view: loginView, layout: 'auth', title: 'Masuk', public: true },
   { re: /^\/hubungkan$/, view: connectView, layout: 'focus', title: 'Hubungkan toko', allowUnconnected: true },

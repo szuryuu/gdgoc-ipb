@@ -205,7 +205,7 @@ export const fixtureApi = {
   mode: 'fixture',
 
   // Di mode fixture semua fitur aktif.
-  capabilities: async () => ({ connect: true, telegram: true, approvals: true, history: true, upload: true }),
+  capabilities: async () => ({ connect: true, telegram: true, approvals: true, history: true, upload: true, test_cases: false }),
 
   async session() {
     await latency();

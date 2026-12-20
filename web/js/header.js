@@ -29,6 +29,7 @@ export function mountHeader() {
           <div class="who"><b id="popName"></b><small id="popMail"></small></div>
           <a href="#/hubungkan" role="menuitem">${I('store')}Toko terhubung<span class="sub" id="popShop"></span></a>
           <a href="#/telegram" id="popTgItem" role="menuitem">${I('send')}Notifikasi Telegram<span class="sub" id="popTg"></span></a>
+          <a href="#/uji-kasus" id="popTestCase" role="menuitem" hidden>${I('upload')}Buat kasus uji</a>
           <button type="button" id="popGuide" role="menuitem">${I('eye')}Lihat panduan</button>
           <button type="button" id="popInst" role="menuitem">${I('phone')}Pasang di HP</button>
           <button type="button" id="popOut" role="menuitem">${I('logout')}Keluar</button>
@@ -118,6 +119,9 @@ export function updateHeader(path = '') {
       $('#popTg').textContent = s.telegram.connected ? 'Aktif' : 'Belum';
     }
   }
+
+  const testCase = $('#popTestCase');
+  if (testCase) testCase.hidden = (store.caps || {}).test_cases !== true;
 
   // Nav items: upload & history
   const uplDis = (store.caps || {}).upload === false;
