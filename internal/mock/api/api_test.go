@@ -1,7 +1,9 @@
 package api_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,6 +24,7 @@ const (
 	detailPath   = "/api/v2/returns/get_return_detail"
 	evidencePath = "/api/v2/returns/get_evidence_file"
 	orderPath    = "/api/v2/order/get_order_detail"
+	demoPath     = "/api/v2/demo/create_return"
 	partner      = "1000001"
 	key          = "kunci-uji"
 )
@@ -69,6 +72,15 @@ type listResp struct {
 		More   bool           `json:"more"`
 		Return []state.Return `json:"return"`
 	} `json:"response"`
+}
+
+func signedShopQuery(k, pid, path, shopID string, ts time.Time, extra url.Values) url.Values {
+	t := strconv.FormatInt(ts.Unix(), 10)
+	q := url.Values{"partner_id": {pid}, "timestamp": {t}, "shop_id": {shopID}, "sign": {sign.Sign(k, pid, path, t, "", shopID)}}
+	for name, v := range extra {
+		q[name] = v
+	}
+	return q
 }
 
 func TestSignatureGate(t *testing.T) {
@@ -193,6 +205,58 @@ func TestOrderDetail(t *testing.T) {
 	}
 	if rec := call(h, orderPath, url.Values{"order_sn_list": {"x"}}); rec.Code != 400 {
 		t.Errorf("tanpa tanda tangan: status %d, want 400", rec.Code)
+	}
+}
+
+func TestDemoCreateReturnIsSignedAndGated(t *testing.T) {
+	makeReq := func(path string, q url.Values) *http.Request {
+		var body bytes.Buffer
+		w := multipart.NewWriter(&body)
+		for key, value := range map[string]string{"item_name": "Botol uji", "order_sn": "PESAN-UJI-01", "reason": "ITEM_DAMAGED", "complaint": "Barang retak", "price": "89000"} {
+			_ = w.WriteField(key, value)
+		}
+		part, _ := w.CreateFormFile("buyer_video", "buyer.mp4")
+		_, _ = part.Write([]byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'})
+		_ = w.Close()
+		r := httptest.NewRequest(http.MethodPost, path+"?"+q.Encode(), &body)
+		r.Header.Set("Content-Type", w.FormDataContentType())
+		return r
+	}
+	st := store(t)
+	disabled := api.New(api.Config{PartnerID: partner, PartnerKey: key, Now: func() time.Time { return now }, Store: st, MediaDir: t.TempDir()})
+	rec := httptest.NewRecorder()
+	disabled.ServeHTTP(rec, makeReq(demoPath, signedShopQuery(key, partner, demoPath, "shop-uji", now, nil)))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("demo nonaktif status %d", rec.Code)
+	}
+
+	dir := t.TempDir()
+	h := api.New(api.Config{PartnerID: partner, PartnerKey: key, Now: func() time.Time { return now }, Store: st, MediaDir: dir, DemoMode: true})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, makeReq(demoPath, signedShopQuery(key, partner, demoPath, "shop-uji", now, nil)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create demo: %d %s", rec.Code, rec.Body)
+	}
+	var out struct {
+		Response struct {
+			ReturnSN string `json:"return_sn"`
+		} `json:"response"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.Response.ReturnSN, "DEMO-MOCK-") {
+		t.Fatalf("return_sn %q", out.Response.ReturnSN)
+	}
+	mediaQ := signedShopQuery(key, partner, evidencePath, "shop-uji", now, url.Values{"return_sn": {out.Response.ReturnSN}, "name": {"buyer.mp4"}})
+	media := call(h, evidencePath, mediaQ)
+	if media.Code != http.StatusOK || media.Body.Len() != 12 {
+		t.Fatalf("media demo: %d %q", media.Code, media.Body)
+	}
+	bad := httptest.NewRecorder()
+	h.ServeHTTP(bad, makeReq(demoPath, url.Values{"shop_id": {"shop-uji"}}))
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("tanpa tanda tangan: %d", bad.Code)
 	}
 }
 

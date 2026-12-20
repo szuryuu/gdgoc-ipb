@@ -30,6 +30,7 @@ Gagal: `response` tidak ada, `error` terisi. `400 error_param` (parameter hilang
 | `GET /api/v2/returns/get_return_list` | `page_no` (mulai 0), `page_size` (1–100, bawaan 20) | `{ "more": bool, "return": [Return] }` |
 | `GET /api/v2/returns/get_return_detail` | `return_sn` | `ReturnDetail` = `Return` ditambah `evidence` |
 | `GET /api/v2/returns/get_evidence_file` | `return_sn`, `name` | isi berkas bukti (bukan JSON); 404 `error_not_found` kalau `name` bukan bukti retur itu |
+| `POST /api/v2/demo/create_return` | Hanya saat mock `DEMO_MODE=true`; multipart `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video`; opsional `packing_video`, maksimal 3 `buyer_photos` | `{ "return_sn": "DEMO-MOCK-..." }`; semua upload disaring ukuran/jenis dan disimpan privat oleh mock |
 | `GET /api/v2/order/get_order_detail` | `order_sn_list` (dipisah koma, maks. 50) | `{ "order_list": [Order] }`; pesanan tak dikenal tidak ikut dikembalikan |
 | `GET /media/{nama}.svg` | | gambar contoh, tanpa tanda tangan (URL publik seperti CDN) |
 | `GET /healthz` | | `{"ok":true}` |
@@ -40,7 +41,7 @@ Gagal: `response` tidak ada, `error` terisi. `400 error_param` (parameter hilang
 
 **Order**: `order_sn`, `order_status`, `create_time`, `ship_time`, `actual_shipping_fee`, `total_amount`, `item_list[]` (`item_name`, `model_quantity_purchased`, `model_original_price`).
 
-Nominal dalam rupiah (bilangan bulat), waktu dalam detik Unix.
+Nominal dalam rupiah (bilangan bulat), waktu dalam detik Unix. Endpoint demo tetap melewati middleware HMAC; app hanya boleh memakainya dari halaman kasus uji saat `DEMO_MODE=true`, lalu membaca kembali retur melalui endpoint GET biasa.
 
 ## Data awal
 

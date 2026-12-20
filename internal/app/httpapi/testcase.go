@@ -2,28 +2,24 @@ package httpapi
 
 import (
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"returjaga/internal/app/auth"
+	"returjaga/internal/app/returns"
 	"returjaga/internal/app/store"
 )
 
 const maxUploadBytes = 100 << 20
 
-// createTestCase is intentionally demo-only: it writes evidence under MEDIA_DIR/uploads and
-// inserts a normal checking case, so the queue/SSE/browser flow is identical after creation.
+// createTestCase is intentionally demo-only. It validates the browser upload, registers the return
+// with the signed marketplace mock, then obtains the case through the normal casesync read path.
 func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if !s.DemoMode || !sess.Shop.Demo {
+	if !s.DemoMode || !sess.Shop.Demo || s.ReturnsFor == nil {
 		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak dikenal.", false)
 		return
 	}
@@ -42,65 +38,67 @@ func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess aut
 		writeInvalid(w, "price", "Nilai pesanan harus lebih dari Rp0.")
 		return
 	}
-	buyer, header, err := r.FormFile("buyer_video")
+	buyer, err := readUpload(r, "buyer_video", "buyer", true)
 	if err != nil {
-		writeInvalid(w, "buyer_video", "Video unboxing pembeli wajib diisi.")
-		return
-	}
-	defer buyer.Close()
-	q := store.New(s.Pool)
-	seq, err := q.NextCaseSeq(r.Context(), sess.Shop.ID)
-	if err != nil {
-		s.serverError(w, "buat nomor kasus", err)
-		return
-	}
-	caseID := fmt.Sprintf("R-%02d", seq)
-	returnSN := "DEMO-" + randomHex(6)
-	dir := filepath.Join(s.MediaDir, "uploads", caseID)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		s.serverError(w, "siapkan unggahan", err)
-		return
-	}
-	files := []evidenceFile{}
-	if name, err := saveUpload(buyer, header, dir, "buyer"); err != nil {
-		os.RemoveAll(dir)
 		writeUploadError(w, err)
 		return
-	} else {
-		files = append(files, evidenceFile{Name: name, Type: "video"})
 	}
-	if f, h, err := r.FormFile("packing_video"); err == nil {
-		defer f.Close()
-		name, err := saveUpload(f, h, dir, "packing")
+	input := returns.DemoReturn{ItemName: item, OrderSN: order, Reason: reason, Complaint: complaint, Price: price, BuyerVideo: buyer}
+	if opened, header, err := r.FormFile("packing_video"); err == nil {
+		_ = opened.Close()
+		packing, err := readFile(header, "packing", true)
 		if err != nil {
-			os.RemoveAll(dir)
 			writeUploadError(w, err)
 			return
 		}
-		files = append(files, evidenceFile{Name: name, Type: "video"})
+		input.PackingVideo = &packing
 	}
-	for i, h := range r.MultipartForm.File["buyer_photos"] {
-		f, err := h.Open()
+	if len(r.MultipartForm.File["buyer_photos"]) > 3 {
+		writeInvalid(w, "buyer_photos", "Foto maksimal tiga.")
+		return
+	}
+	for i, header := range r.MultipartForm.File["buyer_photos"] {
+		photo, err := readFile(header, fmt.Sprintf("photo-%d", i+1), false)
 		if err != nil {
-			os.RemoveAll(dir)
-			writeInvalid(w, "buyer_photos", "Foto tidak bisa dibaca.")
+			writeUploadError(w, err)
 			return
 		}
-		name, serr := saveImage(f, h, dir, fmt.Sprintf("photo-%d", i+1))
-		f.Close()
-		if serr != nil {
-			os.RemoveAll(dir)
-			writeUploadError(w, serr)
-			return
-		}
-		files = append(files, evidenceFile{Name: name, Type: "image"})
+		input.BuyerPhotos = append(input.BuyerPhotos, photo)
 	}
-	evidence, _ := json.Marshal(files)
-	now := time.Now().UTC()
-	deadline := now.Add(48 * time.Hour)
-	if err := q.InsertCase(r.Context(), store.InsertCaseParams{ShopID: sess.Shop.ID, ID: caseID, Seq: seq, ReturnSn: returnSN, OrderSn: order, Title: "Pembeli bilang " + complaint, Reason: reasonLabel(reason), ReasonCode: reason, ItemName: item, ItemPrice: price, Status: "checking", MarketplaceStatus: "REQUESTED", DeadlineAt: &deadline, BuyerMasked: "u***i", History: json.RawMessage(`[]`), Evidence: evidence, CreatedAt: now, SyncedAt: now}); err != nil {
-		os.RemoveAll(dir)
-		s.serverError(w, "simpan kasus uji", err)
+
+	shop, err := store.New(s.Pool).GetShop(r.Context(), sess.Shop.ID)
+	if err != nil {
+		s.serverError(w, "baca toko", err)
+		return
+	}
+	creator, ok := s.ReturnsFor(shop.MarketplaceShopID.String).(returns.DemoCreator)
+	if !ok {
+		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
+		return
+	}
+	returnSN, err := creator.CreateDemoReturn(r.Context(), input)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "marketplace_error", "Marketplace tidak bisa membuat kasus uji. Coba lagi sebentar lagi.", true)
+		return
+	}
+	if err := s.syncer.Sync(r.Context(), sess.Shop.ID); err != nil {
+		writeError(w, http.StatusBadGateway, "marketplace_error", "Kasus uji belum bisa diambil dari marketplace. Coba lagi sebentar lagi.", true)
+		return
+	}
+	rows, err := store.New(s.Pool).ListCases(r.Context(), sess.Shop.ID)
+	if err != nil {
+		s.serverError(w, "cari kasus uji", err)
+		return
+	}
+	caseID := ""
+	for _, c := range rows {
+		if c.ReturnSn == returnSN {
+			caseID = c.ID
+			break
+		}
+	}
+	if caseID == "" {
+		s.serverError(w, "cari kasus uji", fmt.Errorf("retur %s tidak muncul setelah sinkron", returnSN))
 		return
 	}
 	if s.Analyzer != nil {
@@ -114,6 +112,7 @@ func writeInvalid(w http.ResponseWriter, field, msg string) {
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": apiError{Code: "invalid_input", Message: msg, Field: field}})
 }
+
 func validReason(r string) bool {
 	for _, x := range []string{"ITEM_DAMAGED", "MISSING_ITEM", "NONRECEIPT", "DIFFERENT_COLOR", "WRONG_SIZE"} {
 		if r == x {
@@ -122,68 +121,63 @@ func validReason(r string) bool {
 	}
 	return false
 }
-func reasonLabel(r string) string {
-	return map[string]string{"ITEM_DAMAGED": "Barang rusak", "MISSING_ITEM": "Barang tidak lengkap", "NONRECEIPT": "Barang tidak diterima", "DIFFERENT_COLOR": "Warna tidak sesuai", "WRONG_SIZE": "Salah ukuran"}[r]
-}
-func randomHex(n int) string { b := make([]byte, n); _, _ = rand.Read(b); return hex.EncodeToString(b) }
 
 type uploadProblem string
 
 func (e uploadProblem) Error() string { return string(e) }
+
 func writeUploadError(w http.ResponseWriter, err error) {
 	if err == uploadProblem("large") {
 		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "Ukuran video maksimal 100 MB.", false)
-	} else {
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media", "Jenis berkas tidak didukung.", false)
+		return
 	}
+	writeError(w, http.StatusUnsupportedMediaType, "unsupported_media", "Jenis berkas tidak didukung.", false)
 }
-func saveUpload(f multipart.File, h *multipart.FileHeader, dir, base string) (string, error) {
-	return savePart(f, h, dir, base, true)
-}
-func saveImage(f multipart.File, h *multipart.FileHeader, dir, base string) (string, error) {
-	return savePart(f, h, dir, base, false)
-}
-func savePart(f multipart.File, h *multipart.FileHeader, dir, base string, video bool) (string, error) {
-	if h.Size > maxUploadBytes {
-		return "", uploadProblem("large")
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxUploadBytes+1))
+
+func readUpload(r *http.Request, field, base string, video bool) (returns.DemoFile, error) {
+	file, header, err := r.FormFile(field)
 	if err != nil {
-		return "", err
+		return returns.DemoFile{}, uploadProblem("media")
 	}
-	if len(data) > maxUploadBytes {
-		return "", uploadProblem("large")
+	defer file.Close()
+	return readPart(file, header, base, video)
+}
+
+func readFile(header *multipart.FileHeader, base string, video bool) (returns.DemoFile, error) {
+	file, err := header.Open()
+	if err != nil {
+		return returns.DemoFile{}, uploadProblem("media")
 	}
-	ext := ".jpg"
-	ok := false
+	defer file.Close()
+	return readPart(file, header, base, video)
+}
+
+func readPart(file io.Reader, header *multipart.FileHeader, base string, video bool) (returns.DemoFile, error) {
+	if header.Size > maxUploadBytes {
+		return returns.DemoFile{}, uploadProblem("large")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxUploadBytes+1))
+	if err != nil || len(data) > maxUploadBytes {
+		return returns.DemoFile{}, uploadProblem("large")
+	}
 	if video {
-		if len(data) >= 12 && bytes.Equal(data[4:8], []byte("ftyp")) {
-			ext = ".mp4"
-			if bytes.Equal(data[8:12], []byte("qt  ")) {
-				ext = ".mov"
-			}
-			ok = true
+		if len(data) < 12 || !bytes.Equal(data[4:8], []byte("ftyp")) {
+			return returns.DemoFile{}, uploadProblem("media")
 		}
-	} else {
-		ct := http.DetectContentType(data)
-		switch ct {
-		case "image/jpeg":
-			ext = ".jpg"
-			ok = true
-		case "image/png":
-			ext = ".png"
-			ok = true
-		case "image/webp":
-			ext = ".webp"
-			ok = true
+		ext := ".mp4"
+		if bytes.Equal(data[8:12], []byte("qt  ")) {
+			ext = ".mov"
 		}
+		return returns.DemoFile{Name: base + ext, Data: data}, nil
 	}
-	if !ok {
-		return "", uploadProblem("media")
+	switch http.DetectContentType(data) {
+	case "image/jpeg":
+		return returns.DemoFile{Name: base + ".jpg", Data: data}, nil
+	case "image/png":
+		return returns.DemoFile{Name: base + ".png", Data: data}, nil
+	case "image/webp":
+		return returns.DemoFile{Name: base + ".webp", Data: data}, nil
+	default:
+		return returns.DemoFile{}, uploadProblem("media")
 	}
-	name := base + ext
-	if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-		return "", err
-	}
-	return name, nil
 }

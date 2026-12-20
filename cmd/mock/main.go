@@ -63,6 +63,8 @@ func main() {
 		PartnerKey: cfg.MarketplacePartnerKey,
 		Registry:   reg,
 		Media:      media,
+		MediaDir:   cfg.MediaDir,
+		DemoMode:   cfg.DemoMode,
 	})
 	if err := platform.Serve(ctx, log, ":8081", h); err != nil {
 		log.Error("serve", "err", err)

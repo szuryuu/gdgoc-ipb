@@ -3,15 +3,23 @@ package httpapi_test
 import (
 	"bytes"
 	"encoding/json"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"returjaga/internal/app/httpapi"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/mock/api"
+	"returjaga/internal/mock/state"
 	"returjaga/internal/testdb"
+	"returjaga/seed"
 	"returjaga/web"
 )
 
@@ -34,6 +42,42 @@ func testCaseRequest(t *testing.T, cookies []*http.Cookie, buyer []byte) *http.R
 	return r
 }
 
+func demoMockServer(t *testing.T, mediaDir string) *httptest.Server {
+	t.Helper()
+	data, err := seed.FS.ReadFile("cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := state.Load(data, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := fs.Sub(seed.FS, "media")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := httptest.NewServer(api.New(api.Config{PartnerID: partner, PartnerKey: key, Store: st, Media: media, MediaDir: mediaDir, DemoMode: true}))
+	t.Cleanup(m.Close)
+	return m
+}
+
+func newTestCaseEnv(t *testing.T) (*env, string) {
+	t.Helper()
+	pool, dir := testdb.New(t), t.TempDir()
+	m := demoMockServer(t, dir)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, MediaDir: dir,
+		MarketplaceBaseURL: m.URL,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{h: h, pool: pool}, dir
+}
+
 func TestTestCaseDisabledUnlessDemoMode(t *testing.T) {
 	e := newEnv(t, "http")
 	rec := httptest.NewRecorder()
@@ -41,18 +85,12 @@ func TestTestCaseDisabledUnlessDemoMode(t *testing.T) {
 	errorShape(t, rec, 404, "not_found")
 }
 
-func TestCreateTestCaseSniffsVideoAndMediaRange(t *testing.T) {
-	pool := testdb.New(t)
-	dir := t.TempDir()
-	h, err := httpapi.New(httpapi.Deps{Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, MediaDir: dir})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := &env{h: h, pool: pool}
+func TestCreateTestCaseRegistersMockThenSyncs(t *testing.T) {
+	e, dir := newTestCaseEnv(t)
 	cookies := e.login(t)
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}))
-	if rec.Code != 201 {
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)
 	}
 	var out map[string]string
@@ -61,39 +99,33 @@ func TestCreateTestCaseSniffsVideoAndMediaRange(t *testing.T) {
 	if id == "" {
 		t.Fatal("case_id kosong")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "uploads", id, "buyer.mp4")); err != nil {
-		t.Fatal(err)
+	caseRec := e.do(http.MethodGet, "/api/cases/"+id, cookies, false)
+	if caseRec.Code != http.StatusOK {
+		t.Fatalf("get case: %d %s", caseRec.Code, caseRec.Body)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/cases/"+id+"/media/buyer.mp4", nil)
-	req.Header.Set("Range", "bytes=4-7")
+	var detail map[string]any
+	_ = json.Unmarshal(caseRec.Body.Bytes(), &detail)
+	returnSN, _ := detail["return_sn"].(string)
+	if !strings.HasPrefix(returnSN, "DEMO-MOCK-") {
+		t.Fatalf("return_sn=%q, kasus harus berasal dari mock", returnSN)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "mock", e.shopID(t, cookies), returnSN, "buyer.mp4")); err != nil {
+		t.Fatalf("unggahan tidak disimpan mock: %v", err)
+	}
+	mediaReq := httptest.NewRequest(http.MethodGet, "/api/cases/"+id+"/media/buyer.mp4", nil)
+	mediaReq.Header.Set("Range", "bytes=4-7")
 	for _, c := range cookies {
-		req.AddCookie(c)
+		mediaReq.AddCookie(c)
 	}
-	got := httptest.NewRecorder()
-	e.h.ServeHTTP(got, req)
-	if got.Code != 206 || got.Header().Get("Content-Range") != "bytes 4-7/12" {
-		t.Fatalf("range: %d %q", got.Code, got.Header().Get("Content-Range"))
-	}
-	bad := httptest.NewRequest(http.MethodGet, "/api/cases/"+id+"/media/buyer.mp4", nil)
-	bad.Header.Set("Range", "bytes=99-100")
-	for _, c := range cookies {
-		bad.AddCookie(c)
-	}
-	badRec := httptest.NewRecorder()
-	e.h.ServeHTTP(badRec, bad)
-	if badRec.Code != 416 {
-		t.Fatalf("invalid range=%d", badRec.Code)
+	mediaRec := httptest.NewRecorder()
+	e.h.ServeHTTP(mediaRec, mediaReq)
+	if mediaRec.Code != http.StatusPartialContent || mediaRec.Header().Get("Content-Range") != "bytes 4-7/12" {
+		t.Fatalf("media mock range: %d %q", mediaRec.Code, mediaRec.Header().Get("Content-Range"))
 	}
 }
 
 func TestCaseFrameRequiresCaseSessionAndSupportsRange(t *testing.T) {
-	pool := testdb.New(t)
-	dir := t.TempDir()
-	h, err := httpapi.New(httpapi.Deps{Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, MediaDir: dir})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := &env{h: h, pool: pool}
+	e, dir := newTestCaseEnv(t)
 	cookies := e.login(t)
 	create := httptest.NewRecorder()
 	e.h.ServeHTTP(create, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}))
@@ -120,13 +152,8 @@ func TestCaseFrameRequiresCaseSessionAndSupportsRange(t *testing.T) {
 }
 
 func TestCreateTestCaseRejectsNonVideo(t *testing.T) {
-	pool := testdb.New(t)
-	h, err := httpapi.New(httpapi.Deps{Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, MediaDir: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := &env{h: h, pool: pool}
+	e, _ := newTestCaseEnv(t)
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, testCaseRequest(t, e.login(t), []byte("bukan video")))
-	errorShape(t, rec, 415, "unsupported_media")
+	errorShape(t, rec, http.StatusUnsupportedMediaType, "unsupported_media")
 }

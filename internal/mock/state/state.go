@@ -251,6 +251,8 @@ func (s *Store) Returns(page, size int) (list []Return, more bool) {
 	if s == nil || size <= 0 || page < 0 {
 		return []Return{}, false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	start := page * size
 	if start >= len(s.returns) {
 		return []Return{}, false
@@ -266,6 +268,8 @@ func (s *Store) Order(sn string) (Order, bool) {
 	if s == nil {
 		return Order{}, false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	o, ok := s.orders[sn]
 	return o, ok
 }
@@ -275,6 +279,8 @@ func (s *Store) Detail(sn string) (ReturnDetail, bool) {
 	if s == nil {
 		return ReturnDetail{}, false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, r := range s.returns {
 		if r.ReturnSN == sn {
 			return ReturnDetail{Return: r, Evidence: s.evidence[sn]}, true
@@ -288,10 +294,36 @@ func (s *Store) HasEvidence(sn, name string) bool {
 	if s == nil {
 		return false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, e := range s.evidence[sn] {
 		if e.Name == name {
 			return true
 		}
 	}
 	return false
+}
+
+// RegisterDemo menambahkan satu retur dan pesanan yang dibuat lewat endpoint demo bertanda tangan.
+// Berkasnya ditulis handler API; Store hanya menyimpan metadata yang boleh diambil marketplace.
+func (s *Store) RegisterDemo(r Return, order Order, evidence []Evidence) error {
+	if s == nil || r.ReturnSN == "" || r.OrderSN == "" || len(r.Item) != 1 || r.Item[0].Name == "" || r.Item[0].ItemPrice < 1 {
+		return fmt.Errorf("retur demo tidak lengkap")
+	}
+	for _, e := range evidence {
+		if e.Name == "" || (e.Type != "video" && e.Type != "image") || strings.ContainsAny(e.Name, "/\\") || strings.Contains(e.Name, "..") {
+			return fmt.Errorf("bukti demo %q tidak sah", e.Name)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, old := range s.returns {
+		if old.ReturnSN == r.ReturnSN || old.OrderSN == r.OrderSN {
+			return fmt.Errorf("nomor retur atau pesanan sudah ada")
+		}
+	}
+	s.returns = append(s.returns, r)
+	s.orders[order.OrderSN] = order
+	s.evidence[r.ReturnSN] = append([]Evidence(nil), evidence...)
+	return nil
 }

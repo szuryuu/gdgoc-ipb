@@ -5,6 +5,7 @@
 package marketplace
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -12,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -92,6 +94,12 @@ type File struct {
 	Size int64
 }
 
+// MultipartFile is a bounded, caller-validated upload sent to a marketplace endpoint.
+type MultipartFile struct {
+	Field, Name string
+	Data        []byte
+}
+
 func contentLength(resp *http.Response) int64 {
 	if v := resp.Header.Get("Content-Length"); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
@@ -142,6 +150,61 @@ func (c *Client) Post(ctx context.Context, path string, q url.Values, body, out 
 		return &Error{Path: path, Err: err}
 	}
 	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	var env envelope
+	if jerr := json.Unmarshal(respBody, &env); jerr != nil && resp.StatusCode == http.StatusOK {
+		return &Error{Path: path, Status: resp.StatusCode, Err: fmt.Errorf("respons bukan JSON: %w", jerr)}
+	}
+	if resp.StatusCode != http.StatusOK || env.Error != "" {
+		return &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message}
+	}
+	if out != nil && len(env.Response) > 0 {
+		if err := json.Unmarshal(env.Response, out); err != nil {
+			return &Error{Path: path, Status: resp.StatusCode, Err: fmt.Errorf("field response tidak sesuai: %w", err)}
+		}
+	}
+	return nil
+}
+
+// PostMultipart memanggil endpoint bertanda tangan dengan multipart/form-data. Validasi ukuran dan
+// jenis berkas tetap tanggung jawab pemanggil, karena marketplace tidak mengenal batas aplikasi.
+func (c *Client) PostMultipart(ctx context.Context, path string, q url.Values, fields map[string]string, files []MultipartFile, out any) error {
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	for key, value := range fields {
+		if err := w.WriteField(key, value); err != nil {
+			return &Error{Path: path, Err: err}
+		}
+	}
+	for _, file := range files {
+		part, err := w.CreateFormFile(file.Field, file.Name)
+		if err != nil {
+			return &Error{Path: path, Err: err}
+		}
+		if _, err := part.Write(file.Data); err != nil {
+			return &Error{Path: path, Err: err}
+		}
+	}
+	if err := w.Close(); err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, SignedURL(c.BaseURL, path, c.Creds, now(), q), &body)
+	if err != nil {
+		return &Error{Path: path, Err: err}
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return &Error{Path: path, Err: err}

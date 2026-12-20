@@ -25,6 +25,10 @@ services:
     environment:
       MARKETPLACE_PARTNER_ID: ${MARKETPLACE_PARTNER_ID:?isi di .env}
       MARKETPLACE_PARTNER_KEY: ${MARKETPLACE_PARTNER_KEY:?isi di .env}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      MEDIA_DIR: ${MEDIA_DIR:-var/media}
+    volumes:
+      - appvar:/app/var
     ports:
       - "127.0.0.1:8081:8081"
     healthcheck:

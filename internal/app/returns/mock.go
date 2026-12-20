@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"returjaga/internal/app/approval"
 	"returjaga/internal/app/marketplace"
@@ -19,8 +20,54 @@ type MockClient struct {
 
 var _ Client = (*MockClient)(nil)
 
+// DemoFile is a validated local upload forwarded to the signed mock-only demo endpoint.
+type DemoFile struct {
+	Name string
+	Data []byte
+}
+
+// DemoReturn holds the minimal marketplace facts used to create a synthetic buyer return.
+type DemoReturn struct {
+	ItemName, OrderSN, Reason, Complaint string
+	Price                                int64
+	BuyerVideo                           DemoFile
+	PackingVideo                         *DemoFile
+	BuyerPhotos                          []DemoFile
+}
+
+// DemoCreator is intentionally separate from Client: real marketplace clients never expose it.
+type DemoCreator interface {
+	CreateDemoReturn(context.Context, DemoReturn) (string, error)
+}
+
 func NewMockClient(baseURL string, cr marketplace.Credentials, v approval.Verifier) *MockClient {
 	return &MockClient{writer: writer{Verifier: v}, mp: marketplace.NewClient(baseURL, cr)}
+}
+
+// CreateDemoReturn calls the mock's DEMO_MODE-only signed endpoint. The app then synchronizes
+// the new return through the ordinary read API; it never writes a case row directly.
+func (c *MockClient) CreateDemoReturn(ctx context.Context, in DemoReturn) (string, error) {
+	files := []marketplace.MultipartFile{{Field: "buyer_video", Name: in.BuyerVideo.Name, Data: in.BuyerVideo.Data}}
+	if in.PackingVideo != nil {
+		files = append(files, marketplace.MultipartFile{Field: "packing_video", Name: in.PackingVideo.Name, Data: in.PackingVideo.Data})
+	}
+	for _, photo := range in.BuyerPhotos {
+		files = append(files, marketplace.MultipartFile{Field: "buyer_photos", Name: photo.Name, Data: photo.Data})
+	}
+	var out struct {
+		ReturnSN string `json:"return_sn"`
+	}
+	err := c.mp.PostMultipart(ctx, "/api/v2/demo/create_return", nil, map[string]string{
+		"item_name": in.ItemName, "order_sn": in.OrderSN, "reason": in.Reason,
+		"complaint": in.Complaint, "price": strconv.FormatInt(in.Price, 10),
+	}, files, &out)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(out.ReturnSN) == "" {
+		return "", errors.New("mock tidak mengembalikan nomor retur")
+	}
+	return out.ReturnSN, nil
 }
 
 func (c *MockClient) GetReturnList(ctx context.Context, p ListParams) ([]Return, error) {

@@ -29,6 +29,8 @@ type Config struct {
 	Store      *state.Store     // nil = marketplace kosong; dipakai bila Registry nil (tes)
 	Registry   *state.Registry  // per-toko; diutamakan atas Store; ambil shopID dari query
 	Media      fs.FS            // berisi <nama>.svg, disajikan di /media/; nil = tidak disajikan
+	MediaDir   string           // akar media lokal bersama app untuk unggahan demo mock
+	DemoMode   bool             // mengaktifkan endpoint pendaftaran retur demo bertanda tangan
 }
 
 // storeFor mengembalikan store untuk shopID. Bila Registry ada, delegasi ke sana;
@@ -202,7 +204,7 @@ func New(c Config) http.Handler {
 			fail(w, http.StatusNotFound, "error_not_found", "berkas bukti tidak ada")
 			return
 		}
-		f, err := c.Media.Open(name)
+		f, err := c.openEvidence(shopID, sn, name)
 		if err != nil {
 			fail(w, http.StatusNotFound, "error_not_found", "berkas bukti tidak ada")
 			return
@@ -217,6 +219,8 @@ func New(c Config) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.Copy(w, f)
 	}))
+
+	mux.Handle("POST /api/v2/demo/create_return", signed(c, c.createDemoReturn))
 
 	// Konfirmasi retur (terima): dana dikembalikan ke pembeli.
 	mux.Handle("POST /api/v2/returns/confirm", signed(c, func(w http.ResponseWriter, r *http.Request) {
