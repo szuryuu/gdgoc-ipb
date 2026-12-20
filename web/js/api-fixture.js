@@ -341,7 +341,11 @@ export const fixtureApi = {
     const base = buildApproval(c, option, amount);
     const id2 = 'apr_' + (++seq).toString(16);
     const ap = { id: id2, option, case_id: c.id, revision, ...base };
-    ap.payload_hash = await hash({ option, sn: c.return_sn, amount: ap.amount, calls: ap.calls });
+    if (option === 'dispute') {
+      // Paket bukti PDF: URL data kecil dengan isi PDF tiruan supaya tautan bisa dibuka di tab baru.
+      ap.proof_url = 'data:application/pdf;base64,' + btoa('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
+    }
+    ap.payload_hash = await hash({ option, sn: c.return_sn, amount: ap.amount, calls: ap.calls, frames: frames || null });
     ap.expires_at = new Date(Date.now() + 30 * 60000).toISOString();
     approvals.set(id2, ap);
     const { action, message, option: _o, case_id, revision: _r, ...pub } = ap;

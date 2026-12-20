@@ -7,6 +7,25 @@ import { planLines } from './plain.js';
 // Satu kalimat seller per aksi (tanpa nama method, return_sn, nama berkas, atau kode hash).
 const plan = (a, fallback) => `<ul class="plan">${planLines(a, fallback).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 
+// Temuan yang dikutip untuk gerbang G2: temuan video dengan frame yang bisa dikonfirmasi.
+// Bentuk murni (tanpa DOM) supaya bisa diuji dengan node --test.
+export function citedFrames(c) {
+  const frames = (c.evidence && c.evidence.frames) || [];
+  return (c.findings || [])
+    .filter(f => f.at && (f.video === 'seller' || f.video === 'buyer'))
+    .map(f => ({ at: f.at, video: f.video, text: f.text, source: f.source, media: null }))
+    .filter(f => {
+      const m = frames.find(x => x.t === f.at && x.source === f.video);
+      if (m) f.media = m.media;
+      return !!m; // hanya temuan yang framenya benar-benar ada di bukti kasus
+    });
+}
+
+// Tombol siapkan banding hanya aktif bila SEMUA temuan yang dikutip sudah diperiksa.
+export function disputeReady(checked, total) {
+  return total > 0 && checked === total;
+}
+
 export function createDock(ctx, hooks) {
   const dock = $('#dock');
   const box = $('#dockBox');
@@ -32,6 +51,7 @@ export function createDock(ctx, hooks) {
     try {
       const body = { option, revision: c.revision };
       if (option === 'partial') body.amount = st.amount;
+      if (option === 'dispute') body.frames = st.frames.map(f => ({ at: f.at, source: f.video }));
       st.approval = await ctx.api.createApproval(c.id, body);
       st.phase = 'ready';
       hooks.onApproval && hooks.onApproval(st.approval, option);
@@ -117,11 +137,28 @@ export function createDock(ctx, hooks) {
       body = `<div class="k">Yang akan dikirim</div><div class="sk sk-line"></div><div class="sk sk-line" style="width:60%"></div>`;
       side = `<div class="k">Setelah ini</div><div class="sk sk-line"></div>${amountField()}`;
       acts = `<button class="btn go" disabled>Menyiapkan…</button><button class="btn no" id="gNo">Batal</button>`;
+    } else if (p === 'checklist') {
+      // G2: seller memeriksa frame yang dikutip sebelum banding bisa disiapkan. Konfirmasi ini
+      // juga diperiksa server saat approval dibuat (422 kalau frame kosong atau bukan dari kasus).
+      const rows = st.frames.map(f => {
+        const checked = st.checked.has(`${f.at}|${f.video}`);
+        const thumb = f.media ? `<img class="g2thumb" src="${esc(f.media)}" alt="">` : `<span class="g2thumb ph">${I('video')}</span>`;
+        return `<li class="g2row"><label class="g2chk"><input type="checkbox" data-k="${esc(f.at)}|${esc(f.video)}" ${checked ? 'checked' : ''}> <span>Sudah saya periksa</span></label>
+          ${thumb}<div class="g2txt"><div>${esc(f.text)}</div><div class="g2src">Dari ${esc(f.source)}
+          <button type="button" class="g2seek" data-seek="${esc(f.at)}" data-video="${esc(f.video)}">detik ${esc(f.at)}</button></div></div></li>`;
+      }).join('');
+      const ok = disputeReady(st.checked.size, st.frames.length);
+      h = `${I('alert')}<span id="gTitle">Periksa frame yang dikutip</span>`;
+      body = `<div class="k">Banding memakai temuan di bawah sebagai bukti</div><ul class="g2list">${rows}</ul>`;
+      side = `<div class="k">Setelah ini</div><div class="eff">${esc(st.checked.size)} dari ${esc(st.frames.length)} frame sudah kamu periksa. Setelah semua ditandai, paket bukti PDF disiapkan untuk kamu periksa sebelum dikirim.</div>`;
+      acts = `<button class="btn go" id="gPrep" ${ok ? '' : 'disabled'}>Siapkan banding</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'ready' || p === 'sending' || p === 'invalid') {
       const sending = p === 'sending';
       h = `${I('alert')}<span id="gTitle">${esc(a ? a.title : 'Periksa nominal tawaran')}</span>`;
+      const proofLink = a && a.proof_url
+        ? `<div class="lockln"><a class="linkbtn" href="${esc(a.proof_url)}" target="_blank" rel="noopener">Lihat paket bukti (PDF)</a></div>` : '';
       body = `<div class="k">Yang akan dikirim</div>${a ? plan(a, fallbackAmount()) : ''}
-        ${a ? `<div class="lockln"><span>${I('lock')}<span>Berlaku</span><span id="gTtl" class="ttl"></span></span><button type="button" class="linkbtn" id="gDetail">Lihat detail</button></div>` : ''}`;
+        ${a ? `<div class="lockln"><span>${I('lock')}<span>Berlaku</span><span id="gTtl" class="ttl"></span></span><button type="button" class="linkbtn" id="gDetail">Lihat detail</button></div>` : ''}${proofLink}`;
       side = `<div class="k">Setelah ini</div><div class="eff">${esc(a ? a.effect : '')}</div>${amountField()}
         ${a && a.irreversible ? `<div class="irr">${I('circleAlert')}Tidak bisa ditarik kembali</div>` : ''}`;
       const goLabel = sending ? 'Mengirim…' : goText();
@@ -193,9 +230,23 @@ export function createDock(ctx, hooks) {
     on('gNo', cancel);
     on('gRetry', send);
     on('gRedo', () => prepare(true));
+    on('gPrep', () => prepare(true));
     on('gReload', () => { hide(); hooks.onReload(); });
     on('gAlt', () => open(st.c, 'dispute', { focus: true }));
     on('gDetail', () => hooks.onDetail && hooks.onDetail());
+    $$('.g2row input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
+      if (cb.checked) st.checked.add(cb.dataset.k); else st.checked.delete(cb.dataset.k);
+      draw();
+    }));
+    $$('.g2seek').forEach(b => b.addEventListener('click', () => {
+      const video = document.querySelector(`video[data-evidence="${b.dataset.video}"]`);
+      if (!video) { toast('Video untuk temuan ini tidak tersedia.', 'err'); return; }
+      const parts = (b.dataset.seek || '').split(':').map(Number);
+      if (parts.length !== 2 || parts.some(Number.isNaN)) return;
+      video.currentTime = parts[0] * 60 + parts[1];
+      video.play().catch(() => {});
+      video.focus();
+    }));
     const amt = $('#amtIn');
     if (amt) amt.addEventListener('input', e => {
       const caret = e.target.selectionStart;
@@ -229,7 +280,7 @@ export function createDock(ctx, hooks) {
   }
 
   // Opsi yang belum didukung di slice ini: jangan panggil API sama sekali.
-  const COMING_SOON = new Set(['dispute', 'accept_offer']);
+  const COMING_SOON = new Set(['accept_offer']);
 
   function open(c, option, { amount, focus = false } = {}) {
     clearInterval(ttlTimer);
@@ -237,6 +288,14 @@ export function createDock(ctx, hooks) {
     if (COMING_SOON.has(option)) {
       // Tampilkan panel netral dengan ringkasan saran; tombol utama dinonaktifkan.
       st = { c, option, amount: null, approval: null, phase: 'coming_soon', error: null, opt };
+      draw();
+      if (focus) { const h = $('#gTitle'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } }
+      return;
+    }
+    if (option === 'dispute') {
+      // G2: daftar periksa dulu; approval dibuat setelah semua frame ditandai.
+      st = { c, option, amount: null, approval: null, phase: 'checklist', error: null,
+        frames: citedFrames(c), checked: new Set() };
       draw();
       if (focus) { const h = $('#gTitle'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } }
       return;
