@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -14,6 +15,37 @@ import (
 type VideoClient interface {
 	UploadVideo(ctx context.Context, r io.Reader, mimeType, neutralName string) (name, uri string, err error)
 	DeleteVideo(ctx context.Context, name string) error
+}
+
+// uploadVideo retries every Files API phase exposed by VideoClient (upload and wait for ACTIVE) with
+// the same 429/503 backoff as model calls. Each returned Files name is retained for deferred cleanup.
+func (a *Analyzer) uploadVideo(ctx context.Context, data []byte, mimeType, neutralName string) (names []string, name, uri string, err error) {
+	if a.Video == nil {
+		return nil, "", "", fmt.Errorf("analisis video belum tersedia")
+	}
+	var lastErr error
+	for attempt := 0; attempt <= MaxQuotaRetries; attempt++ {
+		if attempt > 0 {
+			delay := quotaDelay(attempt-1, a.backoffBase())
+			if retry := retryAfter(lastErr); retry > delay {
+				delay = retry
+			}
+			a.log().Warn("file video sementara tidak tersedia, coba lagi", "attempt", attempt, "delay", delay)
+			a.sleep(delay)
+		}
+		name, uri, err = a.Video.UploadVideo(ctx, bytes.NewReader(data), mimeType, neutralName)
+		if name != "" {
+			names = append(names, name)
+		}
+		if err == nil {
+			return names, name, uri, nil
+		}
+		lastErr = err
+		if !IsRetryableModelError(err) {
+			return names, "", "", err
+		}
+	}
+	return names, "", "", fmt.Errorf("%w: %v", ErrRetryExhausted, lastErr)
 }
 
 func (g *Gemini) UploadVideo(ctx context.Context, r io.Reader, mimeType, neutralName string) (string, string, error) {

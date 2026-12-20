@@ -86,6 +86,23 @@ func (f *fakeVideo) DeleteVideo(_ context.Context, name string) error {
 	return nil
 }
 
+type retryVideo struct {
+	calls   int
+	deleted []string
+}
+
+func (f *retryVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, _ string) (string, string, error) {
+	f.calls++
+	if f.calls == 1 {
+		return "files/transient", "", &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
+	}
+	return "files/active", "https://files.example/active", nil
+}
+func (f *retryVideo) DeleteVideo(_ context.Context, name string) error {
+	f.deleted = append(f.deleted, name)
+	return nil
+}
+
 func genText(text string) *genai.GenerateContentResponse {
 	return &genai.GenerateContentResponse{
 		Candidates: []*genai.Candidate{{Content: &genai.Content{Role: "model", Parts: []*genai.Part{{Text: text}}}}},
@@ -826,6 +843,68 @@ func TestVideoFilesUseNeutralNamesAndAreDeleted(t *testing.T) {
 	}
 	if len(fm.models) != 3 || fm.models[0] != "gemini-video-palsu" || fm.models[1] != "gemini-video-palsu" || fm.models[2] != "gemini-palsu" {
 		t.Fatalf("model video harus hanya dipakai saat observasi video: %v", fm.models)
+	}
+}
+
+// 503 di semua tahap video dan penjelasan memakai retry yang sama; Files dari percobaan gagal
+// maupun sukses tetap dibersihkan setelah pemeriksaan selesai.
+func TestVideo503RetriesAndCleansUp(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	video := &retryVideo{}
+	h.a.Video = video
+	h.a.VideoModel = "gemini-video-palsu"
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return nil, &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
+		case 2:
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "unboxing.mp4"}), nil
+		case 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "unboxing.mp4", Clarity: "high"})), nil
+		case 4:
+			return nil, &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
+		default:
+			return genText(explJSON("accept", "Video pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", got)
+	}
+	if fm.calls() != 5 {
+		t.Fatalf("panggilan model %d, mau 5 (503 observasi dan penjelasan harus dicoba ulang)", fm.calls())
+	}
+	if video.calls != 2 {
+		t.Fatalf("unggah video %d kali, mau 2 setelah 503", video.calls)
+	}
+	if got := strings.Join(video.deleted, ","); got != "files/transient,files/active" {
+		t.Fatalf("file Gemini belum dibersihkan semua: %q", got)
+	}
+}
+
+func TestVideo503ExhaustionStaysCheckingAndRequeues(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return nil, &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
+	}}
+	h := newHarness(t, fm)
+	h.a.VideoModel = "gemini-video-palsu"
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}})
+	h.run()
+	if got := h.getCase("R-01").Status; got != "checking" {
+		t.Fatalf("status %s, mau tetap checking", got)
+	}
+	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.Status != "queued" || run.NextAt == nil {
+		t.Fatalf("run = %#v, err=%v; mau queued dengan jadwal ulang", run, err)
+	}
+	found := false
+	for _, s := range h.trace("R-01") {
+		found = found || s.Label == "Pemeriksaan tertunda, dicoba lagi otomatis"
+	}
+	if !found {
+		t.Error("langkah netral penjadwalan ulang tidak ada")
 	}
 }
 

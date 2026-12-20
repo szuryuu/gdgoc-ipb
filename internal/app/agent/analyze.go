@@ -109,7 +109,15 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		return
 	}
 
-	verdictText := a.explain(r, d, obs, dec)
+	verdictText, err := a.explain(r, d, obs, dec)
+	if err != nil {
+		if errors.Is(err, ErrRetryExhausted) {
+			a.delayCase(ctx, r, q, "Layanan pemeriksaan sementara tidak tersedia. Dicoba lagi otomatis.")
+			return
+		}
+		a.failCase(ctx, q, shopID, caseID, "Penjelasan pemeriksaan tidak bisa disiapkan. Coba periksa ulang nanti.")
+		return
+	}
 
 	analysis := a.composeAnalysis(c, d, obs, dec, verdictText)
 	if err := a.commitCaseResult(ctx, c, analysis, dec, verdictText, hash, shopID, caseID); err != nil {

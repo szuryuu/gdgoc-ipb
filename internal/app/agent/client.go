@@ -37,9 +37,12 @@ func (g *Gemini) Generate(ctx context.Context, model string, contents []*genai.C
 	return g.c.Models.GenerateContent(ctx, model, contents, config)
 }
 
-// ErrQuotaExhausted menandai 429/RESOURCE_EXHAUSTED yang sudah dicoba maksimal beberapa kali:
-// kasus tetap checking dan dijadwalkan ulang, bukan gagal merah.
-var ErrQuotaExhausted = errors.New("kuota model penuh, dicoba lagi nanti")
+// ErrRetryExhausted menandai 429/503 dari layanan model yang sudah dicoba maksimal beberapa kali.
+// Kasus tetap checking dan dijadwalkan ulang, bukan gagal merah.
+var ErrRetryExhausted = errors.New("layanan model sementara tidak tersedia, dicoba lagi nanti")
+
+// ErrQuotaExhausted dipertahankan untuk pemanggil lama; 429 dan 503 kini punya perlakuan netral yang sama.
+var ErrQuotaExhausted = ErrRetryExhausted
 
 // IsQuotaError mengenali 429/RESOURCE_EXHAUSTED dari SDK Gemini. SDK bisa mengembalikan APIError
 // sebagai nilai (bukan penunjuk) di jalur tertentu, yang tidak dikenali errors.As — jadi teks juga diperiksa.
@@ -55,6 +58,23 @@ func IsQuotaError(err error) bool {
 	}
 	s := err.Error()
 	return strings.Contains(s, "RESOURCE_EXHAUSTED") || strings.Contains(s, "Error 429")
+}
+
+// IsRetryableModelError mengenali kuota (429) dan gangguan sementara (503) pada semua tahap model,
+// termasuk Files API untuk video. Keduanya harus memakai backoff dan tidak boleh membuat kasus macet.
+func IsRetryableModelError(err error) bool {
+	if IsQuotaError(err) {
+		return true
+	}
+	if err == nil {
+		return false
+	}
+	var apiErr *genai.APIError
+	if errors.As(err, &apiErr) && (apiErr.Code == 503 || strings.Contains(apiErr.Status, "UNAVAILABLE")) {
+		return true
+	}
+	s := err.Error()
+	return strings.Contains(s, "Error 503") || strings.Contains(s, "status 503") || strings.Contains(s, "UNAVAILABLE")
 }
 
 // retryAfter membaca Retry-After dari detail error Gemini (google.rpc.RetryInfo retryDelay, mis. "22s").

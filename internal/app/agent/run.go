@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -493,10 +492,8 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			}
 			sum := sha256.Sum256(data)
 			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], path.Ext(name))
-			fileName, uri, err := a.Video.UploadVideo(ctx, bytes.NewReader(data), d.videoNames[name], neutral)
-			if fileName != "" {
-				d.videoFiles = append(d.videoFiles, fileName)
-			}
+			fileNames, _, uri, err := a.uploadVideo(ctx, data, d.videoNames[name], neutral)
+			d.videoFiles = append(d.videoFiles, fileNames...)
 			if err != nil {
 				return tools.Result{}, err
 			}
@@ -550,10 +547,10 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		finished := a.now()
 		analyzeStep.FinishedAt = &finished
 		if err != nil {
-			if errors.Is(err, ErrQuotaExhausted) {
+			if errors.Is(err, ErrRetryExhausted) {
 				// Tetap netral: kasus tidak gagal, pekerja menjadwalkan ulang nanti.
 				analyzeStep.Status = "queued"
-				analyzeStep.Result = sp("Kuota model penuh.")
+				analyzeStep.Result = sp("Layanan pemeriksaan sementara tidak tersedia.")
 				r.step(analyzeStep)
 				return rules.Observation{}, err
 			}
@@ -637,6 +634,14 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			finished := a.now()
 			step.FinishedAt = &finished
 			if terr != nil {
+				if errors.Is(terr, ErrRetryExhausted) {
+					step.Status = "queued"
+					step.Result = sp("Pemeriksaan video tertunda.")
+					if err := r.step(step); err != nil {
+						return rules.Observation{}, err
+					}
+					return rules.Observation{}, terr
+				}
 				step.Status = "failed"
 				step.Result = sp("Tidak bisa dibuka: " + terr.Error())
 				frParts = append(frParts, genai.NewPartFromFunctionResponse(call.Name, map[string]any{"error": terr.Error()}))
@@ -728,8 +733,8 @@ func toolStage(toolName string) int {
 	}
 }
 
-// callModel memanggil model dengan pencatatan token dan percobaan ulang 429 (maksimal 3, backoff
-// eksponensial + jitter). usageStep menerima token; respon kuota habis = ErrQuotaExhausted.
+// callModel memanggil model dengan pencatatan token dan percobaan ulang 429/503 (maksimal 3,
+// backoff eksponensial + jitter). usageStep menerima token; kegagalan sementara = ErrRetryExhausted.
 func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, contents []*genai.Content, kind string, usageStep *TraceStep) (*genai.GenerateContentResponse, error) {
 	var lastErr error
 	for attempt := 0; attempt <= MaxQuotaRetries; attempt++ {
@@ -738,7 +743,7 @@ func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, conten
 			if ra := retryAfter(lastErr); ra > delay {
 				delay = ra // hormati Retry-After dari marketplace model
 			}
-			a.log().Warn("gemini kuota penuh, coba lagi", "case", r.caseID, "attempt", attempt, "delay", delay)
+			a.log().Warn("gemini sementara tidak tersedia, coba lagi", "case", r.caseID, "attempt", attempt, "delay", delay)
 			a.sleep(delay)
 		}
 		ctx, cancel := context.WithTimeout(r.ctx, a.callTimeout())
@@ -755,11 +760,11 @@ func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, conten
 			return resp, nil
 		}
 		lastErr = err
-		if !IsQuotaError(err) {
+		if !IsRetryableModelError(err) {
 			return nil, err
 		}
 	}
-	return nil, fmt.Errorf("%w: %v", ErrQuotaExhausted, lastErr)
+	return nil, fmt.Errorf("%w: %v", ErrRetryExhausted, lastErr)
 }
 
 func (a *Analyzer) backoffBase() time.Duration {
@@ -812,7 +817,7 @@ func applyUsage(step *TraceStep, resp *genai.GenerateContentResponse) {
 
 // --- penjelasan (tahap 3) ---
 
-func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec rules.Decision) string {
+func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec rules.Decision) (string, error) {
 	cfg := &genai.GenerateContentConfig{
 		SystemInstruction: &genai.Content{Parts: []*genai.Part{{Text: systemExplain}}},
 		ResponseMIMEType:  "application/json",
@@ -829,11 +834,17 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 		Label: "Tulis ringkasan saran", Tool: sp("model.explain")}
 	resp, err := a.callModel(r, cfg, contents, "explain", &step)
 	if err != nil {
+		if errors.Is(err, ErrRetryExhausted) {
+			step.Status = "queued"
+			step.Result = sp("Penjelasan sementara tidak tersedia.")
+			r.step(step)
+			return "", err
+		}
 		step.Status = "failed"
 		step.Result = sp("Penjelasan model tidak tersedia; dipakai teks baku.")
 		r.step(step)
 		a.log().Warn("penjelasan model gagal, pakai template", "case", r.caseID, "err", err)
-		return templateExplanation(dec.Option, casePrice(d))
+		return templateExplanation(dec.Option, casePrice(d)), nil
 	}
 	var out explainResponse
 	if perr := json.Unmarshal([]byte(responseText(resp)), &out); perr != nil {
@@ -845,13 +856,13 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 		step.Result = sp("Penjelasan model tidak sesuai, dipakai teks baku.")
 		step.Confidence = sp(dec.Confidence)
 		r.step(step)
-		return templateExplanation(dec.Option, casePrice(d))
+		return templateExplanation(dec.Option, casePrice(d)), nil
 	}
 	step.Status = "done"
 	step.Result = sp("Ringkasan saran ditulis.")
 	step.Confidence = sp(dec.Confidence)
 	r.step(step)
-	return sanitizeText(out.Text)
+	return sanitizeText(out.Text), nil
 }
 
 func casePrice(d *caseData) int64 {
