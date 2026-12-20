@@ -6,6 +6,7 @@ package api
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,30 @@ func (c Config) offer(shopID, returnSN string, amount int64, idempotencyKey stri
 		return c.Registry.Offer(shopID, returnSN, amount, idempotencyKey)
 	}
 	return c.Store.Offer(returnSN, amount, idempotencyKey)
+}
+
+// dispute mencatat banding: pakai Registry (dengan persistensi) atau Store global.
+func (c Config) dispute(shopID, returnSN, reason, idempotencyKey string) (bool, error) {
+	if c.Registry != nil {
+		return c.Registry.Dispute(shopID, returnSN, reason, idempotencyKey)
+	}
+	return c.Store.Dispute(returnSN, reason, idempotencyKey)
+}
+
+// uploadProof mencatat berkas bukti: pakai Registry (dengan persistensi) atau Store global.
+func (c Config) uploadProof(shopID, returnSN, idempotencyKey string, files []state.ProofFile) (bool, error) {
+	if c.Registry != nil {
+		return c.Registry.UploadProof(shopID, returnSN, idempotencyKey, files)
+	}
+	return c.Store.UploadProof(returnSN, idempotencyKey, files)
+}
+
+// setDisputeResult menetapkan hasil banding: pakai Registry (dengan persistensi) atau Store global.
+func (c Config) setDisputeResult(shopID, returnSN, result string) (bool, error) {
+	if c.Registry != nil {
+		return c.Registry.SetDisputeResult(shopID, returnSN, result)
+	}
+	return c.Store.SetDisputeResult(returnSN, result)
 }
 
 type envelope struct {
@@ -274,6 +299,113 @@ func New(c Config) http.Handler {
 		}
 		ok(w, map[string]string{"result": "SUCCESS"})
 	}))
+
+	// Ajukan banding: retur masuk status SELLER_DISPUTE.
+	mux.Handle("POST /api/v2/returns/dispute", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		shopID := r.URL.Query().Get("shop_id")
+		var body struct {
+			ReturnSN       string `json:"return_sn"`
+			Reason         string `json:"reason"`
+			IdempotencyKey string `json:"idempotency_key"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ReturnSN == "" || body.IdempotencyKey == "" {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn dan idempotency_key wajib ada")
+			return
+		}
+		if _, found := c.storeFor(shopID).Detail(body.ReturnSN); !found {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
+			return
+		}
+		_, err := c.dispute(shopID, body.ReturnSN, body.Reason, body.IdempotencyKey)
+		if errors.Is(err, state.ErrAlreadyDone) {
+			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
+			return
+		}
+		if err != nil {
+			fail(w, http.StatusInternalServerError, "error_server", "banding tidak bisa dicatat")
+			return
+		}
+		ok(w, map[string]string{"result": "SUCCESS"})
+	}))
+
+	// Unggah berkas bukti banding (multipart): nama dan hash berkas tercatat.
+	mux.Handle("POST /api/v2/returns/upload_proof", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		shopID := r.URL.Query().Get("shop_id")
+		if err := r.ParseMultipartForm(20 << 20); err != nil {
+			fail(w, http.StatusBadRequest, "error_param", "body multipart tidak sah")
+			return
+		}
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
+		returnSN := r.FormValue("return_sn")
+		idempotencyKey := r.FormValue("idempotency_key")
+		if returnSN == "" || idempotencyKey == "" {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn dan idempotency_key wajib ada")
+			return
+		}
+		if _, found := c.storeFor(shopID).Detail(returnSN); !found {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
+			return
+		}
+		var files []state.ProofFile
+		for _, fh := range r.MultipartForm.File["proof_files"] {
+			f, err := fh.Open()
+			if err != nil {
+				fail(w, http.StatusBadRequest, "error_param", "berkas bukti tidak bisa dibaca")
+				return
+			}
+			data, err := io.ReadAll(io.LimitReader(f, 10<<20))
+			f.Close()
+			if err != nil || len(data) == 0 {
+				fail(w, http.StatusBadRequest, "error_param", "berkas bukti kosong atau terlalu besar")
+				return
+			}
+			sum := sha256.Sum256(data)
+			files = append(files, state.ProofFile{Name: fh.Filename, Size: int64(len(data)), Sha256: hex.EncodeToString(sum[:])})
+		}
+		if len(files) == 0 {
+			fail(w, http.StatusBadRequest, "error_param", "setidaknya satu berkas bukti wajib ada")
+			return
+		}
+		_, err := c.uploadProof(shopID, returnSN, idempotencyKey, files)
+		if errors.Is(err, state.ErrNoDispute) {
+			fail(w, http.StatusBadRequest, "error_param", "banding belum diajukan")
+			return
+		}
+		if err != nil {
+			fail(w, http.StatusInternalServerError, "error_server", "bukti tidak bisa dicatat")
+			return
+		}
+		ok(w, map[string]string{"result": "SUCCESS"})
+	}))
+
+	if c.DemoMode {
+		// Endpoint khusus demo: menetapkan hasil banding (won/lost) untuk kasus yang sedang ditinjau.
+		mux.Handle("POST /api/v2/demo/set_dispute_result", signed(c, func(w http.ResponseWriter, r *http.Request) {
+			shopID := r.URL.Query().Get("shop_id")
+			var body struct {
+				ReturnSN string `json:"return_sn"`
+				Result   string `json:"result"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ReturnSN == "" {
+				fail(w, http.StatusBadRequest, "error_param", "return_sn wajib ada")
+				return
+			}
+			_, err := c.setDisputeResult(shopID, body.ReturnSN, body.Result)
+			if errors.Is(err, state.ErrNoDispute) {
+				fail(w, http.StatusBadRequest, "error_param", "banding belum diajukan")
+				return
+			}
+			if err != nil {
+				fail(w, http.StatusBadRequest, "error_param", "hasil banding harus won atau lost")
+				return
+			}
+			ok(w, map[string]string{"result": "SUCCESS"})
+		}))
+	}
 
 	if c.Media != nil {
 		mux.Handle("GET /media/", http.StripPrefix("/media/", http.FileServerFS(c.Media)))

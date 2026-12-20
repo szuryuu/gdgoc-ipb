@@ -276,3 +276,43 @@ func TestRegistryOfferPersists(t *testing.T) {
 		t.Error("Confirm setelah Offer harus gagal (ErrAlreadyDone)")
 	}
 }
+
+// TestRegistryDisputePersists: banding, bukti, dan hasil banding bertahan saat restart.
+func TestRegistryDisputePersists(t *testing.T) {
+	pool := newTestDB(t)
+	shopID := "shop_dispute_test"
+	data := seedData(t)
+	fixedNow := time.Unix(1_800_000_000, 0)
+
+	reg1 := state.NewRegistry(data, pool, func() time.Time { return fixedNow })
+	sn := firstReturnSN(t, reg1, shopID)
+	if _, err := reg1.Dispute(shopID, sn, "dikirim sesuai pesanan", "dispute-key-1"); err != nil {
+		t.Fatalf("Dispute: %v", err)
+	}
+	if _, err := reg1.UploadProof(shopID, sn, "dispute-key-1", []state.ProofFile{{Name: "paket-bukti.pdf", Size: 42, Sha256: "abc"}}); err != nil {
+		t.Fatalf("UploadProof: %v", err)
+	}
+	if _, err := reg1.SetDisputeResult(shopID, sn, "won"); err != nil {
+		t.Fatalf("SetDisputeResult: %v", err)
+	}
+
+	// Restart: status CLOSED, hasil won, catatan bukti masih ada, dan aksi lama tetap idempotent.
+	reg2 := state.NewRegistry(data, pool, func() time.Time { return fixedNow })
+	store2 := reg2.StoreFor(shopID)
+	det, found := store2.Detail(sn)
+	if !found {
+		t.Fatal("retur tidak ditemukan setelah restart")
+	}
+	if det.Status != "CLOSED" || det.DisputeResult != "won" {
+		t.Errorf("setelah restart: status=%q result=%q, want CLOSED/won", det.Status, det.DisputeResult)
+	}
+	if _, err := reg2.Dispute(shopID, sn, "alasan", "dispute-key-1"); err != nil {
+		t.Errorf("banding idempotent setelah restart: %v", err)
+	}
+	if _, err := reg2.SetDisputeResult(shopID, sn, "lost"); err != nil {
+		t.Errorf("hasil banding idempotent setelah restart: %v", err)
+	}
+	if _, err := reg2.UploadProof(shopID, sn, "dispute-key-1", []state.ProofFile{{Name: "lagi.pdf", Size: 1, Sha256: "x"}}); err != nil {
+		t.Errorf("unggah bukti idempotent setelah restart: %v", err)
+	}
+}

@@ -16,6 +16,9 @@ import (
 
 var ErrAlreadyDone = errors.New("retur sudah selesai atau ditawarkan")
 
+// ErrNoDispute: bukti banding hanya bisa diunggah setelah banding diajukan.
+var ErrNoDispute = errors.New("banding belum diajukan")
+
 type Item struct {
 	Name      string `json:"name"`
 	ItemPrice int64  `json:"item_price"`
@@ -54,6 +57,9 @@ type Return struct {
 	Status       string   `json:"status"`
 	User         User     `json:"user"`
 	Item         []Item   `json:"item"`
+	// DisputeResult kosong selama belum diputuskan; "won" atau "lost" setelah banding selesai
+	// (hanya mock: dipakai casesync untuk outcome banding).
+	DisputeResult string `json:"dispute_result,omitempty"`
 }
 
 type OrderItem struct {
@@ -85,6 +91,29 @@ type offeredReturn struct {
 	at             int64
 }
 
+// disputedReturn adalah catatan banding (idempotency per return_sn).
+type disputedReturn struct {
+	idempotencyKey string
+	reason         string
+	at             int64
+	result         string // "", "won", "lost"
+	resultAt       int64
+}
+
+// ProofFile adalah satu berkas bukti yang diunggah lewat upload_proof.
+type ProofFile struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	Sha256 string `json:"sha256"`
+}
+
+// proofRecord adalah catatan unggahan bukti untuk satu retur.
+type proofRecord struct {
+	idempotencyKey string
+	files          []ProofFile
+	at             int64
+}
+
 type Store struct {
 	mu        sync.Mutex
 	returns   []Return
@@ -92,6 +121,8 @@ type Store struct {
 	evidence  map[string][]Evidence
 	confirmed map[string]confirmedReturn // return_sn → record
 	offered   map[string]offeredReturn   // return_sn → record
+	disputed  map[string]disputedReturn  // return_sn → record
+	proofs    map[string]proofRecord     // return_sn → record
 }
 
 type seedCase struct {
@@ -130,6 +161,8 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		evidence:  map[string][]Evidence{},
 		confirmed: map[string]confirmedReturn{},
 		offered:   map[string]offeredReturn{},
+		disputed:  map[string]disputedReturn{},
+		proofs:    map[string]proofRecord{},
 	}
 	for _, c := range seeds {
 		if c.ReturnSN == "" || c.OrderSN == "" || c.Status == "" {
@@ -233,6 +266,114 @@ func (s *Store) OfferTx(sn string, amount int64, idempotencyKey string, commit f
 // Offer adalah OfferTx tanpa persistensi. Dipakai langsung di tes.
 func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, error) {
 	return s.OfferTx(sn, amount, idempotencyKey, nil)
+}
+
+// DisputeTx mencatat banding dengan urutan: commit → memori (lihat ConfirmTx untuk semantik commit).
+// Key yang sama = idempotent; key berbeda atau retur sudah diproses = ErrAlreadyDone.
+func (s *Store) DisputeTx(sn, reason, idempotencyKey string, commit func() error) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.disputed[sn]; ok {
+		if r.idempotencyKey == idempotencyKey {
+			return false, nil // idempotent
+		}
+		return false, ErrAlreadyDone
+	}
+	if _, ok := s.confirmed[sn]; ok {
+		return false, ErrAlreadyDone
+	}
+	if _, ok := s.offered[sn]; ok {
+		return false, ErrAlreadyDone
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return false, err // DB gagal → memori tidak berubah
+		}
+	}
+	s.disputed[sn] = disputedReturn{idempotencyKey: idempotencyKey, reason: reason, at: time.Now().Unix()}
+	s.updateReturnStatus(sn, "SELLER_DISPUTE")
+	return true, nil
+}
+
+// Dispute adalah DisputeTx tanpa persistensi. Dipakai langsung di tes.
+func (s *Store) Dispute(sn, reason, idempotencyKey string) (bool, error) {
+	return s.DisputeTx(sn, reason, idempotencyKey, nil)
+}
+
+// UploadProofTx mencatat berkas bukti banding; banding harus sudah diajukan (ErrNoDispute kalau belum).
+func (s *Store) UploadProofTx(sn, idempotencyKey string, files []ProofFile, commit func() error) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.proofs[sn]; ok && r.idempotencyKey == idempotencyKey {
+		return false, nil // idempotent
+	}
+	if _, ok := s.disputed[sn]; !ok {
+		return false, ErrNoDispute
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return false, err
+		}
+	}
+	s.proofs[sn] = proofRecord{idempotencyKey: idempotencyKey, files: append([]ProofFile(nil), files...), at: time.Now().Unix()}
+	return true, nil
+}
+
+// UploadProof adalah UploadProofTx tanpa persistensi.
+func (s *Store) UploadProof(sn, idempotencyKey string, files []ProofFile) (bool, error) {
+	return s.UploadProofTx(sn, idempotencyKey, files, nil)
+}
+
+// SetDisputeResultTx menetapkan hasil banding (won/lost) dan menutup retur. Hasil pertama yang menang;
+// panggilan berikutnya idempotent. ErrNoDispute bila banding tidak ada.
+func (s *Store) SetDisputeResultTx(sn, result string, commit func() error) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.disputed[sn]
+	if !ok {
+		return false, ErrNoDispute
+	}
+	if d.result != "" {
+		return false, nil // idempotent
+	}
+	if result != "won" && result != "lost" {
+		return false, fmt.Errorf("hasil banding harus won atau lost")
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return false, err
+		}
+	}
+	d.result, d.resultAt = result, time.Now().Unix()
+	s.disputed[sn] = d
+	for i := range s.returns {
+		if s.returns[i].ReturnSN == sn {
+			s.returns[i].DisputeResult = result
+			s.returns[i].UpdateTime = d.resultAt
+			break
+		}
+	}
+	s.updateReturnStatus(sn, "CLOSED")
+	return true, nil
+}
+
+// SetDisputeResult adalah SetDisputeResultTx tanpa persistensi.
+func (s *Store) SetDisputeResult(sn, result string) (bool, error) {
+	return s.SetDisputeResultTx(sn, result, nil)
+}
+
+// Disputed mengembalikan catatan banding retur ini (nil bila belum ada).
+func (s *Store) Disputed(sn string) *disputedReturn {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d, ok := s.disputed[sn]; ok {
+		c := d
+		return &c
+	}
+	return nil
 }
 
 // updateReturnStatus memperbarui status retur; harus dipanggil saat mu terkunci.

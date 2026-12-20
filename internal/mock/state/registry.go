@@ -22,6 +22,22 @@ type offeredJSON struct {
 	At  int64  `json:"at"`
 }
 
+// disputedJSON adalah bentuk JSON catatan banding di mock.shop_state.
+type disputedJSON struct {
+	K        string `json:"k"`
+	Reason   string `json:"reason"`
+	At       int64  `json:"at"`
+	Result   string `json:"result,omitempty"`
+	ResultAt int64  `json:"result_at,omitempty"`
+}
+
+// proofsJSON adalah bentuk JSON catatan berkas bukti di mock.shop_state.
+type proofsJSON struct {
+	K     string      `json:"k"`
+	Files []ProofFile `json:"files"`
+	At    int64       `json:"at"`
+}
+
 // Registry mengelola satu *Store per toko marketplace dengan persistensi opsional ke Postgres.
 //
 // Urutan persistensi (DB-first): Confirm/Offer menulis ke mock.shop_state terlebih dahulu
@@ -72,12 +88,14 @@ func (r *Registry) storeFor(shopID string) *Store {
 	}
 	s, err := Load(r.seed, r.now())
 	if err != nil {
-		// Seed divalidasi saat startup; bila Load gagal di sini, kembalikan store kosong.
+		// fallback: store kosong tetap punya semua map supaya method tulis tidak nil-panic.
 		s = &Store{
 			orders:    map[string]Order{},
 			evidence:  map[string][]Evidence{},
 			confirmed: map[string]confirmedReturn{},
 			offered:   map[string]offeredReturn{},
+			disputed:  map[string]disputedReturn{},
+			proofs:    map[string]proofRecord{},
 		}
 	}
 	if r.pool != nil && shopID != "" {
@@ -92,19 +110,23 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	var confRaw, offRaw []byte
+	var confRaw, offRaw, disRaw, prfRaw []byte
 	err := r.pool.QueryRow(ctx,
-		`SELECT confirmed, offered FROM mock.shop_state WHERE marketplace_shop_id = $1`,
+		`SELECT confirmed, offered, disputes, proofs FROM mock.shop_state WHERE marketplace_shop_id = $1`,
 		shopID,
-	).Scan(&confRaw, &offRaw)
+	).Scan(&confRaw, &offRaw, &disRaw, &prfRaw)
 	if err != nil {
 		return // belum ada data tersimpan; tidak apa-apa
 	}
 
 	var conf map[string]confirmedJSON
 	var off map[string]offeredJSON
+	var dis map[string]disputedJSON
+	var prf map[string]proofsJSON
 	_ = json.Unmarshal(confRaw, &conf)
 	_ = json.Unmarshal(offRaw, &off)
+	_ = json.Unmarshal(disRaw, &dis)
+	_ = json.Unmarshal(prfRaw, &prf)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -114,6 +136,26 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	}
 	for sn, o := range off {
 		s.offered[sn] = offeredReturn{idempotencyKey: o.K, amount: o.Amt, at: o.At}
+	}
+	for sn, d := range dis {
+		s.disputed[sn] = disputedReturn{idempotencyKey: d.K, reason: d.Reason, at: d.At, result: d.Result, resultAt: d.ResultAt}
+		if d.Result == "" {
+			s.updateReturnStatus(sn, "SELLER_DISPUTE")
+		} else {
+			for i := range s.returns {
+				if s.returns[i].ReturnSN == sn {
+					s.returns[i].DisputeResult = d.Result
+					if d.ResultAt > 0 {
+						s.returns[i].UpdateTime = d.ResultAt
+					}
+					break
+				}
+			}
+			s.updateReturnStatus(sn, "CLOSED")
+		}
+	}
+	for sn, p := range prf {
+		s.proofs[sn] = proofRecord{idempotencyKey: p.K, files: p.Files, at: p.At}
 	}
 }
 
@@ -127,6 +169,32 @@ func (r *Registry) upsertConfirmedEntry(ctx context.Context, shopID, returnSN, i
 		VALUES ($1, jsonb_build_object($2::text, $3::jsonb), '{}'::jsonb)
 		ON CONFLICT (marketplace_shop_id) DO UPDATE
 			SET confirmed = mock.shop_state.confirmed || jsonb_build_object($2::text, $3::jsonb),
+				updated_at = now()
+	`, shopID, returnSN, entryJSON)
+	return err
+}
+
+// upsertDisputedEntry atomically adds one disputed entry to mock.shop_state.
+func (r *Registry) upsertDisputedEntry(ctx context.Context, shopID, returnSN string, d disputedJSON) error {
+	entryJSON, _ := json.Marshal(d)
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO mock.shop_state (marketplace_shop_id, confirmed, offered, disputes, proofs)
+		VALUES ($1, '{}'::jsonb, '{}'::jsonb, jsonb_build_object($2::text, $3::jsonb), '{}'::jsonb)
+		ON CONFLICT (marketplace_shop_id) DO UPDATE
+			SET disputes = mock.shop_state.disputes || jsonb_build_object($2::text, $3::jsonb),
+				updated_at = now()
+	`, shopID, returnSN, entryJSON)
+	return err
+}
+
+// upsertProofsEntry atomically sets the proofs record for one return in mock.shop_state.
+func (r *Registry) upsertProofsEntry(ctx context.Context, shopID, returnSN string, p proofsJSON) error {
+	entryJSON, _ := json.Marshal(p)
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO mock.shop_state (marketplace_shop_id, confirmed, offered, disputes, proofs)
+		VALUES ($1, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, jsonb_build_object($2::text, $3::jsonb))
+		ON CONFLICT (marketplace_shop_id) DO UPDATE
+			SET proofs = mock.shop_state.proofs || jsonb_build_object($2::text, $3::jsonb),
 				updated_at = now()
 	`, shopID, returnSN, entryJSON)
 	return err
@@ -183,4 +251,60 @@ func (r *Registry) Offer(shopID, returnSN string, amount int64, idempotencyKey s
 		}
 	}
 	return s.OfferTx(returnSN, amount, idempotencyKey, commit)
+}
+
+// Dispute mencatat banding untuk toko (DB-first seperti Confirm).
+func (r *Registry) Dispute(shopID, returnSN, reason, idempotencyKey string) (bool, error) {
+	r.mu.Lock()
+	s := r.storeFor(shopID)
+	r.mu.Unlock()
+
+	var commit func() error
+	if r.pool != nil && shopID != "" {
+		commit = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return r.upsertDisputedEntry(ctx, shopID, returnSN, disputedJSON{K: idempotencyKey, Reason: reason, At: time.Now().Unix()})
+		}
+	}
+	return s.DisputeTx(returnSN, reason, idempotencyKey, commit)
+}
+
+// UploadProof mencatat berkas bukti banding untuk toko (DB-first seperti Confirm).
+func (r *Registry) UploadProof(shopID, returnSN, idempotencyKey string, files []ProofFile) (bool, error) {
+	r.mu.Lock()
+	s := r.storeFor(shopID)
+	r.mu.Unlock()
+
+	var commit func() error
+	if r.pool != nil && shopID != "" {
+		commit = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return r.upsertProofsEntry(ctx, shopID, returnSN, proofsJSON{K: idempotencyKey, Files: files, At: time.Now().Unix()})
+		}
+	}
+	return s.UploadProofTx(returnSN, idempotencyKey, files, commit)
+}
+
+// SetDisputeResult menetapkan hasil banding untuk toko (DB-first seperti Confirm).
+func (r *Registry) SetDisputeResult(shopID, returnSN, result string) (bool, error) {
+	r.mu.Lock()
+	s := r.storeFor(shopID)
+	r.mu.Unlock()
+
+	var commit func() error
+	if r.pool != nil && shopID != "" {
+		// Catatan banding dibaca sebelum transaksi (idempotency key dan alasan dipertahankan di DB).
+		d := s.Disputed(returnSN)
+		if d == nil {
+			return false, ErrNoDispute
+		}
+		commit = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return r.upsertDisputedEntry(ctx, shopID, returnSN, disputedJSON{K: d.idempotencyKey, Reason: d.reason, At: d.at, Result: result, ResultAt: time.Now().Unix()})
+		}
+	}
+	return s.SetDisputeResultTx(returnSN, result, commit)
 }
