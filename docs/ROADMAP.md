@@ -59,13 +59,17 @@ Dua koneksi pool terpisah, dua variabel env terpisah (`APP_DATABASE_URL`, `MOCK_
 
 ---
 
+## Selesai: analisis video dan kasus uji mock (slice 3)
+
+- Gemini mengamati gambar/video; `GEMINI_VIDEO_MODEL` dapat dipisahkan dari model penjelasan. Aturan Go tetap menghitung saran dan keyakinan.
+- Video unboxing pembeli dan video packing seller dipisahkan di server, di-cache dari byte bukti, serta file Gemini dihapus setelah pemakaian.
+- FFmpeg mengekstrak frame privat; `GET /api/cases/{id}/media/{nama}` mendukung `Range` agar video bisa di-seek dan temuan dapat membuka detik terkait.
+- Saat `DEMO_MODE=true`, kasus uji dibuat terlebih dahulu lewat `POST /api/v2/demo/create_return` di marketplace mock yang bertanda tangan HMAC. App menyinkronkan hasilnya melalui API baca biasa; browser tidak pernah menulis database kasus langsung.
+
 ## Sesudahnya (belum diurutkan)
 
-- TODO (slice 3): `GET /api/cases/{id}/media/{nama}` belum mendukung header `Range`; video bukti di browser butuh Range supaya bisa di-seek.
 - Verifikasi bentuk mock terhadap `docs/shopee-returns-reference.md` (menunggu dari pemilik produk), lalu perbarui `docs/MOCK_API.md`.
-- Analisis bukti oleh agen, hitungan tiga pilihan, linimasa langkah lewat SSE. (`GET /api/cases/{id}` dan rute media bukti sudah ada sejak slice 2.)
 - Persetujuan G1/G2/G3 lewat HTTP dan panggilan tulis ke mock (`confirm`, `offer`, `dispute`, `upload_proof`, `accept_offer`); penegakan di adapter sudah ada.
 - Paket bukti PDF (`signintech/gopdf` >= v0.39.1).
-- Unggah video packing dan ekstraksi frame.
 - Google OAuth, hubungkan toko, notifikasi Telegram, penjadwal tenggat.
 - State machine retur, webhook, dan panel simulator pada mock.

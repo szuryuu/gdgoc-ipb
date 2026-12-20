@@ -157,7 +157,7 @@ func TestOptionLosses(t *testing.T) {
 }
 
 // Tanpa video packing: perbandingan "tidak bisa dibandingkan" dan catatan bukti terisi.
-func TestVideoRulesDoNotUseModelConfidence(t *testing.T) {
+func TestR14R15BuyerVideoRulesDoNotUseModelConfidence(t *testing.T) {
 	v := &VideoObservation{Barang: []VideoItem{{Nama: "Barang", Terlihat: "ya", Detik: "0:03", Kondisi: "baik"}}}
 	d := Evaluate(Observation{Findings: []Finding{finding("neutral", "low")}, Confidence: 0, Video: v}, Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, BuyerVideoAvailable: true})
 	assertDecision(t, "R14", d, "dispute", "low")

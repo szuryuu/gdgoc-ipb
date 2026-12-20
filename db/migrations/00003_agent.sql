@@ -65,7 +65,7 @@ CREATE TABLE model_calls (
     shop_id       text NOT NULL,
     case_id       text NOT NULL,
     model         text NOT NULL,
-    kind          text NOT NULL CHECK (kind IN ('observe', 'explain')),
+    kind          text NOT NULL CHECK (kind IN ('observe', 'observe_video', 'explain')),
     input_tokens  integer NOT NULL DEFAULT 0,
     output_tokens integer NOT NULL DEFAULT 0,
     status        text NOT NULL CHECK (status IN ('ok', 'error')),

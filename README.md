@@ -19,7 +19,7 @@ Status per 13 Des 2026. Yang belum ada ditandai TODO; jangan menganggapnya sudah
 | Marketplace tiruan: daftar retur dan detail pesanan bertanda tangan HMAC, 8 retur contoh | Jalan |
 | Penegakan persetujuan di adapter: token sekali pakai, terikat `payload_hash`, ada masa berlaku, diverifikasi ke tabel `approvals` dalam satu transaksi | Jalan (diuji) |
 | Antarmuka lengkap (antrean, berkas kasus, kartu persetujuan, riwayat, unggah, Telegram) | Jalan dalam mode data contoh; mode `http` baru antrean dan sesi |
-| Analisis bukti (vision), hitungan tiga pilihan, linimasa langkah agen (SSE) | TODO |
+| Analisis bukti Gemini (gambar/video), hitungan tiga pilihan Go, linimasa langkah agen (SSE), frame FFmpeg privat | Jalan |
 | Gerbang G1/G2/G3 ke marketplace, paket bukti PDF | TODO |
 | Google OAuth, hubungkan toko, notifikasi Telegram, unggah video packing, penjadwal tenggat | TODO |
 
@@ -27,7 +27,7 @@ Status per 13 Des 2026. Yang belum ada ditandai TODO; jangan menganggapnya sudah
 
 - **Backend:** Go 1.26, `net/http`, `log/slog`; PostgreSQL 16 lewat `pgx`; migrasi `goose` dan kode query `sqlc` (keduanya tool lokal di `go.mod`).
 - **Antarmuka:** HTML, CSS, dan JavaScript modul tanpa langkah build, disajikan dari binary (`go:embed`). Token desain di `design/tokens.json`, dihasilkan ke `web/css/tokens.css`.
-- **LLM:** Gemini API (function calling dan vision), TODO.
+- **LLM:** Gemini API (function calling dan vision/video); aturan Go menentukan saran, model hanya mengamati.
 - **Lain-lain:** FFmpeg untuk ekstraksi frame, Telegram Bot API, PDF dengan `signintech/gopdf` ≥ v0.39.1 (belum dipasang), Docker Compose.
 
 > Bagian "Arsitektur dan tech stack" di PRD §16 masih menyebut Python/FastAPI/Next.js; stack yang berlaku adalah yang di atas.
@@ -55,8 +55,9 @@ Salin lewat `make env`: membuat `.env` dari `.env.example` dan mengisi rahasia l
 | `APPROVAL_TOKEN_TTL_MINUTES` | Masa berlaku token persetujuan, bawaan 30 | app |
 | `APP_BASE_URL` | Alamat publik app; `https://` mengaktifkan atribut `Secure` pada cookie | app |
 | `WEB_API_MODE` | `http` (bawaan) atau `fixture` | app |
-| `MEDIA_DIR` | Folder unggahan dan PDF, bawaan `var/media` | TODO |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini; model diisi setelah cek daftar model dan kuota | TODO |
+| `MEDIA_DIR` | Folder media privat, termasuk unggahan demo dan frame FFmpeg; bawaan `var/media` | app, mock |
+| `DEMO_MODE` | Mengaktifkan halaman kasus uji dan endpoint mock pembuat retur demo bertanda tangan | app, mock |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_VIDEO_MODEL` | Gemini untuk observasi; model video boleh dipisahkan | app |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth | TODO |
 | `TELEGRAM_BOT_TOKEN` | Bot Telegram | TODO |
 
@@ -90,7 +91,7 @@ curl -s -c jar -H "$H" -X POST localhost:8080/api/session/demo
 curl -s -b jar localhost:8080/api/cases | head -c 400
 ```
 
-Antrean berisi 8 retur dari marketplace tiruan; retur baru berstatus `checking` sampai ada agen yang menganalisisnya. Rute yang belum ada membalas `501` berbentuk error kontrak (`code: "not_implemented"`).
+Antrean berisi 8 retur dari marketplace tiruan; retur baru berstatus `checking` sampai observasi Gemini selesai, lalu aturan Go menghitung tiga pilihan. Di `DEMO_MODE=true`, halaman `/#/uji-kasus` mengirim upload ke endpoint mock bertanda tangan; app kemudian menyinkronkannya seperti retur biasa. Rute yang belum ada membalas `501` berbentuk error kontrak (`code: "not_implemented"`).
 
 Marketplace tiruan bisa dipanggil langsung; tanda tangannya dijelaskan di [docs/MOCK_API.md](docs/MOCK_API.md).
 

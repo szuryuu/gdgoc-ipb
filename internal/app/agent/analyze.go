@@ -291,19 +291,26 @@ func presentedFindings(c store.Case, obs rules.Observation) []rules.Finding {
 	}
 	if obs.Video.SegelAwal.MulaiTertutup != "ya" && obs.Video.SegelAwal.Detik != nil && *obs.Video.SegelAwal.Detik != "" {
 		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *obs.Video.SegelAwal.Detik,
-			Text: "Video tidak dimulai dari paket tertutup; periksa kondisi paket pada detik ini."})
+			Text: "Periksa kondisi paket di detik " + *obs.Video.SegelAwal.Detik + "."})
 	}
-	if text, at := obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik; text != nil && at != nil && *text != "" && *at != "" && !sameLabel(*text, c.OrderSn) {
-		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
-			Text: "Nomor label yang terlihat berbeda dari nomor pesanan; periksa frame ini."})
+	if text, at := obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik; text != nil && at != nil && *text != "" && *at != "" {
+		label, order := normalizeLabel(*text), normalizeLabel(c.OrderSn)
+		if len(label) < len(order) {
+			out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
+				Text: "Nomor label hanya terlihat sebagian; periksa frame ini."})
+		} else if label != order {
+			out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
+				Text: "Nomor label yang terlihat berbeda dari nomor pesanan; periksa frame ini."})
+		}
 	}
 	return out
 }
 
-func sameLabel(a, b string) bool {
-	normalize := func(s string) string { return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", "")) }
-	return normalize(a) == normalize(b)
+func normalizeLabel(s string) string {
+	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
 }
+
+func sameLabel(a, b string) bool { return normalizeLabel(a) == normalizeLabel(b) }
 
 // suggestionFromDecision menyusun suggestion CaseSummary dari keputusan dan kalimat pertama penjelasan.
 func suggestionFromDecision(dec rules.Decision, verdictText string) json.RawMessage {

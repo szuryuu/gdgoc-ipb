@@ -282,7 +282,9 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		return nil, fmt.Errorf("baca kasus: %w", err)
 	}
 	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, videoNames: map[string]string{}}
-	if strings.HasPrefix(c.ReturnSn, "DEMO-") {
+	// Legacy direct uploads use DEMO-; marketplace-created demo returns are intentionally read
+	// through the mock API like ordinary cases.
+	if strings.HasPrefix(c.ReturnSn, "DEMO-") && !strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
 		return a.fetchLocalDemoData(r, c, d)
 	}
 
@@ -346,10 +348,16 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		d.hashes[f.Name] = hex.EncodeToString(sum[:])
 		d.evidence[f.Name] = buf
 		if f.Type == "video" {
-			d.buyerVideoReady = true
 			d.videoNames[f.Name] = videoMIME(f.Name)
+			if isPackingEvidenceName(f.Name) {
+				d.packingVideo = f.Name
+			} else {
+				d.buyerVideoReady = true
+				d.buyerEvidence = append(d.buyerEvidence, f)
+			}
+		} else {
+			d.buyerEvidence = append(d.buyerEvidence, f)
 		}
-		d.buyerEvidence = append(d.buyerEvidence, f)
 	}
 	return d, nil
 }

@@ -855,6 +855,31 @@ func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
 	}
 }
 
+func TestSealAndPartialLabelStayNeutral(t *testing.T) {
+	at, partial := "0:02", "PESAN"
+	obs := rules.Observation{Video: &rules.VideoObservation{}}
+	obs.Video.SegelAwal.MulaiTertutup, obs.Video.SegelAwal.Detik = "tidak", &at
+	obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik = &partial, &at
+	findings := presentedFindings(store.Case{OrderSn: "PESAN-1234"}, obs)
+	if len(findings) != 2 {
+		t.Fatalf("temuan %d, mau 2", len(findings))
+	}
+	for _, finding := range findings {
+		if finding.Side != "neutral" {
+			t.Fatalf("temuan %q tidak netral", finding.Text)
+		}
+		if strings.Contains(strings.ToLower(finding.Text), "utuh") || strings.Contains(strings.ToLower(finding.Text), "dibuka") {
+			t.Fatalf("kondisi segel tidak boleh jadi kesimpulan: %q", finding.Text)
+		}
+	}
+	if findings[0].Text != "Periksa kondisi paket di detik 0:02." {
+		t.Fatalf("teks segel %q", findings[0].Text)
+	}
+	if findings[1].Text != "Nomor label hanya terlihat sebagian; periksa frame ini." {
+		t.Fatalf("teks label sebagian %q", findings[1].Text)
+	}
+}
+
 func TestObservationSchemaMakesVideoOptional(t *testing.T) {
 	schema := observationSchema()
 	if len(schema.Required) != 2 || schema.Required[0] != "findings" || schema.Required[1] != "confidence" {

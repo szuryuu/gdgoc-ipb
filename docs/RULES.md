@@ -35,10 +35,17 @@ Sebelum tabel: temuan kosong → pemeriksaan **gagal** (`check_failed`), tidak a
 | R11 | `reason = MISSING_ITEM` | **Refund sebagian 30%** | `low` |
 | R12 | `buyer ≥ high` (bukti pembeli kuat, tidak ada bantahan) | **Terima** | `low` |
 | R13 | selain di atas (tidak ada bukti kuat dari kedua pihak) | **Refund sebagian 30%** | `low` |
-| R14 | video pembeli memperlihatkan barang yang diklaim hilang | **Banding** kandidat, kuning sampai seller memeriksa frame | `low` |
-| R15 | video pembeli memperlihatkan barang rusak dan video packing tidak ada | **Terima** (atau refund sebagian bila alasan/aturan lain lebih spesifik) | `low` |
+| R14 | `reason = MISSING_ITEM`, video unboxing pembeli memperlihatkan barang yang diklaim hilang | **Banding** kandidat, tetap kuning sampai seller memeriksa frame dan memutuskan | `low` |
+| R15 | `reason = ITEM_DAMAGED`, video unboxing pembeli memperlihatkan barang rusak, dan video packing tidak ada | **Terima** (atau refund sebagian bila alasan/aturan lain lebih spesifik) | `low` |
 
-Aturan pengamatan video: video unboxing selalu bukti pembeli dan video packing selalu bukti seller; pemiliknya ditentukan server dari jenis unggahan, bukan oleh model. Video yang tidak mulai dari paket tertutup adalah temuan kuning; nomor label hanya bukti bila terbaca lengkap dan berbeda dari nomor pesanan; nomor sebagian/tidak terbaca netral. Kondisi segel hanya penunjuk netral "Periksa kondisi paket di detik X", tidak pernah kesimpulan otomatis. Keyakinan `low` berarti saran kuning "butuh penilaianmu" — termasuk semua kasus tanpa bukti seller (video packing).
+### Aturan pengamatan video
+
+- Video unboxing selalu bukti pembeli dan video packing selalu bukti seller; pemiliknya ditentukan server dari jenis unggahan, bukan oleh model.
+- R14 hanya memakai pengamatan video pembeli: barang yang terlihat lengkap membuat **banding kandidat** dengan keyakinan `low` (kuning), bukan keputusan otomatis.
+- R15 memakai video pembeli yang memperlihatkan kerusakan **serta** tidak adanya video packing; hasilnya `accept` dengan keyakinan `low`.
+- Bila video tidak mulai dari paket tertutup, tampilkan satu temuan netral: **“Periksa kondisi paket di detik X.”** Kondisi segel tidak pernah mengubah pilihan, kekuatan bukti, atau keyakinan.
+- Nomor label hanya dibandingkan bila terlihat lengkap. Nomor lengkap yang berbeda dari nomor pesanan adalah temuan netral untuk memeriksa frame; nomor yang hanya terlihat sebagian/tidak terbaca juga netral dan tidak dibandingkan sebagai ketidakcocokan.
+- Skema tidak memiliki status segel `utuh` atau `dibuka`, dan teks seller tidak menyimpulkan salah satunya. Keyakinan `low` berarti saran kuning "butuh penilaianmu" — termasuk semua kasus tanpa bukti seller (video packing).
 
 ## Hitungan (selalu oleh kode)
 

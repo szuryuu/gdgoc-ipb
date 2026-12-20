@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -378,7 +379,8 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media", "Jenis berkas tidak didukung.", false)
 		return
 	}
-	if strings.HasPrefix(c.ReturnSn, "DEMO-") {
+	// Legacy direct uploads remain readable, but DEMO-MOCK cases go back through the signed mock.
+	if strings.HasPrefix(c.ReturnSn, "DEMO-") && !strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
 		f, err := os.Open(path.Join(s.MediaDir, "uploads", c.ID, name))
 		if err != nil {
 			writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
@@ -421,6 +423,18 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	h.Set("X-Content-Type-Options", "nosniff")
 	// SVG dari luar bisa memuat skrip; kunci seperti thumb.
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	// returns.Client men-stream berkas marketplace tanpa header Range. Untuk video, buffer sampai
+	// batas yang sama lalu ServeContent agar browser bisa meminta byte range saat seek.
+	if strings.HasPrefix(ct, "video/") {
+		body, rerr := io.ReadAll(io.LimitReader(file.Body, maxEvidenceMedia+1))
+		if rerr != nil || len(body) > maxEvidenceMedia {
+			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "Berkas bukti terlalu besar.", false)
+			return
+		}
+		h.Del("Content-Length")
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
+		return
+	}
 	if file.Size >= 0 {
 		h.Set("Content-Length", strconv.FormatInt(file.Size, 10))
 	}
