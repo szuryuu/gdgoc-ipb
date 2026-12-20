@@ -36,10 +36,10 @@ func assertDecision(t *testing.T, name string, d Decision, wantOption, wantConf 
 	}
 }
 
-func TestLowConfidenceFails(t *testing.T) {
-	d := Evaluate(obs(0.2, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 100, Qty: 1})
-	if !d.Failed {
-		t.Fatal("confidence di bawah ambang harus gagal")
+func TestModelConfidenceDoesNotDecide(t *testing.T) {
+	d := Evaluate(obs(0.0, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 100, Qty: 1})
+	if d.Failed || d.Option != "accept" {
+		t.Fatal("angka keyakinan model tidak boleh menentukan keputusan Go")
 	}
 }
 
@@ -157,6 +157,15 @@ func TestOptionLosses(t *testing.T) {
 }
 
 // Tanpa video packing: perbandingan "tidak bisa dibandingkan" dan catatan bukti terisi.
+func TestVideoRulesDoNotUseModelConfidence(t *testing.T) {
+	v := &VideoObservation{Barang: []VideoItem{{Nama: "Barang", Terlihat: "ya", Detik: "0:03", Kondisi: "baik"}}}
+	d := Evaluate(Observation{Findings: []Finding{finding("neutral", "low")}, Confidence: 0, Video: v}, Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, BuyerVideoAvailable: true})
+	assertDecision(t, "R14", d, "dispute", "low")
+	v.Barang[0].Kondisi = "rusak"
+	d = Evaluate(Observation{Findings: []Finding{finding("neutral", "low")}, Confidence: 1, Video: v}, Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1, BuyerVideoAvailable: true})
+	assertDecision(t, "R15", d, "accept", "low")
+}
+
 func TestNoVideoComparison(t *testing.T) {
 	d := Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1})
 	if d.Comparison.Tone != "none" || d.EvidenceNote == "" {

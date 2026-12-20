@@ -69,6 +69,8 @@ func main() {
 		Pool:       pool,
 		Model:      gemini,
 		ModelName:  cfg.GeminiModel,
+		VideoModel: cfg.GeminiVideoModel,
+		Video:      gemini,
 		ReturnsFor: returnsFor,
 		OrdersFor: func(marketplaceShopID string) orders.Client {
 			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}

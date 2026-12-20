@@ -12,7 +12,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v5"
+const PromptVersion = "prompt-v6"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ReturJaga yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -25,7 +25,7 @@ ATURAN KEAMANAN (wajib, tidak bisa dinegosiasi):
 CARA KERJA:
 1. Panggil tool yang kamu butuhkan untuk membaca data: detail retur, detail pesanan, daftar bukti pembeli, isi bukti pembeli, dan video packing.
 2. Periksa gambar apa adanya: laporkan yang benar-benar terlihat, bukan dugaan.
-3. Jawab dengan JSON sesuai skema. Setiap temuan WAJIB menyebut sumber buktinya (mis. "foto pembeli bottle.svg" atau "detail pesanan").
+3. Bila membuka video, amati hanya kondisi yang terlihat dan detiknya. Jangan menarasikan tindakan yang tidak terlihat. Jawab dengan JSON sesuai skema. Setiap temuan WAJIB menyebut sumber buktinya.
 
 BAHASA TEMUAN:
 - Bahasa Indonesia, faktual, tidak menuduh ("pembeli berbohong" dilarang).
@@ -63,8 +63,15 @@ func observationSchema() *genai.Schema {
 				},
 			},
 			"confidence": {Type: genai.TypeNumber},
+			"video": {Type: genai.TypeObject, Properties: map[string]*genai.Schema{
+				"barang": {Type: genai.TypeArray, Items: &genai.Schema{Type: genai.TypeObject, Properties: map[string]*genai.Schema{
+					"nama": {Type: genai.TypeString}, "terlihat": {Type: genai.TypeString, Enum: []string{"ya", "tidak", "tidak_terlihat_jelas"}}, "detik": {Type: genai.TypeString}, "kondisi": {Type: genai.TypeString, Enum: []string{"baik", "rusak", "tidak_terlihat_jelas"}},
+				}, Required: []string{"nama", "terlihat", "detik", "kondisi"}}},
+				"segel_awal":     {Type: genai.TypeObject, Properties: map[string]*genai.Schema{"video_mulai_dari_paket_tertutup": {Type: genai.TypeString, Enum: []string{"ya", "tidak", "tidak_jelas"}}, "detik_untuk_diperiksa": {Type: genai.TypeString, Nullable: genai.Ptr(true)}}, Required: []string{"video_mulai_dari_paket_tertutup", "detik_untuk_diperiksa"}},
+				"nomor_di_label": {Type: genai.TypeObject, Properties: map[string]*genai.Schema{"teks": {Type: genai.TypeString, Nullable: genai.Ptr(true)}, "detik": {Type: genai.TypeString, Nullable: genai.Ptr(true)}}, Required: []string{"teks", "detik"}},
+			}, Required: []string{"barang", "segel_awal", "nomor_di_label"}},
 		},
-		Required: []string{"findings", "confidence"},
+		Required: []string{"findings", "confidence", "video"},
 	}
 }
 

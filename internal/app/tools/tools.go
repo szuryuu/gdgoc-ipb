@@ -35,7 +35,10 @@ type CaseData struct {
 	Detail     returns.ReturnDetail
 	Order      orders.Order
 	Evidence   map[string][]byte // nama berkas bukti pembeli -> isi (dari marketplace)
-	VideoReady bool              // false sampai slice 3b mengisi video packing
+	VideoReady bool
+	// OpenVideo uploads an already-fetched buyer/seller video to the model file service.
+	// It stays in the agent layer so this package remains read-only and provider-neutral.
+	OpenVideo func(ctx context.Context, name string) (Result, error)
 }
 
 // ForCase membangun daftar tool baca untuk satu kasus. Daftarnya TIDAK pernah memuat tool tulis;
@@ -103,16 +106,22 @@ func ForCase(d CaseData) []Tool {
 		},
 		{
 			Name:        "evidence.open_buyer_evidence",
-			Label:       "Buka bukti pembeli",
-			Description: "Buka satu berkas bukti pembeli untuk dilihat isinya. Gambar dikirim sebagai media; video belum bisa dianalisis.",
+			Label:       "Lihat video unboxing pembeli",
+			Description: "Buka satu bukti pembeli untuk dilihat isinya, termasuk video unboxing bila tersedia.",
 			Parameters:  obj(map[string]*genai.Schema{"name": str}, "name"),
 			Call: func(ctx context.Context, args map[string]any) (Result, error) {
 				f, data, err := evidenceOf(args)
 				if err != nil {
 					return Result{}, err
 				}
+				if f.Type == "video" {
+					if d.OpenVideo == nil {
+						return Result{Text: "Video unboxing pembeli belum tersedia."}, nil
+					}
+					return d.OpenVideo(ctx, f.Name)
+				}
 				if f.Type != "image" {
-					return Result{Text: fmt.Sprintf("%s berjenis %s; analisis video pembeli belum tersedia.", f.Name, f.Type)}, nil
+					return Result{}, fmt.Errorf("jenis bukti %s tidak didukung", f.Type)
 				}
 				if len(data) == 0 {
 					return Result{}, fmt.Errorf("isi berkas %s tidak bisa diambil", f.Name)
@@ -123,15 +132,20 @@ func ForCase(d CaseData) []Tool {
 		},
 		{
 			Name:        "evidence.open_packing_video",
-			Label:       "Cari video packing",
-			Description: "Cari video packing seller untuk pesanan ini dan buka potongan yang relevan.",
+			Label:       "Lihat video packing",
+			Description: "Lihat video packing seller bila tersedia.",
 			Parameters:  obj(nil),
 			Call: func(ctx context.Context, args map[string]any) (Result, error) {
-				// shortcut: slice 3b yang mengisi video packing; sampai saat itu jawabannya jujur, bukan dikarang.
 				if !d.VideoReady {
-					return Result{Text: "Video packing belum tersedia untuk pesanan ini."}, nil
+					return Result{Text: "Video packing belum tersedia."}, nil
 				}
-				return Result{Text: "Video packing tersedia, tapi potongan video belum bisa dibuka (slice 3b)."}, nil
+				// Packing video is identified by the reserved evidence name added by the upload flow.
+				for _, f := range d.Detail.Evidence {
+					if f.Type == "video" && f.Name != "" && d.OpenVideo != nil {
+						return d.OpenVideo(ctx, f.Name)
+					}
+				}
+				return Result{Text: "Video packing belum tersedia."}, nil
 			},
 		},
 	}

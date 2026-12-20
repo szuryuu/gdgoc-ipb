@@ -55,8 +55,18 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		a.failCase(ctx, q, shopID, caseID, "Data kasus tidak bisa diambil dari marketplace. Coba lagi nanti.")
 		return
 	}
+	// Gemini Files are evidence copies, never retained after this single case run.
+	defer func() {
+		for _, name := range d.videoFiles {
+			if a.Video != nil {
+				if err := a.Video.DeleteVideo(context.Background(), name); err != nil {
+					a.log().Warn("hapus file Gemini", "case", caseID, "err", err)
+				}
+			}
+		}
+	}()
 
-	hash := contentHash(d, a.ModelName)
+	hash := contentHash(d, a.ModelName+"|"+a.VideoModel)
 
 	// Cache berdasarkan isi kasus (bukan toko): kasus identik memakai hasil yang sama tanpa panggilan model.
 	if cached, err := q.GetAnalysisCache(ctx, hash); err == nil {
@@ -86,7 +96,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		return
 	}
 
-	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d)}
+	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.videoReady, BuyerVideoAvailable: d.videoReady}
 	dec := rules.Evaluate(obs, facts)
 	if dec.Failed {
 		a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa dibaca dengan cukup yakin. Coba periksa ulang nanti.")

@@ -16,6 +16,7 @@ type Config struct {
 
 	GeminiAPIKey         string
 	GeminiModel          string
+	GeminiVideoModel     string
 	GeminiMaxConcurrency int      // batas panggilan model serentak (hormati RPM model)
 	AnalyzeOnly          []string // daftar ID kasus yang boleh dianalisis; kosong = semua
 	GeminiPriceInPerM    float64  // perkiraan harga per 1 juta token masuk (USD)
@@ -82,6 +83,7 @@ func Load() (Config, error) {
 
 		GeminiAPIKey:         env("GEMINI_API_KEY", ""),
 		GeminiModel:          env("GEMINI_MODEL", ""),
+		GeminiVideoModel:     env("GEMINI_VIDEO_MODEL", "gemini-3.8-flash"),
 		GeminiMaxConcurrency: maxConc,
 		AnalyzeOnly:          analyzeOnly,
 		GeminiPriceInPerM:    priceIn,

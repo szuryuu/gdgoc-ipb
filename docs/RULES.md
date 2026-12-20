@@ -13,9 +13,10 @@ Setiap baris tabel punya test di `internal/app/rules/rules_test.go`.
 | `seller` | temuan model, sisi `seller` | kekuatan terkuat: `none`, `low`, `medium`, `high` |
 | `qty` | detail retur | jumlah barang (1 bila tidak ada) |
 | `price` | detail retur | harga barang dalam rupiah |
-| `confidence` | model, 0–1 | keyakinan model pada pembacaan buktinya |
+| `confidence` | model, 0–1 | dicatat untuk penelusuran, **tidak dipakai** menghitung keputusan |
+| video pembeli | pengamatan video | barang/kondisi yang terlihat, awal video paket, dan nomor label bila terbaca lengkap |
 
-Sebelum tabel: `confidence < 0,3` atau temuan kosong → pemeriksaan **gagal** (`check_failed`), tidak ada saran, tidak ada angka yang dikarang.
+Sebelum tabel: temuan kosong → pemeriksaan **gagal** (`check_failed`), tidak ada saran, tidak ada angka yang dikarang. Angka keyakinan model tidak pernah menjadi dasar keputusan Go.
 
 ## Tabel (baris pertama yang cocok menang)
 
@@ -34,8 +35,10 @@ Sebelum tabel: `confidence < 0,3` atau temuan kosong → pemeriksaan **gagal** (
 | R11 | `reason = MISSING_ITEM` | **Refund sebagian 30%** | `low` |
 | R12 | `buyer ≥ high` (bukti pembeli kuat, tidak ada bantahan) | **Terima** | `low` |
 | R13 | selain di atas (tidak ada bukti kuat dari kedua pihak) | **Refund sebagian 30%** | `low` |
+| R14 | video pembeli memperlihatkan barang yang diklaim hilang | **Banding** kandidat, kuning sampai seller memeriksa frame | `low` |
+| R15 | video pembeli memperlihatkan barang rusak dan video packing tidak ada | **Terima** (atau refund sebagian bila alasan/aturan lain lebih spesifik) | `low` |
 
-Keyakinan `low` berarti saran kuning "butuh penilaianmu" — termasuk semua kasus tanpa bukti seller (video packing).
+Aturan pengamatan video: video yang tidak mulai dari paket tertutup adalah temuan kuning; nomor label hanya bukti bila terbaca lengkap dan berbeda dari nomor pesanan; nomor sebagian/tidak terbaca netral. Kondisi segel hanya penunjuk netral "Periksa kondisi paket di detik X", tidak pernah kesimpulan otomatis. Keyakinan `low` berarti saran kuning "butuh penilaianmu" — termasuk semua kasus tanpa bukti seller (video packing).
 
 ## Hitungan (selalu oleh kode)
 

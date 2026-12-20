@@ -5,11 +5,10 @@ package rules
 import "fmt"
 
 // Versi aturan ikut dalam hash cache: perubahan tabel berarti analisis lama tidak dipakai lagi.
-const Version = "rules-v1"
+const Version = "rules-v2"
 
 const (
 	PartialRate = 0.30
-	MinConf     = 0.3 // di bawah ini pemeriksaan dianggap gagal membaca bukti
 )
 
 // Finding adalah satu temuan terstruktur dari model. Side: seller, buyer, neutral.
@@ -22,17 +21,39 @@ type Finding struct {
 }
 
 // Observation adalah laporan pengamatan model untuk satu kasus.
+type VideoItem struct {
+	Nama     string `json:"nama"`
+	Terlihat string `json:"terlihat"`
+	Detik    string `json:"detik"`
+	Kondisi  string `json:"kondisi"`
+}
+
+type VideoObservation struct {
+	Barang    []VideoItem `json:"barang"`
+	SegelAwal struct {
+		MulaiTertutup string  `json:"video_mulai_dari_paket_tertutup"`
+		Detik         *string `json:"detik_untuk_diperiksa"`
+	} `json:"segel_awal"`
+	NomorLabel struct {
+		Teks  *string `json:"teks"`
+		Detik *string `json:"detik"`
+	} `json:"nomor_di_label"`
+}
+
+// Observation is the model's observation. Confidence is deliberately not a decision input.
 type Observation struct {
-	Findings   []Finding `json:"findings"`
-	Confidence float64   `json:"confidence"` // 0..1, keyakinan model pada pembacaan buktinya
+	Findings   []Finding         `json:"findings"`
+	Confidence float64           `json:"confidence"`
+	Video      *VideoObservation `json:"video,omitempty"`
 }
 
 // Case adalah fakta kasus yang dipakai tabel (dari detail retur, bukan dari model).
 type Case struct {
-	ReasonCode     string
-	ItemPrice      int64
-	Qty            int
-	VideoAvailable bool // false sampai slice 3b
+	ReasonCode          string
+	ItemPrice           int64
+	Qty                 int
+	VideoAvailable      bool
+	BuyerVideoAvailable bool
 }
 
 type Option struct {
@@ -107,7 +128,7 @@ func rp(n int64) string {
 
 // Evaluate menjalankan tabel docs/RULES.md: baris pertama yang cocok menang.
 func Evaluate(o Observation, c Case) Decision {
-	if o.Confidence < MinConf || len(o.Findings) == 0 {
+	if len(o.Findings) == 0 {
 		return Decision{Failed: true}
 	}
 	buyer, seller := strength(o.Findings, "buyer"), strength(o.Findings, "seller")
@@ -122,8 +143,23 @@ func Evaluate(o Observation, c Case) Decision {
 		return int64(float64(c.ItemPrice)*PartialRate + 0.5)
 	}
 
+	videoShows := func(condition string) bool {
+		if o.Video == nil {
+			return false
+		}
+		for _, item := range o.Video.Barang {
+			if item.Terlihat == "ya" && item.Kondisi == condition {
+				return true
+			}
+		}
+		return false
+	}
 	var option, confidence string
 	switch {
+	case c.ReasonCode == "MISSING_ITEM" && c.BuyerVideoAvailable && videoShows("baik"): // R14
+		option, confidence = optDispute, "low"
+	case c.ReasonCode == "ITEM_DAMAGED" && c.BuyerVideoAvailable && !c.VideoAvailable && videoShows("rusak"): // R15
+		option, confidence = optAccept, "low"
 	case c.ReasonCode == "ITEM_DAMAGED" && strongBuyer: // R1
 		option, confidence = optAccept, confFor(strongSeller)
 	case c.ReasonCode == "MISSING_ITEM" && strongSeller && c.VideoAvailable: // R2: video packing wajib

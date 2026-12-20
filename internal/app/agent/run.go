@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +33,8 @@ type Analyzer struct {
 	Pool        *pgxpool.Pool
 	Model       ModelClient
 	ModelName   string
+	VideoModel  string // GEMINI_VIDEO_MODEL; video inference is intentionally separate from text/image model.
+	Video       VideoClient
 	ReturnsFor  func(marketplaceShopID string) returns.Client
 	OrdersFor   func(marketplaceShopID string) orders.Client
 	Hub         *events.Hub
@@ -248,7 +252,9 @@ type caseData struct {
 	order      orders.Order
 	evidence   map[string][]byte
 	hashes     map[string]string // nama berkas -> sha256 hex isi
-	videoReady bool              // false sampai slice 3b mengisi video packing
+	videoReady bool
+	videoNames map[string]string // nama bukti video -> MIME type
+	videoFiles []string          // Files API names; always deleted after the run
 }
 
 // fetchData mengambil detail retur, pesanan, dan isi berkas bukti dari marketplace sambil menulis
@@ -260,7 +266,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 	if err != nil {
 		return nil, fmt.Errorf("baca kasus: %w", err)
 	}
-	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}}
+	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, videoNames: map[string]string{}}
 
 	_, err = r.readStep(1, "Ambil detail retur", "returns.get_return_detail",
 		"return_sn "+c.ReturnSn, func() error {
@@ -308,7 +314,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 			continue
 		}
 		buf := make([]byte, 0)
-		limit := 10 << 20 // shortcut: gambar bukti dibatasi 10 MB; video besar menyusul di slice 3b
+		limit := 100 << 20 // batas sama dengan unggahan; hash harus memakai seluruh isi video
 		tmp := make([]byte, 32<<10)
 		for len(buf) < limit {
 			n, err := body.Body.Read(tmp)
@@ -321,11 +327,24 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		sum := sha256.Sum256(buf)
 		d.hashes[f.Name] = hex.EncodeToString(sum[:])
 		d.evidence[f.Name] = buf
+		if f.Type == "video" {
+			d.videoReady = true
+			d.videoNames[f.Name] = videoMIME(f.Name)
+		}
 	}
 	return d, nil
 }
 
 // readStep menjalankan langkah baca tahap 1 dengan hasil ringkas dari fn.
+func videoMIME(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".mov":
+		return "video/quicktime"
+	default:
+		return "video/mp4"
+	}
+}
+
 func (r *runner) readStep(stage int, label, toolName, params string, fn func() error) (TraceStep, error) {
 	s := TraceStep{Round: 1, Stage: stage, Step: r.nextStep(stage), Kind: "read",
 		Label: label, Tool: sp(toolName), Params: sp(params)}
@@ -380,7 +399,27 @@ func contentHash(d *caseData, model string) string {
 // --- pemeriksaan (tahap 2: loop tool model) ---
 
 func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.Observation, error) {
-	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence, VideoReady: d.videoReady})
+	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence, VideoReady: d.videoReady,
+		OpenVideo: func(ctx context.Context, name string) (tools.Result, error) {
+			if a.Video == nil {
+				return tools.Result{}, fmt.Errorf("analisis video belum tersedia")
+			}
+			data, ok := d.evidence[name]
+			if !ok || len(data) == 0 {
+				return tools.Result{}, fmt.Errorf("isi video %s tidak bisa diambil", name)
+			}
+			sum := sha256.Sum256(data)
+			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], path.Ext(name))
+			fileName, uri, err := a.Video.UploadVideo(ctx, bytes.NewReader(data), d.videoNames[name], neutral)
+			if fileName != "" {
+				d.videoFiles = append(d.videoFiles, fileName)
+			}
+			if err != nil {
+				return tools.Result{}, err
+			}
+			return tools.Result{Text: "Video dibuka untuk diamati.", Parts: []*genai.FunctionResponsePart{genai.NewFunctionResponsePartFromURI(uri, d.videoNames[name])}}, nil
+		},
+	})
 	decls := make([]*genai.FunctionDeclaration, 0, len(ts))
 	byName := map[string]tools.Tool{}
 	for _, t := range ts {
@@ -617,9 +656,13 @@ func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, conten
 		}
 		ctx, cancel := context.WithTimeout(r.ctx, a.callTimeout())
 		started := a.now()
-		resp, err := a.Model.Generate(ctx, a.ModelName, contents, cfg)
+		model := a.ModelName
+		if kind == "observe" && a.VideoModel != "" {
+			model = a.VideoModel
+		}
+		resp, err := a.Model.Generate(ctx, model, contents, cfg)
 		cancel()
-		recordUsage(r, kind, resp, err, time.Since(started))
+		recordUsage(r, kind, model, resp, err, time.Since(started))
 		if err == nil {
 			applyUsage(usageStep, resp)
 			return resp, nil
@@ -647,7 +690,7 @@ func (a *Analyzer) callTimeout() time.Duration {
 }
 
 // recordUsage mencatat token tiap panggilan model ke log dan tabel model_calls (make gemini-usage).
-func recordUsage(r *runner, kind string, resp *genai.GenerateContentResponse, err error, dur time.Duration) {
+func recordUsage(r *runner, kind, model string, resp *genai.GenerateContentResponse, err error, dur time.Duration) {
 	in, out := int32(0), int32(0)
 	if resp != nil && resp.UsageMetadata != nil {
 		in, out = resp.UsageMetadata.PromptTokenCount, resp.UsageMetadata.CandidatesTokenCount
@@ -656,11 +699,11 @@ func recordUsage(r *runner, kind string, resp *genai.GenerateContentResponse, er
 	if err != nil {
 		status = "error"
 	}
-	r.a.log().Info("gemini", "model", r.a.ModelName, "case", r.caseID, "kind", kind, "status", status,
+	r.a.log().Info("gemini", "model", model, "case", r.caseID, "kind", kind, "status", status,
 		"in_tokens", in, "out_tokens", out, "ms", dur.Milliseconds())
 	q := store.New(r.a.Pool)
 	_ = q.InsertModelCall(r.ctx, store.InsertModelCallParams{
-		ShopID: r.shopID, CaseID: r.caseID, Model: r.a.ModelName, Kind: kind,
+		ShopID: r.shopID, CaseID: r.caseID, Model: model, Kind: kind,
 		InputTokens: in, OutputTokens: out, Status: status, DurationMs: pgint4(int32(dur.Milliseconds())),
 	})
 }
