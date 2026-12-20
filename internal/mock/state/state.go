@@ -194,6 +194,11 @@ func Load(data []byte, now time.Time) (*Store, error) {
 			Status: c.Status, User: User{Username: c.BuyerUsername},
 			Item: []Item{{Name: c.Item.Name, ItemPrice: c.Item.Price, Amount: c.Item.Qty}},
 		})
+		// Seeded in-progress appeals must behave like an appeal filed during the demo:
+		// the developer outcome control may close them even though the seed has no API call history.
+		if c.Status == "SELLER_DISPUTE" {
+			s.disputed[c.ReturnSN] = disputedReturn{idempotencyKey: "seed-" + c.ReturnSN, reason: "banding contoh", at: updated}
+		}
 		s.orders[c.OrderSN] = Order{
 			OrderSN: c.OrderSN, OrderStatus: "COMPLETED", CreateTime: at(-c.Order.ShippedMinAgo - 1440),
 			ShipTime: at(-c.Order.ShippedMinAgo), ActualShippingFee: c.Order.ShippingFee,
