@@ -167,7 +167,7 @@ func (c *MockClient) UploadProof(ctx context.Context, sn string, p Proof, g appr
 	if files == nil {
 		files = []string{}
 	}
-	if err := c.writer.authorize(ctx, g, "returns.upload_proof", map[string]any{"return_sn": sn, "files": files}); err != nil {
+	if err := c.writer.authorize(ctx, g, "returns.upload_proof", map[string]any{"return_sn": sn, "files": files, "frames": p.Frames, "pdf_sha256": p.PDFHash}); err != nil {
 		return err
 	}
 	err := c.mp.PostMultipart(ctx, "/api/v2/returns/upload_proof", nil, map[string]string{

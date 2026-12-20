@@ -78,6 +78,7 @@ type approvalResp struct {
 	Amount       *int64          `json:"amount"`
 	PayloadHash  string          `json:"payload_hash"`
 	ExpiresAt    string          `json:"expires_at"`
+	ProofURL     string          `json:"proof_url,omitempty"` // G2: tautan paket bukti PDF
 }
 
 func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess auth.Session) {
@@ -85,17 +86,19 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 	caseID := r.PathValue("id")
 
 	var req createApprovalReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var disputeReq disputeApprovalReq
+	if err := json.NewDecoder(r.Body).Decode(&disputeReq); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "Body tidak valid.", false)
 		return
 	}
+	req = createApprovalReq{Option: disputeReq.Option, Amount: disputeReq.Amount, Revision: disputeReq.Revision}
 
-	// G2 dan G3 belum diimplementasikan di slice ini.
-	if req.Option == "dispute" || req.Option == "accept_offer" {
+	// G3 belum diimplementasikan di slice ini.
+	if req.Option == "accept_offer" {
 		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		return
 	}
-	if req.Option != "accept" && req.Option != "partial" {
+	if req.Option != "accept" && req.Option != "partial" && req.Option != "dispute" {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "option tidak valid.", false)
 		return
 	}
@@ -117,6 +120,12 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 	}
 	if c.Revision != req.Revision {
 		writeError(w, http.StatusConflict, "case_changed", "Kasus berubah sejak saran ini dibuat. Muat ulang untuk melihat data terbaru.", false)
+		return
+	}
+
+	// G2: banding dengan paket bukti; frame yang dikonfirmasi diperiksa server.
+	if req.Option == "dispute" {
+		s.createDisputeApproval(w, r, sess, c, disputeReq)
 		return
 	}
 
@@ -353,27 +362,47 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 	grant := approval.Grant{Token: token, ApprovalID: aprID, PayloadHash: req.PayloadHash}
 
 	var marketErr error
-	var consumedEndpoint string
+	consumed := []string{}
+	disputeStep := 0 // 1 = dispute gagal, 2 = upload_proof gagal (G2)
 	switch row.Option {
 	case "accept":
-		consumedEndpoint = "returns.confirm"
+		consumed = append(consumed, "returns.confirm")
 		marketErr = client.Confirm(ctx, c.ReturnSn, grant)
 	case "partial":
-		consumedEndpoint = "returns.offer"
+		consumed = append(consumed, "returns.offer")
 		marketErr = client.Offer(ctx, c.ReturnSn, row.Amount.Int64, grant)
+	case "dispute":
+		consumed = append(consumed, "returns.dispute", "returns.upload_proof")
+		s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+			stage: 5, step: 2, attempt: stage5attempt,
+			kind: "write", status: "running",
+			label: "Mengunggah paket bukti ke marketplace…",
+		})
+		disputeStep, marketErr = s.sendDispute(ctx, c, apr, row, client, grant)
 	}
 
 	if marketErr != nil {
+		s.Log.Warn("kirim ke marketplace gagal", "option", row.Option, "step", disputeStep, "err", marketErr)
 		// Marketplace gagal: rollback Consume (agar token bisa dipakai lagi saat retry).
-		if s.ApprovalVerifier != nil && consumedEndpoint != "" {
-			_ = s.ApprovalVerifier.RollbackConsume(ctx, aprID, consumedEndpoint)
+		if s.ApprovalVerifier != nil {
+			for _, ep := range consumed {
+				_ = s.ApprovalVerifier.RollbackConsume(ctx, aprID, ep)
+			}
 		}
 		// Kembalikan status ke 'failed' (seller bisa mencoba lagi).
 		_ = q.MarkApprovalFailed(ctx, aprID)
+		failedStep, failedLabel := 1, "Gagal dikirim ke marketplace."
+		if row.Option == "dispute" {
+			if disputeStep == 2 {
+				failedStep, failedLabel = 2, "Paket bukti gagal diunggah ke marketplace."
+			} else {
+				failedLabel = "Banding gagal dikirim ke marketplace."
+			}
+		}
 		s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
-			stage: 5, step: 1, attempt: stage5attempt,
+			stage: 5, step: failedStep, attempt: stage5attempt,
 			kind: "write", status: "failed",
-			label:  "Gagal dikirim ke marketplace.",
+			label:  failedLabel,
 			result: ptrStr(marketErrMsg(marketErr)),
 		})
 		s.writeAuditEntry(ctx, sess, apr, row, now, "failed")
@@ -406,16 +435,33 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 		gate:  &gate,
 	})
 
-	// Perbarui trace stage 5 → done.
+	// Perbarui trace stage 5 → done (G2 memakai dua langkah: dispute lalu upload_proof).
 	phash := req.PayloadHash
-	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
-		stage: 5, step: 1, attempt: stage5attempt,
-		kind: "write", status: "done",
-		label:       labelSentForOption(row.Option),
-		tool:        ptrStr(endpointForOption(row.Option)),
-		payloadHash: &phash,
-		result:      ptrStr("Terkirim ke marketplace."),
-	})
+	if row.Option == "dispute" {
+		steps := []struct{ label, tool, result string }{
+			{"Banding terkirim ke marketplace.", "returns.dispute", "Banding diajukan ke marketplace."},
+			{"Paket bukti terkirim ke marketplace.", "returns.upload_proof", "Berkas bukti diunggah ke marketplace."},
+		}
+		for i, st := range steps {
+			s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+				stage: 5, step: i + 1, attempt: stage5attempt,
+				kind: "write", status: "done",
+				label:       st.label,
+				tool:        ptrStr(st.tool),
+				payloadHash: &phash,
+				result:      ptrStr(st.result),
+			})
+		}
+	} else {
+		s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
+			stage: 5, step: 1, attempt: stage5attempt,
+			kind: "write", status: "done",
+			label:       labelSentForOption(row.Option),
+			tool:        ptrStr(endpointForOption(row.Option)),
+			payloadHash: &phash,
+			result:      ptrStr("Terkirim ke marketplace."),
+		})
+	}
 
 	// Tulis trace stage 6 (Tunggu hasil).
 	stage6Status, stage6Label := stage6ForOption(row.Option)
@@ -453,6 +499,8 @@ func labelSendingForOption(option string) string {
 		return "Mengirim konfirmasi retur ke marketplace…"
 	case "partial":
 		return "Mengirim tawaran refund ke marketplace…"
+	case "dispute":
+		return "Mengirim banding ke marketplace…"
 	}
 	return "Mengirim ke marketplace…"
 }
@@ -483,6 +531,8 @@ func stage6ForOption(option string) (status, label string) {
 		return "done", "Retur selesai. Dana dikembalikan ke pembeli."
 	case "partial":
 		return "waiting", "Menunggu balasan pembeli atas tawaran refund."
+	case "dispute":
+		return "waiting", "Menunggu keputusan marketplace atas banding."
 	}
 	return "done", "Selesai."
 }
@@ -493,6 +543,8 @@ func sentMessageForOption(option string) string {
 		return "Retur diterima. Dana dikembalikan ke pembeli."
 	case "partial":
 		return "Tawaran refund terkirim. Menunggu balasan pembeli."
+	case "dispute":
+		return "Banding terkirim bersama buktinya."
 	}
 	return "Terkirim."
 }
@@ -506,6 +558,9 @@ func buildHistoryEntry(now time.Time, option string, amount int64) map[string]an
 	case "partial":
 		text = fmt.Sprintf("Kamu menawarkan refund Rp%s.", formatRp(amount))
 		tool = "returns.offer"
+	case "dispute":
+		text = "Kamu mengajukan banding."
+		tool = "returns.dispute"
 	}
 	return map[string]any{
 		"at":   now.Format(time.RFC3339),
@@ -516,7 +571,7 @@ func buildHistoryEntry(now time.Time, option string, amount int64) map[string]an
 
 func (s *server) updateCaseAfterApproval(ctx context.Context, q *store.Queries, c store.Case, row store.StartSendingRow, now time.Time, histEntry map[string]any) store.Case {
 	var status string
-	var outcome, offer json.RawMessage
+	var outcome, offer, appeal json.RawMessage
 
 	switch row.Option {
 	case "accept":
@@ -533,6 +588,25 @@ func (s *server) updateCaseAfterApproval(ctx context.Context, q *store.Queries, 
 			"sent_at": now.Format(time.RFC3339),
 			"counter": nil,
 		})
+	case "dispute":
+		status = "appeal_in_progress"
+		// Jumlah berkas bukti: PDF + tiap frame yang dikonfirmasi (potongan video).
+		files := 1
+		var calls []approval.Call
+		if json.Unmarshal(row.Calls, &calls) == nil {
+			for _, call := range calls {
+				if call.Endpoint == "returns.upload_proof" {
+					if frames, ok := call.Args["frames"].([]any); ok {
+						files += len(frames)
+					}
+				}
+			}
+		}
+		appeal, _ = json.Marshal(map[string]any{
+			"submitted_at": now.Format(time.RFC3339),
+			"files":        files,
+			"expected_at":  now.Add(7 * 24 * time.Hour).Format(time.RFC3339),
+		})
 	}
 
 	// Tambahkan entri history.
@@ -543,13 +617,14 @@ func (s *server) updateCaseAfterApproval(ctx context.Context, q *store.Queries, 
 
 	_ = q.UpdateCaseStatus(ctx, store.UpdateCaseStatusParams{
 		ShopID: c.ShopID, ID: c.ID, Status: status,
-		Outcome: outcome, Offer: offer, History: histJSON,
+		Outcome: outcome, Offer: offer, Appeal: appeal, History: histJSON,
 	})
 
 	// Kembalikan kasus yang sudah diperbarui untuk respons.
 	c.Status = status
 	c.Outcome = outcome
 	c.Offer = offer
+	c.Appeal = appeal
 	c.History = histJSON
 	c.Revision++
 	return c

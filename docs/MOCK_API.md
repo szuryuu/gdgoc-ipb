@@ -47,7 +47,7 @@ Nominal dalam rupiah (bilangan bulat), waktu dalam detik Unix. Endpoint demo tet
 
 `seed/cases.json`: 8 retur padanan R-01…R-08 di `web/js/fixtures.js` (return_sn, order_sn, alasan, teks pembeli, nilai sama). Waktu ditulis relatif (`created_min_ago`, `due_in_min`, `updated_min_ago`) dan dihitung dari saat mock dijalankan, jadi **memulai ulang mock sama dengan seed ulang dan tenggat dihitung ulang dari sekarang** (`make seed`, `make reset-demo`). Urutan berkas = urutan yang dikembalikan; aplikasi memberi nomor tampilan R-01, R-02, … sesuai urutan kedatangan.
 
-Status awal: enam retur `REQUESTED`, R-05 `SELLER_DISPUTE`, R-08 `ACCEPTED`. Keadaan mock hanya di memori; belum ada state machine, webhook, atau panel simulator.
+Status awal: enam retur `REQUESTED`, R-05 `SELLER_DISPUTE`, R-08 `ACCEPTED`. Keadaan mock hanya di memori (state banding/tawaran/konfirmasi persisten per toko di `mock.shop_state`); belum ada webhook atau panel simulator.
 
 ## Yang masih tebakan
 
@@ -59,4 +59,7 @@ Status awal: enam retur `REQUESTED`, R-05 `SELLER_DISPUTE`, R-08 `ACCEPTED`. Kea
 - Nilai `reason`: `NONRECEIPT`, `ITEM_DAMAGED`, `MISSING_ITEM`, `DIFFERENT_COLOR`, `WRONG_SIZE`. Dua yang terakhir sengaja dibuat agar label antarmuka sama dengan fixture; kode asli Shopee kemungkinan berbeda.
 - `get_order_detail`: hanya sebagian field, dan `ship_time` sebagai nama waktu kirim.
 - Pesanan tak dikenal menghasilkan daftar kosong (bukan error).
-- Endpoint tulis (`confirm`, `offer`, `dispute`, `upload_proof`, `accept_offer`) dan `get_reverse_tracking_info` belum ada di mock.
+- `accept_offer` dan `get_reverse_tracking_info` belum ada di mock.
+- `dispute` (POST, body `return_sn`, `reason`, `idempotency_key`): retur → `SELLER_DISPUTE`. Key sama = idempotent; aksi berbeda = 409 `already_done`.
+- `upload_proof` (POST multipart: field `return_sn`, `idempotency_key`, berkas `proof_files`): nama, ukuran, dan sha256 berkas tercatat. Wajib setelah `dispute` (400 kalau belum).
+- `demo/set_dispute_result` (POST, hanya `DEMO_MODE`, body `return_sn`, `result: won|lost`): menutup banding (`CLOSED` + `dispute_result`); hasil pertama yang menang. State banding/bukti/hasil persisten di `mock.shop_state`.

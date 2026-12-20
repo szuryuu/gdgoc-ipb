@@ -195,6 +195,9 @@ Antarmuka memanggil ini tiap 3 detik selama halaman Telegram terbuka.
 
 `outcome` (hanya untuk `done`): `null` atau `{ "type": "accepted" | "partial_refund" | "appeal_won" | "appeal_lost" | "auto_accepted", "amount": 89000, "at": "..." }`.
 
+Hasil banding dari marketplace (`appeal_won`/`appeal_lost`) ditulis oleh sinkronisasi kasus setelah
+mock menetapkan hasilnya (lihat `POST /api/cases/{id}/dev-dispute-result`).
+
 `suggestion.option`: `accept`, `partial`, `dispute`, atau `accept_offer` (setelah pembeli meminta nominal lain). `null` kalau belum ada saran.
 
 ### `GET /api/cases/{id}`
@@ -360,6 +363,24 @@ Isi `data` pada `trace` adalah satu catatan trace (lihat "trace kasus" di bawah)
 untuk toko demo (sesi demo); permintaan lain menjawab `501 not_implemented`. Wajib `X-Requested-With`
 (berlaku untuk semua POST).
 
+### `GET /api/cases/{id}/proof`
+
+Paket bukti banding (PDF) untuk kasus ini. Butuh sesi pemilik kasus; `404 not_found` kalau paket belum dibuat.
+
+- `200` dengan `Content-Type: application/pdf`, `Content-Disposition: inline`, `Cache-Control: private`,
+  `X-Content-Type-Options: nosniff`, dan `Content-Security-Policy: default-src 'none'; sandbox`.
+- Isi: ringkasan kasus (barang, nomor pesanan, klaim pembeli), daftar temuan yang dikonfirmasi seller
+  (kalimat + frame + detik + sumber video: pembeli atau seller), alasan banding dalam kalimat biasa,
+  kode persetujuan 8 karakter, serta tanggal dan waktu. Hanya temuan yang dikonfirmasi yang masuk.
+  Ukuran ≤ 5 MB; semua gambar di-encode ulang ke JPEG.
+
+### `POST /api/cases/{id}/dev-dispute-result` (hanya toko demo)
+
+Body: `{ "result": "won" | "lost" }`. Menetapkan hasil banding di marketplace tiruan, lalu menyinkronkan
+kasus: status menjadi `Selesai` dengan `outcome.type` = `appeal_won` (dana tetap milik seller, `amount` 0)
+atau `appeal_lost` (`amount` = nominal refund), dan riwayat kasus mencatat hasilnya. Permintaan selain
+toko demo menjawab `501 not_implemented`.
+
 ---
 
 ## Persetujuan
@@ -369,10 +390,15 @@ untuk toko demo (sesi demo); permintaan lain menjawab `501 not_implemented`. Waj
 Body:
 
 ```json
-{ "option": "accept" | "partial" | "dispute" | "accept_offer", "amount": 26700, "revision": 3 }
+{ "option": "accept" | "partial" | "dispute" | "accept_offer", "amount": 26700, "revision": 3, "frames": [{ "at": "0:14", "source": "seller" }] }
 ```
 
 `amount` hanya untuk `partial` (wajib, 1 sampai harga barang dikurangi 1) dan `accept_offer` (harus sama dengan `offer.counter.amount`).
+
+`frames` hanya untuk `dispute` dan **wajib**: daftar frame bukti yang sudah diperiksa seller. Server memeriksa
+bahwa daftarnya tidak kosong dan setiap frame (`at` + `source`) adalah frame dari temuan kasus itu
+(terdaftar di `evidence.frames` dan dikutip `findings`); selain itu `422 invalid_input` dengan
+`field: "frames"`. Konfirmasi ditegakkan di server, bukan hanya di UI.
 
 Respons **ApprovalRequest**:
 
@@ -401,7 +427,8 @@ Respons **ApprovalRequest**:
   "irreversible": true,
   "amount": null,
   "payload_hash": "3f9a2c71e0b4…(64 hex)",
-  "expires_at": "2026-12-12T09:00:00Z"
+  "expires_at": "2026-12-12T09:00:00Z",
+  "proof_url": "/api/cases/R-01/proof"
 }
 ```
 
@@ -412,7 +439,14 @@ Respons **ApprovalRequest**:
 | `dispute`      | G2      | `returns.dispute`, `returns.upload_proof` |
 | `accept_offer` | G3      | `returns.accept_offer`                    |
 
-Antarmuka menampilkan `calls` sebagai satu kalimat bahasa seller per panggilan (mis. "Terima retur. Dana Rp89.000 dikembalikan ke pembeli."), bukan sebagai nama method. `amount` berisi nominal yang dikirim; untuk `accept` boleh `null` dan antarmuka memakai nilai barang, untuk `dispute` selalu `null`. Isi `calls` dan `payload_hash` tidak berubah oleh tampilan ini.
+Antarmuka menampilkan `calls` sebagai satu kalimat bahasa seller per panggilan (mis. "Terima retur. Dana Rp89.000 dikembalikan ke pembeli."), bukan sebagai nama method. `amount` berisi nominal yang dikirim; untuk `accept` boleh `null` dan antarmuka memakai nilai barang, untuk `dispute` selalu `null`. `proof_url` (hanya `dispute`) adalah tautan paket bukti PDF. Isi `calls` dan `payload_hash` tidak berubah oleh tampilan ini.
+
+Untuk `dispute`, `payload_hash` mengikat alasan banding (`returns.dispute` args), daftar frame yang
+dikonfirmasi, dan `pdf_sha256` pada args `returns.upload_proof` — yaitu hash SHA-256 isi PDF (semua
+bagian kecuali kode persetujuan, yang dikosongkan saat menghitung hash supaya kode persetujuan bisa
+memuat 8 karakter pertama `payload_hash` tanpa ketergantungan melingkar). PDF dibangun deterministik:
+berkas final berbeda dari yang di-hash hanya pada 8 karakter kode persetujuan, dan saat approve PDF
+dibangun ulang dari isi persetujuan (berkas di disk tidak bisa ditukar).
 
 ### `POST /api/approvals/{id}/approve`
 

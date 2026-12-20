@@ -195,7 +195,7 @@ func TestDisputeAndUploadProofShareOneApproval(t *testing.T) {
 	testdb.SeedCase(t, pool, "shop_t", "R-01", "2612110187")
 	calls := []approval.Call{
 		{Endpoint: "returns.dispute", Args: map[string]any{"return_sn": "2612110187", "reason": "dikirim sesuai pesanan"}},
-		{Endpoint: "returns.upload_proof", Args: map[string]any{"return_sn": "2612110187", "files": []string{"paket-bukti.pdf"}}},
+		{Endpoint: "returns.upload_proof", Args: map[string]any{"return_sn": "2612110187", "files": []string{"paket-bukti.pdf"}, "frames": []any{map[string]any{"at": "0:14", "source": "seller"}}, "pdf_sha256": ""}},
 	}
 	raw, _ := json.Marshal(calls)
 	hash := approval.Hash("shop_t", "R-01", "dispute", "2612110187", nil, calls)
@@ -218,7 +218,7 @@ func TestDisputeAndUploadProofShareOneApproval(t *testing.T) {
 	if err := c.Dispute(ctx, "2612110187", "dikirim sesuai pesanan", g); err != nil {
 		t.Fatalf("Dispute: %v", err)
 	}
-	proof := returns.Proof{Files: []string{"paket-bukti.pdf"}, File: returns.ProofFile{Name: "paket-bukti.pdf", Data: []byte("%PDF-1.4")}}
+	proof := returns.Proof{Files: []string{"paket-bukti.pdf"}, Frames: []any{map[string]any{"at": "0:14", "source": "seller"}}, File: returns.ProofFile{Name: "paket-bukti.pdf", Data: []byte("%PDF-1.4")}}
 	if err := c.UploadProof(ctx, "2612110187", proof, g); err != nil {
 		t.Fatalf("UploadProof: %v", err)
 	}

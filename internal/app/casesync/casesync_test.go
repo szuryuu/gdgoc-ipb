@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -193,6 +194,53 @@ func TestSyncMapsFields(t *testing.T) {
 	_ = pool.QueryRow(ctx, `SELECT buyer_masked FROM cases WHERE id = 'R-02'`).Scan(&m2)
 	if m2 != "a***" {
 		t.Errorf("nama pendek disamarkan jadi %q", m2)
+	}
+}
+
+// Hasil banding dari marketplace (mock): won dan lost memetakan ke done dengan outcome yang tepat,
+// riwayat kasus ditambah sekali saja walau disinkronkan berulang.
+func TestSyncDisputeOutcomes(t *testing.T) {
+	ctx := context.Background()
+	won := ret("111", "CLOSED")
+	won.DisputeResult = "won"
+	lost := ret("222", "CLOSED")
+	lost.DisputeResult = "lost"
+	pool, _, s := setup(t, won, lost)
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	got := rows(t, pool)
+	type outcome struct {
+		Type   string `json:"type"`
+		Amount int64  `json:"amount"`
+	}
+	var o1, o2 outcome
+	if err := json.Unmarshal(got["R-01"].Outcome, &o1); err != nil || o1.Type != "appeal_won" {
+		t.Fatalf("R-01 outcome: %s err=%v, want appeal_won", got["R-01"].Outcome, err)
+	}
+	if err := json.Unmarshal(got["R-02"].Outcome, &o2); err != nil || o2.Type != "appeal_lost" || o2.Amount != 149000 {
+		t.Fatalf("R-02 outcome: %s err=%v, want appeal_lost 149000", got["R-02"].Outcome, err)
+	}
+	if got["R-01"].Status != "done" || got["R-02"].Status != "done" {
+		t.Fatalf("status harus done: %+v %+v", got["R-01"].Status, got["R-02"].Status)
+	}
+
+	// Sinkron ulang: entri riwayat hasil tidak boleh ganda.
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	var hist []map[string]any
+	if err := pool.QueryRow(ctx, `SELECT history FROM cases WHERE id = 'R-01'`).Scan(&hist); err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, h := range hist {
+		if strings.Contains(h["text"].(string), "mengabulkan") {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("entri riwayat hasil banding = %d, want tepat 1: %v", count, hist)
 	}
 }
 

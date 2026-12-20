@@ -33,6 +33,8 @@ type Return struct {
 		Username string `json:"username"`
 	} `json:"user"`
 	Item []Item `json:"item"`
+	// DisputeResult kosong sampai marketplace menutup banding ("won" atau "lost", mock saja).
+	DisputeResult string `json:"dispute_result"`
 }
 
 type Item struct {
@@ -69,8 +71,10 @@ type ProofFile struct {
 
 // Proof adalah daftar nama berkas yang disetujui (ikut payload_hash) dan isi berkas yang dikirim.
 type Proof struct {
-	Files []string  // nama yang tercantum di persetujuan, mis. ["paket-bukti-….pdf", "2 potongan video packing"]
-	File  ProofFile // isi PDF paket bukti; dikirim sebagai multipart
+	Files   []string  // nama yang tercantum di persetujuan, mis. ["paket-bukti-….pdf", "2 potongan video packing"]
+	Frames  []any     // daftar frame yang dikonfirmasi, sama persis dengan args yang disetujui
+	PDFHash string    // sha256 isi PDF (kode persetujuan dikosongkan), sama dengan args yang disetujui
+	File    ProofFile // isi PDF paket bukti; dikirim sebagai multipart
 }
 
 // EvidenceBody adalah isi satu berkas bukti dari marketplace. Size -1 bila marketplace tidak memberi
@@ -157,7 +161,7 @@ func (w writer) UploadProof(ctx context.Context, sn string, p Proof, g approval.
 	if files == nil {
 		files = []string{}
 	}
-	if err := w.authorize(ctx, g, "returns.upload_proof", map[string]any{"return_sn": sn, "files": files}); err != nil {
+	if err := w.authorize(ctx, g, "returns.upload_proof", map[string]any{"return_sn": sn, "files": files, "frames": p.Frames, "pdf_sha256": p.PDFHash}); err != nil {
 		return err
 	}
 	return ErrNotImplemented

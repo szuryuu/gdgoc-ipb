@@ -92,6 +92,9 @@ func (s *Syncer) Sync(ctx context.Context, shopID string) error {
 			return err
 		}
 		if n > 0 {
+			if err := appendDisputeHistory(ctx, q, shopID, r, m.disputeResult); err != nil {
+				return err
+			}
 			continue
 		}
 		seq, err := q.NextCaseSeq(ctx, shopID)
@@ -106,8 +109,26 @@ func (s *Syncer) Sync(ctx context.Context, shopID string) error {
 		}); err != nil {
 			return err
 		}
+		if err := appendDisputeHistory(ctx, q, shopID, r, m.disputeResult); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
+}
+
+// appendDisputeHistory menambah satu entri riwayat kasus saat hasil banding muncul (hanya sekali).
+func appendDisputeHistory(ctx context.Context, q *store.Queries, shopID string, r returns.Return, result string) error {
+	if result == "" {
+		return nil
+	}
+	text := "Marketplace mengabulkan banding kamu."
+	if result == "lost" {
+		text = "Marketplace menolak banding kamu."
+	}
+	entry, _ := json.Marshal(map[string]any{
+		"at": time.Unix(r.UpdateTime, 0).UTC().Format(time.RFC3339), "text": text, "tool": nil,
+	})
+	return q.AppendCaseHistoryOnce(ctx, shopID, r.ReturnSN, entry)
 }
 
 type mapped struct {
@@ -116,6 +137,7 @@ type mapped struct {
 	thumb                                  pgtype.Text
 	deadline                               *time.Time
 	outcome, history                       json.RawMessage
+	disputeResult                          string
 	created                                time.Time
 }
 
@@ -149,6 +171,17 @@ func mapReturn(r returns.Return) mapped {
 		m.outcome, _ = json.Marshal(map[string]any{
 			"type": "accepted", "amount": r.RefundAmount, "at": time.Unix(r.UpdateTime, 0).UTC().Format(time.RFC3339),
 		})
+	}
+	// Hasil banding dari marketplace tiruan (hanya demo): menang atau kalah menutup kasus.
+	if r.DisputeResult == "won" || r.DisputeResult == "lost" {
+		typ, amt := "appeal_won", int64(0)
+		if r.DisputeResult == "lost" {
+			typ, amt = "appeal_lost", r.RefundAmount
+		}
+		m.outcome, _ = json.Marshal(map[string]any{
+			"type": typ, "amount": amt, "at": time.Unix(r.UpdateTime, 0).UTC().Format(time.RFC3339),
+		})
+		m.disputeResult = r.DisputeResult
 	}
 	m.history, _ = json.Marshal([]map[string]any{{
 		"at": m.created.Format(time.RFC3339), "text": "Pembeli mengajukan retur.", "tool": nil,

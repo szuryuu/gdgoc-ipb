@@ -355,15 +355,23 @@ func TestApproveOfferInvalidAmount(t *testing.T) {
 	checkInvalidInput(t, rec)
 }
 
-// TestApproveDisputeNotImplemented: banding belum didukung → 501.
-func TestApproveDisputeNotImplemented(t *testing.T) {
+// TestApproveDisputeNeedsFrames: body tanpa daftar frame yang dikonfirmasi ditolak server (422),
+// bukan sekadar dinonaktifkan di UI. Detail validasi lain ada di dispute_test.go.
+func TestApproveDisputeNeedsFrames(t *testing.T) {
 	e := newApprovalEnv(t)
 	cookies := e.login(t)
 	caseID := caseIDFromList(t, e, cookies)
 
 	body := map[string]any{"option": "dispute", "revision": 1}
 	rec := e.doJSON("POST", "/api/cases/"+caseID+"/approvals", cookies, body)
-	errorShape(t, rec, 501, "not_implemented")
+	if rec.Code != 422 {
+		t.Fatalf("status = %d, want 422: %s", rec.Code, rec.Body)
+	}
+	var d map[string]map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &d)
+	if d["error"]["code"] != "invalid_input" || d["error"]["field"] != "frames" {
+		t.Errorf("error = %v, want invalid_input dengan field frames", d["error"])
+	}
 }
 
 // TestCancelApproval: pembatalan dicatat di audit.

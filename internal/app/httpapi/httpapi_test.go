@@ -31,9 +31,10 @@ const (
 )
 
 type env struct {
-	h    http.Handler
-	pool *pgxpool.Pool
-	mock *httptest.Server
+	h     http.Handler
+	pool  *pgxpool.Pool
+	mock  *httptest.Server
+	media string // MediaDir aplikasi (frame/PDF lokal)
 }
 
 // mockServer menjalankan marketplace tiruan; data nil = seed bawaan (seed/cases.json).
@@ -50,7 +51,8 @@ func mockServer(t *testing.T, data []byte) *httptest.Server {
 		t.Fatal(err)
 	}
 	media, _ := fs.Sub(seed.FS, "media")
-	srv := httptest.NewServer(api.New(api.Config{PartnerID: partner, PartnerKey: key, Store: st, Media: media}))
+	// DemoMode aktif: endpoint demo (mis. set_dispute_result) tersedia untuk toko demo.
+	srv := httptest.NewServer(api.New(api.Config{PartnerID: partner, PartnerKey: key, Store: st, Media: media, DemoMode: true}))
 	t.Cleanup(srv.Close)
 	return srv
 }
