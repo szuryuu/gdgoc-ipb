@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -273,6 +275,35 @@ func TestToolsReadOnly(t *testing.T) {
 		if names[banned] {
 			t.Errorf("tool tulis %s TIDAK boleh diberikan ke model", banned)
 		}
+	}
+}
+
+func TestLocalDemoKeepsBuyerAndPackingVideoOwnership(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	evidence := []returns.EvidenceFile{{Name: "buyer.mp4", Type: "video"}, {Name: "packing.mp4", Type: "video"}}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidence)
+	dir := t.TempDir()
+	h.a.MediaDir = dir
+	if err := os.MkdirAll(filepath.Join(dir, "uploads", "R-01"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"buyer.mp4", "packing.mp4"} {
+		if err := os.WriteFile(filepath.Join(dir, "uploads", "R-01", name), []byte("video-"+name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	encoded, _ := json.Marshal(evidence)
+	if _, err := h.pool.Exec(context.Background(), "UPDATE cases SET return_sn = 'DEMO-R-01', evidence = $1 WHERE shop_id = $2 AND id = $3", encoded, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	c := h.getCase("R-01")
+	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, videoNames: map[string]string{}}
+	if _, err := h.a.fetchLocalDemoData(h.a.newRunner(context.Background(), h.shop, "R-01", 1), c, d); err != nil {
+		t.Fatal(err)
+	}
+	if d.packingVideo != "packing.mp4" || !d.videoReady() || !d.buyerVideoReady || len(d.buyerEvidence) != 1 || d.buyerEvidence[0].Name != "buyer.mp4" {
+		t.Fatalf("pemilik video demo salah: packing=%q buyer=%#v", d.packingVideo, d.buyerEvidence)
 	}
 }
 
