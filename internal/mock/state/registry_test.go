@@ -281,21 +281,24 @@ func TestRegistryOfferPersists(t *testing.T) {
 // the developer outcome control just like an appeal submitted during the demo.
 func TestSeededDisputeCanReceiveResult(t *testing.T) {
 	data := seedData(t)
-	s, err := state.Load(data, time.Unix(1_800_000_000, 0))
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	const seededDisputeSN = "2612090133"
-	if s.Disputed(seededDisputeSN) == nil {
-		t.Fatalf("seeded SELLER_DISPUTE %s has no dispute record", seededDisputeSN)
-	}
-	if _, err := s.SetDisputeResult(seededDisputeSN, "won"); err != nil {
-		t.Fatalf("SetDisputeResult: %v", err)
-	}
-	detail, found := s.Detail(seededDisputeSN)
-	if !found || detail.Status != "CLOSED" || detail.DisputeResult != "won" {
-		t.Fatalf("after result: found=%t status=%q result=%q, want true/CLOSED/won", found, detail.Status, detail.DisputeResult)
+	for _, result := range []string{"won", "lost"} {
+		t.Run(result, func(t *testing.T) {
+			s, err := state.Load(data, time.Unix(1_800_000_000, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.Disputed(seededDisputeSN) == nil {
+				t.Fatalf("seeded SELLER_DISPUTE %s has no dispute record", seededDisputeSN)
+			}
+			if _, err := s.SetDisputeResult(seededDisputeSN, result); err != nil {
+				t.Fatalf("SetDisputeResult: %v", err)
+			}
+			detail, found := s.Detail(seededDisputeSN)
+			if !found || detail.Status != "CLOSED" || detail.DisputeResult != result {
+				t.Fatalf("after result: found=%t status=%q result=%q, want true/CLOSED/%s", found, detail.Status, detail.DisputeResult, result)
+			}
+		})
 	}
 }
 

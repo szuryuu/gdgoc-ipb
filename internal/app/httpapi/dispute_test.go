@@ -399,6 +399,26 @@ func TestDisputeUploadProofFailRetry(t *testing.T) {
 	}
 }
 
+// TestDevDisputeResultMapsMissingDisputeToConflict keeps a mock precondition failure
+// visible to the caller rather than turning it into an unrelated server error.
+func TestDevDisputeResultMapsMissingDisputeToConflict(t *testing.T) {
+	e := newDisputeEnv(t)
+	cookies := e.login(t)
+	caseID := e.seedDisputeCase(t, cookies)
+
+	rec := e.doJSON("POST", "/api/cases/"+caseID+"/dev-dispute-result", cookies, map[string]any{"result": "won"})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("hasil tanpa banding: %d %s, want 409", rec.Code, rec.Body)
+	}
+	errBody := decode(t, rec)["error"].(map[string]any)
+	if errBody["code"] != "dispute_not_started" {
+		t.Errorf("error.code = %q, want dispute_not_started", errBody["code"])
+	}
+	if !strings.Contains(errBody["message"].(string), "Banding belum diajukan") {
+		t.Errorf("error.message = %q, want clear missing-dispute message", errBody["message"])
+	}
+}
+
 // TestDevDisputeResultWon: endpoint dev menetapkan hasil, casesync menutup kasus dengan hasilnya.
 func TestDevDisputeResultWon(t *testing.T) {
 	e := newDisputeEnv(t)

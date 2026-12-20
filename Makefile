@@ -62,7 +62,7 @@ reset-demo: env
 # demo-warm: buat satu toko demo dan isi cache analisis (jalankan sebelum demo juri).
 # Membutuhkan app + mock + postgres sudah berjalan (docker compose up).
 demo-warm: env ## isi cache analisis lewat satu toko demo (jalankan sebelum demo juri)
-	docker compose up -d --wait
+	ANALYZE_ONLY= docker compose up -d --wait
 	./scripts/demo-warm.sh
 
 # demo-reset: hapus semua toko demo, bersihkan mock, lalu isi cache analisis.

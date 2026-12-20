@@ -6,7 +6,8 @@
 set -euo pipefail
 
 APP="${APP_URL:-http://localhost:8080}"
-COOKIE_JAR="$(mktemp)"
+mkdir -p var
+COOKIE_JAR="$(mktemp var/demo-warm.XXXXXX)"
 trap 'rm -f "$COOKIE_JAR"' EXIT
 
 echo "→ Membuat toko demo awal..."
@@ -20,8 +21,10 @@ fi
 echo "→ Memicu sinkron kasus..."
 curl -s -o /dev/null -b "$COOKIE_JAR" "$APP/api/cases"
 
-echo "→ Menunggu analisis selesai (maks 120 detik)..."
-for i in $(seq 1 120); do
+# Satu panggilan model dapat mencoba ulang 429/503 hingga tiga kali dengan backoff 1+2+4 menit.
+# Beri satu pemanasan demo waktu cukup untuk pulih tanpa membuat reset gagal di tengah retry.
+echo "→ Menunggu analisis selesai (maks 600 detik)..."
+for i in $(seq 1 600); do
   BODY=$(curl -s -b "$COOKIE_JAR" "$APP/api/cases")
   CHECKING=$(echo "$BODY" | python3 -c "
 import sys, json
@@ -39,5 +42,5 @@ except Exception:
   sleep 1
 done
 
-echo "✗ Analisis belum selesai dalam 120 detik. Periksa log app." >&2
+echo "✗ Analisis belum selesai dalam 600 detik. Periksa log app." >&2
 exit 1

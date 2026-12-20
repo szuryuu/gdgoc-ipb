@@ -45,6 +45,8 @@ services:
     environment:
       DATABASE_URL: postgres://returjaga:${POSTGRES_PASSWORD}@postgres:5432/returjaga?sslmode=disable
       MARKETPLACE_BASE_URL: http://mock:8081
+      # make demo-warm clears ANALYZE_ONLY so every seeded case is cache-warmed.
+      ANALYZE_ONLY: ${ANALYZE_ONLY-}
     depends_on:
       postgres:
         condition: service_healthy

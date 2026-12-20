@@ -378,8 +378,10 @@ Paket bukti banding (PDF) untuk kasus ini. Butuh sesi pemilik kasus; `404 not_fo
 
 Body: `{ "result": "won" | "lost" }`. Menetapkan hasil banding di marketplace tiruan, lalu menyinkronkan
 kasus: status menjadi `Selesai` dengan `outcome.type` = `appeal_won` (dana tetap milik seller, `amount` 0)
-atau `appeal_lost` (`amount` = nominal refund), dan riwayat kasus mencatat hasilnya. Permintaan selain
-toko demo menjawab `501 not_implemented`.
+atau `appeal_lost` (`amount` = nominal refund), dan riwayat kasus mencatat hasilnya. Bila banding belum
+ada di marketplace, menjawab `409 dispute_not_started` dengan pesan yang menjelaskan bahwa banding belum
+diajukan; penolakan marketplace lain pada rentang 4xx diteruskan sebagai 4xx. Permintaan selain toko demo
+menjawab `501 not_implemented`.
 
 ---
 

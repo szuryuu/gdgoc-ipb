@@ -29,6 +29,7 @@ import (
 
 	"returjaga/internal/app/approval"
 	"returjaga/internal/app/auth"
+	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/media"
 	"returjaga/internal/app/returns"
 	"returjaga/internal/app/store"
@@ -463,6 +464,9 @@ func (s *server) devDisputeResult(w http.ResponseWriter, r *http.Request, sess a
 		return
 	}
 	if err := dd.SetDisputeResult(r.Context(), c.ReturnSn, body.Result); err != nil {
+		if writeDemoDisputeResultClientError(w, err) {
+			return
+		}
 		s.serverError(w, "tetapkan hasil banding", err)
 		return
 	}
@@ -471,4 +475,24 @@ func (s *server) devDisputeResult(w http.ResponseWriter, r *http.Request, sess a
 		s.Log.Warn("sinkronkan hasil banding", "case", c.ID, "err", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "done"})
+}
+
+// writeDemoDisputeResultClientError preserves client-visible mock failures. The mock reports
+// a missing appeal as a malformed request, but it is a conflict for the app: this case cannot
+// receive an outcome until its appeal exists at the marketplace.
+func writeDemoDisputeResultClientError(w http.ResponseWriter, err error) bool {
+	var me *marketplace.Error
+	if !errors.As(err, &me) || me.Status < http.StatusBadRequest || me.Status >= http.StatusInternalServerError {
+		return false
+	}
+	if me.Code == "error_param" && me.Message == "banding belum diajukan" {
+		writeError(w, http.StatusConflict, "dispute_not_started", "Banding belum diajukan ke marketplace.", false)
+		return true
+	}
+	msg := me.Message
+	if msg == "" {
+		msg = "Marketplace menolak permintaan hasil banding."
+	}
+	writeError(w, me.Status, "marketplace_error", msg, false)
+	return true
 }

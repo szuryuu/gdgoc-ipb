@@ -1,7 +1,7 @@
 # Fakta Proposal
 File ini dibuat ulang dengan `make facts`; angka dihitung dari repositori dan fakta tetap dibaca dari `docs/facts.env`.
-commit_count: 105
-go_test_count: 171
+commit_count: 107
+go_test_count: 173
 web_test_count: 17
 demo_case_count: 8
 gemini_model_dev: gemini-3.5-flash-lite
