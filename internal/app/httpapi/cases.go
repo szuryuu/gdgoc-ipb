@@ -237,11 +237,14 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 	ev := map[string]any{"buyer": nil, "seller": nil, "frames": []any{}, "note": ""}
 	var chosen *evidenceFile
 	for i := range files {
-		if files[i].Type == "image" && !strings.HasPrefix(files[i].Name, "packing-") {
+		if isPackingUpload(files[i].Name) {
+			continue
+		}
+		if files[i].Type == "image" {
 			chosen = &files[i]
 			break
 		}
-		if chosen == nil && files[i].Type == "video" && !strings.HasPrefix(files[i].Name, "packing-") {
+		if chosen == nil && files[i].Type == "video" {
 			chosen = &files[i]
 		}
 	}
@@ -253,21 +256,29 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 		if c.Status == "checking" {
 			sub = "Belum dicocokkan"
 		}
-		label := "Foto dari pembeli"
+		label, meta := "Foto dari pembeli", fmt.Sprintf("foto 1 dari %d", len(files))
 		if chosen.Type == "video" {
-			label = "Video unboxing pembeli"
+			label, meta = "Video unboxing pembeli", "video unboxing"
 		}
-		ev["buyer"] = map[string]any{
-			"label": label, "meta": fmt.Sprintf("bukti 1 dari %d", len(files)),
+		block := map[string]any{
+			"label": label, "meta": meta,
 			"media":   "/api/cases/" + c.ID + "/media/" + url.PathEscape(chosen.Name),
-			"caption": caption, "sub": sub, "referenced": false, "kind": "buyer",
+			"caption": caption, "sub": sub, "referenced": false,
 		}
+		if chosen.Type == "video" {
+			block["kind"] = "buyer"
+		}
+		ev["buyer"] = block
 	}
 	b, err := json.Marshal(ev)
 	if err != nil {
 		return json.RawMessage("null")
 	}
 	return b
+}
+
+func isPackingUpload(name string) bool {
+	return name == "packing.mp4" || name == "packing.mov" || strings.HasPrefix(name, "packing-")
 }
 
 func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
