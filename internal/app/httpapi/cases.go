@@ -235,10 +235,17 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 	var files []evidenceFile
 	_ = json.Unmarshal(c.Evidence, &files)
 	ev := map[string]any{"buyer": nil, "seller": nil, "frames": []any{}, "note": ""}
-	for _, f := range files {
-		if f.Type != "image" || f.Name == "" {
-			continue
+	var chosen *evidenceFile
+	for i := range files {
+		if files[i].Type == "image" && !strings.HasPrefix(files[i].Name, "packing-") {
+			chosen = &files[i]
+			break
 		}
+		if chosen == nil && files[i].Type == "video" && !strings.HasPrefix(files[i].Name, "packing-") {
+			chosen = &files[i]
+		}
+	}
+	if chosen != nil {
 		caption, sub := "", ""
 		if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
 			caption = "Kata pembeli: " + rest
@@ -246,15 +253,15 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 		if c.Status == "checking" {
 			sub = "Belum dicocokkan"
 		}
-		ev["buyer"] = map[string]any{
-			"label":      "Foto dari pembeli",
-			"meta":       fmt.Sprintf("foto 1 dari %d", len(files)),
-			"media":      "/api/cases/" + c.ID + "/media/" + url.PathEscape(f.Name),
-			"caption":    caption,
-			"sub":        sub,
-			"referenced": false,
+		label := "Foto dari pembeli"
+		if chosen.Type == "video" {
+			label = "Video unboxing pembeli"
 		}
-		break
+		ev["buyer"] = map[string]any{
+			"label": label, "meta": fmt.Sprintf("bukti 1 dari %d", len(files)),
+			"media":   "/api/cases/" + c.ID + "/media/" + url.PathEscape(chosen.Name),
+			"caption": caption, "sub": sub, "referenced": false, "kind": "buyer",
+		}
 	}
 	b, err := json.Marshal(ev)
 	if err != nil {
@@ -417,4 +424,38 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	if n > maxEvidenceMedia {
 		s.Log.Warn("bukti melewati batas ukuran di tengah aliran, aliran diputus", "case", c.ID, "name", name)
 	}
+}
+
+// caseFrame menyajikan frame JPEG turunan yang dibuat server dari video bukti. Akses tetap dibatasi
+// pada pemilik kasus; nama aman dan folder per kasus mencegah pembacaan berkas media lain.
+func (s *server) caseFrame(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	name := r.PathValue("name")
+	if !safeEvidenceName(name) || strings.ToLower(path.Ext(name)) != ".jpg" {
+		writeError(w, http.StatusNotFound, "not_found", "Frame tidak ditemukan.", false)
+		return
+	}
+	c, err := store.New(s.Pool).GetCase(r.Context(), store.GetCaseParams{ShopID: sess.Shop.ID, ID: r.PathValue("id")})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "Frame tidak ditemukan.", false)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "baca kasus", err)
+		return
+	}
+	f, err := os.Open(path.Join(s.MediaDir, "frames", c.ID, name))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "Frame tidak ditemukan.", false)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		s.serverError(w, "baca frame", err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, name, info.ModTime(), f)
 }

@@ -127,6 +127,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("GET /api/cases/{id}", s.authed(s.getCase))
 	mux.Handle("GET /api/cases/{id}/thumb", s.authed(s.caseThumb))
 	mux.Handle("GET /api/cases/{id}/media/{name}", s.authed(s.caseMedia))
+	mux.Handle("GET /api/cases/{id}/frames/{name}", s.authed(s.caseFrame))
 	mux.Handle("GET /api/cases/{id}/events", s.authed(s.caseEvents))
 	mux.Handle("GET /api/cases/{id}/trace", s.authed(s.caseTrace))
 	mux.Handle("POST /api/cases/{id}/recheck", s.authed(s.recheckCase))

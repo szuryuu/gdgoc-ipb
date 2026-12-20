@@ -86,6 +86,39 @@ func TestCreateTestCaseSniffsVideoAndMediaRange(t *testing.T) {
 	}
 }
 
+func TestCaseFrameRequiresCaseSessionAndSupportsRange(t *testing.T) {
+	pool := testdb.New(t)
+	dir := t.TempDir()
+	h, err := httpapi.New(httpapi.Deps{Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, MediaDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool}
+	cookies := e.login(t)
+	create := httptest.NewRecorder()
+	e.h.ServeHTTP(create, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}))
+	var out map[string]string
+	_ = json.Unmarshal(create.Body.Bytes(), &out)
+	id := out["case_id"]
+	frameDir := filepath.Join(dir, "frames", id)
+	if err := os.MkdirAll(frameDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(frameDir, "frame.jpg"), []byte("jpeg-preview"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/cases/"+id+"/frames/frame.jpg", nil)
+	req.Header.Set("Range", "bytes=0-3")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusPartialContent || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("frame: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
 func TestCreateTestCaseRejectsNonVideo(t *testing.T) {
 	pool := testdb.New(t)
 	h, err := httpapi.New(httpapi.Deps{Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, MediaDir: t.TempDir()})

@@ -224,8 +224,8 @@ CaseSummary ditambah:
       "referenced": true
     },
     "frames": [
-      { "t": "0:02", "referenced": false },
-      { "t": "0:14", "referenced": true }
+      { "t": "0:02", "media": "/api/cases/R-01/frames/frame-a.jpg", "source": "buyer", "referenced": false },
+      { "t": "0:14", "media": "/api/cases/R-01/frames/frame-b.jpg", "source": "seller", "referenced": true }
     ],
     "note": "Detik yang ditandai biru dipakai sebagai bukti."
   },
@@ -269,8 +269,10 @@ CaseSummary ditambah:
     {
       "side": "seller",
       "text": "Di video packing detik 0:14 tutupnya ikut dikemas",
-      "source": "video packing 0:14",
-      "clarity": "high"
+      "source": "video packing detik 0:14",
+      "clarity": "high",
+      "at": "0:14",
+      "video": "seller"
     }
   ],
   "steps": [
@@ -299,7 +301,7 @@ Catatan:
 - `verdict.confidence`: `high`, `medium`, `low`. Kalau `low`, antarmuka menampilkan peringatan "Keyakinan rendah".
 - `verdict` bernilai `null` selama `status = checking` atau `check_failed`.
 - `check_error` (teks) hanya ada saat `status = check_failed`, berisi alasan pemeriksaan berhenti. Langkah yang gagal ditandai `steps[].status = "failed"`.
-- `findings[].side`: `seller` (menguatkan posisi seller), `buyer`, `neutral`. `clarity`: `high` (jelas), `medium` (cukup jelas), `low` (kurang jelas).
+- `findings[].side`: `seller` (menguatkan posisi seller), `buyer`, `neutral`. `clarity`: `high` (jelas), `medium` (cukup jelas), `low` (kurang jelas). Temuan video boleh menyertakan `at` (`m:ss`) dan `video` (`buyer` atau `seller`); antarmuka menjadikannya tautan seek ke media yang sesuai.
 - `offer` setelah tawaran dikirim: `{ "amount": 19200, "sent_at": "...", "counter": null }`, dengan `status = waiting_buyer`. Kalau pembeli meminta nominal lain, server mengisi `"counter": { "amount": 25600, "at": "..." }`, mengubah `status` kembali ke `needs_decision`, memperbarui `deadline_at`, dan mengisi `suggestion.option = "accept_offer"`.
 - `appeal` untuk `appeal_in_progress`: `{ "submitted_at": "...", "files": 3, "expected_at": "..." }`.
 - `options[].key` untuk gerbang G3 tidak ada di sini. G3 muncul dari `offer.counter`.
@@ -321,6 +323,10 @@ Berkas bukti untuk `evidence.*.media` pada CaseDetail. Server mengambilnya dari 
 - Batas ukuran 100 MB: `413 file_too_large`. Jenis di luar daftar: `415 unsupported_media`.
 - `404 not_found`: kasus tidak ada (termasuk kasus toko lain) atau `{nama}` bukan bukti kasus itu.
 - `502 marketplace_error`: berkas tidak bisa diambil dari marketplace.
+
+### `GET /api/cases/{id}/frames/{nama}`
+
+Frame JPEG turunan dari video bukti, untuk `evidence.frames[].media`. Butuh sesi pemilik kasus; nama dibatasi seperti media bukti dan server hanya membaca folder frame kasus itu. Respons `200` (atau `206` untuk `Range`) memakai `Content-Type: image/jpeg`, `Cache-Control: private`, dan `X-Content-Type-Options: nosniff`.
 
 ### `GET /api/cases/{id}/events` (Server-Sent Events)
 
@@ -346,7 +352,7 @@ Isi `data` pada `trace` adalah satu catatan trace (lihat "trace kasus" di bawah)
 
 ### `POST /api/test-cases` (hanya `DEMO_MODE=true`)
 
-`multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (wajib), `packing_video` (opsional), dan sampai tiga `buyer_photos`. Video hanya MP4/MOV, semua berkas maksimal 100 MB, dan server memeriksa isi berkas (bukan hanya ekstensi). Respons `201`: `{ "case_id": "R-09" }`. Kasus dibuat `checking` dan langsung masuk antrean analisis.
+`multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (wajib), `packing_video` (opsional), dan sampai tiga `buyer_photos`. Video hanya MP4/MOV, semua berkas maksimal 100 MB, dan server memeriksa isi berkas (bukan hanya ekstensi). Video unboxing selalu diperlakukan sebagai bukti pembeli, sedangkan `packing_video` sebagai bukti seller. Respons `201`: `{ "case_id": "R-09" }`. Kasus dibuat `checking` dan langsung masuk antrean analisis.
 
 ### `POST /api/cases/{id}/recheck`
 
