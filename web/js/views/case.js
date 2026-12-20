@@ -47,8 +47,9 @@ function fig(ev, which, c) {
       <a class="btn sm" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
       <figcaption>Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</figcaption></figure>`;
   }
+  const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
   const media = ev.media
-    ? `<img src="${esc(ev.media)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`
+    ? (video ? `<video controls preload="metadata" data-evidence="${esc(ev.kind || which)}"><source src="${esc(ev.media)}"></video>` : `<img src="${esc(ev.media)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`)
     : `<div class="shot-ph">${I(which === 'seller' ? 'video' : 'info')}<span>${esc(ev.sub)}</span></div>`;
   return `<figure><div class="lbl">${esc(ev.label)} <span>${esc(ev.meta || '')}</span></div>
     <div class="shot${ev.referenced ? ' ref' : ''}">${media}</div>
@@ -68,7 +69,7 @@ function desk(c) {
     ? `<div class="vs tone-${esc(c.comparison.tone)}"><span class="ln"></span><b>${esc(c.comparison.label)}</b><span class="ln"></span></div>`
     : `<div class="vs"><span class="ln"></span><span class="ln"></span></div>`;
   const strip = e.frames && e.frames.length
-    ? `<div class="strip" aria-label="Potongan video packing">${e.frames.map(f => `<i class="${f.referenced ? 'r' : ''}"><em>${esc(f.t)}</em></i>`).join('')}</div>` : '';
+    ? `<div class="strip" aria-label="Potongan video">${e.frames.map(f => `<button type="button" class="${f.referenced ? 'r' : ''}" data-seek="${esc(f.t)}" data-video="${esc(f.source || 'seller')}"><img src="${esc(f.media)}" alt="Frame video detik ${esc(f.t)}"><em>${esc(f.t)}</em></button>`).join('')}</div>` : '';
   return `<div class="desk"><div class="pair">${fig(e.buyer, 'buyer', c)}
     ${vs}
     ${fig(e.seller, 'seller', c)}</div>${strip}${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
@@ -82,8 +83,10 @@ function historyList(c) {
 
 function findings(c) {
   if (!c.findings.length) return '';
-  return `<h3 class="sec">Yang ditemukan</h3><ul class="find">${c.findings.map(f =>
-    `<li>${I(SIDE_ICON[f.side] || 'minus')}<div>${esc(f.text)}<div class="src">Dari ${esc(f.source)}, ${CLARITY[f.clarity] || ''}, ${SIDE[f.side] || ''}</div></div></li>`).join('')}</ul>`;
+  return `<h3 class="sec">Yang ditemukan</h3><ul class="find">${c.findings.map(f => {
+    const at = f.at ? ` <button type="button" class="seek" data-seek="${esc(f.at)}" data-video="${esc(f.video || 'buyer')}">detik ${esc(f.at)}</button>` : '';
+    return `<li>${I(SIDE_ICON[f.side] || 'minus')}<div>${esc(f.text)}<div class="src">Dari ${esc(f.source)}${at}, ${CLARITY[f.clarity] || ''}, ${SIDE[f.side] || ''}</div></div></li>`;
+  }).join('')}</ul>`;
 }
 
 function options(list, selected) {
@@ -243,6 +246,15 @@ export async function render(ctx, app) {
     $$('.opt').forEach(b => b.addEventListener('click', () => {
       $$('.opt').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       dock.open(c, b.dataset.k, { focus: true });
+    }));
+    $$('.seek, .strip button').forEach(b => b.addEventListener('click', () => {
+      const video = $(`video[data-evidence="${b.dataset.video}"]`);
+      if (!video) { toast('Video untuk temuan ini tidak tersedia.', 'err'); return; }
+      const parts = (b.dataset.seek || '').split(':').map(Number);
+      if (parts.length !== 2 || parts.some(Number.isNaN)) return;
+      video.currentTime = parts[0] * 60 + parts[1];
+      video.play().catch(() => {});
+      video.focus();
     }));
     const re = $('#recheck');
     if (re) re.addEventListener('click', async () => {
