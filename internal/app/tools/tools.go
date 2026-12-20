@@ -32,10 +32,11 @@ type Tool struct {
 // CaseData adalah data kasus yang sudah diambil orkestrator sebelum model bekerja; tool-tool dibangun
 // terikat pada satu kasus supaya model tidak bisa membaca data kasus lain.
 type CaseData struct {
-	Detail     returns.ReturnDetail
-	Order      orders.Order
-	Evidence   map[string][]byte // nama berkas bukti pembeli -> isi (dari marketplace)
-	VideoReady bool
+	Detail        returns.ReturnDetail
+	Order         orders.Order
+	Evidence      map[string][]byte // nama berkas bukti pembeli/seller -> isi
+	BuyerEvidence []returns.EvidenceFile
+	PackingVideo  string
 	// OpenVideo uploads an already-fetched buyer/seller video to the model file service.
 	// It stays in the agent layer so this package remains read-only and provider-neutral.
 	OpenVideo func(ctx context.Context, name string) (Result, error)
@@ -51,7 +52,7 @@ func ForCase(d CaseData) []Tool {
 
 	evidenceOf := func(args map[string]any) (returns.EvidenceFile, []byte, error) {
 		name, _ := args["name"].(string)
-		for _, f := range d.Detail.Evidence {
+		for _, f := range d.BuyerEvidence {
 			if f.Name == name {
 				return f, d.Evidence[name], nil
 			}
@@ -95,7 +96,7 @@ func ForCase(d CaseData) []Tool {
 			Parameters:  obj(nil),
 			Call: func(ctx context.Context, args map[string]any) (Result, error) {
 				list := ""
-				for i, f := range d.Detail.Evidence {
+				for i, f := range d.BuyerEvidence {
 					list += fmt.Sprintf("%d. %s (%s)\n", i+1, f.Name, f.Type)
 				}
 				if list == "" {
@@ -136,16 +137,10 @@ func ForCase(d CaseData) []Tool {
 			Description: "Lihat video packing seller bila tersedia.",
 			Parameters:  obj(nil),
 			Call: func(ctx context.Context, args map[string]any) (Result, error) {
-				if !d.VideoReady {
+				if d.PackingVideo == "" || d.OpenVideo == nil {
 					return Result{Text: "Video packing belum tersedia."}, nil
 				}
-				// Packing video is identified by the reserved evidence name added by the upload flow.
-				for _, f := range d.Detail.Evidence {
-					if f.Type == "video" && f.Name != "" && d.OpenVideo != nil {
-						return d.OpenVideo(ctx, f.Name)
-					}
-				}
-				return Result{Text: "Video packing belum tersedia."}, nil
+				return d.OpenVideo(ctx, d.PackingVideo)
 			},
 		},
 	}

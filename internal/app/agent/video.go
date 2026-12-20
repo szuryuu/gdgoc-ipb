@@ -21,28 +21,27 @@ func (g *Gemini) UploadVideo(ctx context.Context, r io.Reader, mimeType, neutral
 	if err != nil {
 		return "", "", err
 	}
-	defer func() {
-		// Upload may return before processing completes. The API documents ACTIVE as usable.
-		// The bounded poll keeps a broken file from blocking a case forever.
-	}()
+	// Upload may return before processing completes. The API documents ACTIVE as usable.
+	// Return the name on every post-upload failure so RunCase can delete the remote copy.
+	name := f.Name
 	for i := 0; i < 60; i++ {
 		if f.State == genai.FileStateActive {
-			return f.Name, f.URI, nil
+			return name, f.URI, nil
 		}
 		if f.State == genai.FileStateFailed {
-			return f.Name, "", fmt.Errorf("file Gemini gagal diproses")
+			return name, "", fmt.Errorf("file Gemini gagal diproses")
 		}
 		select {
 		case <-ctx.Done():
-			return f.Name, "", ctx.Err()
+			return name, "", ctx.Err()
 		case <-time.After(time.Second):
 		}
-		f, err = g.c.Files.Get(ctx, f.Name, nil)
+		f, err = g.c.Files.Get(ctx, name, nil)
 		if err != nil {
-			return "", "", err
+			return name, "", err
 		}
 	}
-	return f.Name, "", fmt.Errorf("file Gemini belum siap")
+	return name, "", fmt.Errorf("file Gemini belum siap")
 }
 
 func (g *Gemini) DeleteVideo(ctx context.Context, name string) error {

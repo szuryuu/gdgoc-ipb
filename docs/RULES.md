@@ -38,7 +38,7 @@ Sebelum tabel: temuan kosong → pemeriksaan **gagal** (`check_failed`), tidak a
 | R14 | video pembeli memperlihatkan barang yang diklaim hilang | **Banding** kandidat, kuning sampai seller memeriksa frame | `low` |
 | R15 | video pembeli memperlihatkan barang rusak dan video packing tidak ada | **Terima** (atau refund sebagian bila alasan/aturan lain lebih spesifik) | `low` |
 
-Aturan pengamatan video: video yang tidak mulai dari paket tertutup adalah temuan kuning; nomor label hanya bukti bila terbaca lengkap dan berbeda dari nomor pesanan; nomor sebagian/tidak terbaca netral. Kondisi segel hanya penunjuk netral "Periksa kondisi paket di detik X", tidak pernah kesimpulan otomatis. Keyakinan `low` berarti saran kuning "butuh penilaianmu" — termasuk semua kasus tanpa bukti seller (video packing).
+Aturan pengamatan video: video unboxing selalu bukti pembeli dan video packing selalu bukti seller; pemiliknya ditentukan server dari jenis unggahan, bukan oleh model. Video yang tidak mulai dari paket tertutup adalah temuan kuning; nomor label hanya bukti bila terbaca lengkap dan berbeda dari nomor pesanan; nomor sebagian/tidak terbaca netral. Kondisi segel hanya penunjuk netral "Periksa kondisi paket di detik X", tidak pernah kesimpulan otomatis. Keyakinan `low` berarti saran kuning "butuh penilaianmu" — termasuk semua kasus tanpa bukti seller (video packing).
 
 ## Hitungan (selalu oleh kode)
 

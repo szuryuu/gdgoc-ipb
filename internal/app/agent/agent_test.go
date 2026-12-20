@@ -36,12 +36,14 @@ type fakeModel struct {
 	n       int
 	script  func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error)
 	configs []*genai.GenerateContentConfig // config panggilan terakhir (pemeriksaan tool)
+	models  []string
 }
 
-func (f *fakeModel) Generate(_ context.Context, _ string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+func (f *fakeModel) Generate(_ context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.n++
+	f.models = append(f.models, model)
 	f.configs = append(f.configs, config)
 	if f.script == nil {
 		return nil, errors.New("script belum diset")
@@ -62,6 +64,24 @@ func (f *fakeModel) lastConfig() *genai.GenerateContentConfig {
 		return nil
 	}
 	return f.configs[len(f.configs)-1]
+}
+
+type fakeVideo struct {
+	names   []string
+	deleted []string
+	name    string
+}
+
+func (f *fakeVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, neutralName string) (string, string, error) {
+	f.names = append(f.names, neutralName)
+	if f.name == "" {
+		f.name = "files/evidence-uji"
+	}
+	return f.name, "https://files.example/evidence", nil
+}
+func (f *fakeVideo) DeleteVideo(_ context.Context, name string) error {
+	f.deleted = append(f.deleted, name)
+	return nil
 }
 
 func genText(text string) *genai.GenerateContentResponse {
@@ -253,6 +273,35 @@ func TestToolsReadOnly(t *testing.T) {
 		if names[banned] {
 			t.Errorf("tool tulis %s TIDAK boleh diberikan ke model", banned)
 		}
+	}
+}
+
+func TestPackingEvidenceNameIsNotBuyerVideo(t *testing.T) {
+	for _, name := range []string{"packing.mp4", "packing.mov", "packing-video.mp4"} {
+		if !isPackingEvidenceName(name) {
+			t.Errorf("%s harus video packing", name)
+		}
+	}
+	if isPackingEvidenceName("buyer.mp4") {
+		t.Error("buyer.mp4 tidak boleh dianggap video packing")
+	}
+}
+
+func TestPackingToolCannotOpenBuyerVideo(t *testing.T) {
+	opened := ""
+	toolsByName := map[string]tools.Tool{}
+	for _, tool := range tools.ForCase(tools.CaseData{
+		BuyerEvidence: []returns.EvidenceFile{{Name: "buyer.mp4", Type: "video"}},
+		PackingVideo:  "packing.mp4",
+		OpenVideo:     func(_ context.Context, name string) (tools.Result, error) { opened = name; return tools.Result{}, nil },
+	}) {
+		toolsByName[tool.Name] = tool
+	}
+	if _, err := toolsByName["evidence.open_packing_video"].Call(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if opened != "packing.mp4" {
+		t.Fatalf("video packing membuka %q, mau packing.mp4", opened)
 	}
 }
 
@@ -717,6 +766,104 @@ func TestRecoverStuckRuns(t *testing.T) {
 
 // "Video packing tidak tersedia" bukan bukti seller: temuan itu dipaksa netral supaya aturan
 // tidak menyarankan banding hanya karena model salah memberi side=seller.
+func TestVideoFilesUseNeutralNamesAndAreDeleted(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	video := &fakeVideo{}
+	h.a.Video = video
+	h.a.VideoModel = "gemini-video-palsu"
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "unboxing-rahasia.mp4", Type: "video"}})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "unboxing-rahasia.mp4"}), nil
+		case 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "unboxing-rahasia.mp4", Clarity: "high"})), nil
+		default:
+			return genText(explJSON("accept", "Video pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	if len(video.names) != 1 || !strings.HasPrefix(video.names[0], "evidence-") || strings.Contains(video.names[0], "rahasia") {
+		t.Fatalf("nama upload %q tidak netral", video.names)
+	}
+	if len(video.deleted) != 1 || video.deleted[0] != video.name {
+		t.Fatalf("file Gemini harus dihapus: %#v", video.deleted)
+	}
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", got)
+	}
+	if len(fm.models) != 3 || fm.models[0] != "gemini-video-palsu" || fm.models[1] != "gemini-video-palsu" || fm.models[2] != "gemini-palsu" {
+		t.Fatalf("model video harus hanya dipakai saat observasi video: %v", fm.models)
+	}
+}
+
+func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
+	at, label := "0:01", "LABEL-LAIN"
+	obs := rules.Observation{Findings: []rules.Finding{{Side: "buyer", Text: "retak", Source: "Video unboxing pembeli, detik 0:01", Clarity: "high"}}, Video: &rules.VideoObservation{}}
+	obs.Video.SegelAwal.MulaiTertutup, obs.Video.SegelAwal.Detik = "tidak", &at
+	obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik = &label, &at
+	d := &caseData{frames: []videoFrame{{Name: "frame-a.jpg", At: at, Source: "buyer"}}}
+	analysis := (&Analyzer{}).composeAnalysis(store.Case{ID: "R-01", OrderSn: "PESAN-01"}, d, obs, rules.Decision{}, "")
+	var out map[string]any
+	if err := json.Unmarshal(analysis, &out); err != nil {
+		t.Fatal(err)
+	}
+	frames := out["evidence"].(map[string]any)["frames"].([]any)
+	if frames[0].(map[string]any)["media"] != "/api/cases/R-01/frames/frame-a.jpg" {
+		t.Fatalf("frame media %v", frames[0])
+	}
+	foundSeek, foundLabel := false, false
+	for _, raw := range out["findings"].([]any) {
+		f := raw.(map[string]any)
+		foundSeek = foundSeek || f["at"] == at
+		foundLabel = foundLabel || strings.Contains(f["text"].(string), "Nomor label")
+	}
+	if !foundSeek || !foundLabel {
+		t.Fatalf("temuan video tidak lengkap: %#v", out["findings"])
+	}
+}
+
+func TestObservationSchemaMakesVideoOptional(t *testing.T) {
+	schema := observationSchema()
+	if len(schema.Required) != 2 || schema.Required[0] != "findings" || schema.Required[1] != "confidence" {
+		t.Fatalf("field wajib schema %v, mau findings dan confidence", schema.Required)
+	}
+}
+
+func TestVideoFileDeletedWhenObservationFails(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	video := &fakeVideo{}
+	h.a.Video = video
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n == 1 {
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "unboxing.mp4"}), nil
+		}
+		return genText(`{"findings":[],"confidence":2}`), nil // schema invalid twice
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status %s, mau check_failed", got)
+	}
+	if len(video.deleted) != 1 || video.deleted[0] != video.name {
+		t.Fatalf("file Gemini harus dihapus saat gagal: %#v", video.deleted)
+	}
+}
+
+func TestVideoHashUsesBytesNotFilename(t *testing.T) {
+	base := &caseData{detail: returns.ReturnDetail{Return: returns.Return{ReturnSN: "R", OrderSN: "O", Item: []returns.Item{{Name: "B", ItemPrice: 1}}}, Evidence: []returns.EvidenceFile{{Name: "buyer-a.mp4", Type: "video"}}}, hashes: map[string]string{"buyer-a.mp4": "same"}}
+	renamed := &caseData{detail: returns.ReturnDetail{Return: returns.Return{ReturnSN: "R", OrderSN: "O", Item: []returns.Item{{Name: "B", ItemPrice: 1}}}, Evidence: []returns.EvidenceFile{{Name: "buyer-b.mp4", Type: "video"}}}, hashes: map[string]string{"buyer-b.mp4": "same"}}
+	if contentHash(base, "m") != contentHash(renamed, "m") {
+		t.Fatal("nama video tidak boleh mengubah cache")
+	}
+	renamed.hashes["buyer-b.mp4"] = "different"
+	if contentHash(base, "m") == contentHash(renamed, "m") {
+		t.Fatal("isi video berbeda harus membatalkan cache")
+	}
+}
+
 func TestMissingVideoNotSellerEvidence(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)

@@ -31,19 +31,20 @@ import (
 // State dan tiap langkah disimpan di Postgres (agent_runs + case_trace), jadi restart aman: kasus yang
 // masih checking dijadwalkan ulang dan cache isi kasus mencegah panggilan model berulang.
 type Analyzer struct {
-	Pool        *pgxpool.Pool
-	Model       ModelClient
-	ModelName   string
-	VideoModel  string // GEMINI_VIDEO_MODEL; video inference is intentionally separate from text/image model.
-	Video       VideoClient
-	MediaDir    string // local demo evidence and generated frames
-	ReturnsFor  func(marketplaceShopID string) returns.Client
-	OrdersFor   func(marketplaceShopID string) orders.Client
-	Hub         *events.Hub
-	Log         *slog.Logger
-	Concurrency int             // GEMINI_MAX_CONCURRENCY; default 1
-	AnalyzeOnly map[string]bool // ANALYZE_ONLY: kosong = semua kasus
-	Now         func() time.Time
+	Pool           *pgxpool.Pool
+	Model          ModelClient
+	ModelName      string
+	VideoModel     string // GEMINI_VIDEO_MODEL; video inference is intentionally separate from text/image model.
+	Video          VideoClient
+	MediaDir       string // local demo evidence and generated frames
+	FrameExtractor FrameExtractor
+	ReturnsFor     func(marketplaceShopID string) returns.Client
+	OrdersFor      func(marketplaceShopID string) orders.Client
+	Hub            *events.Hub
+	Log            *slog.Logger
+	Concurrency    int             // GEMINI_MAX_CONCURRENCY; default 1
+	AnalyzeOnly    map[string]bool // ANALYZE_ONLY: kosong = semua kasus
+	Now            func() time.Time
 	// Hanya untuk test: mengecilkan timeout dan backoff; produksi memakai bawaan.
 	CallTimeout time.Duration
 	BackoffBase time.Duration
@@ -249,15 +250,27 @@ func pgint4(n int32) pgtype.Int4 {
 
 // --- ambil data (tahap 1) ---
 
-type caseData struct {
-	detail     returns.ReturnDetail
-	order      orders.Order
-	evidence   map[string][]byte
-	hashes     map[string]string // nama berkas -> sha256 hex isi
-	videoReady bool
-	videoNames map[string]string // nama bukti video -> MIME type
-	videoFiles []string          // Files API names; always deleted after the run
+type videoFrame struct {
+	Name   string
+	At     string
+	Source string // buyer | seller
 }
+
+type caseData struct {
+	detail          returns.ReturnDetail
+	order           orders.Order
+	evidence        map[string][]byte
+	hashes          map[string]string // nama berkas -> sha256 hex isi
+	buyerEvidence   []returns.EvidenceFile
+	buyerVideoReady bool
+	packingVideo    string
+	videoNames      map[string]string // nama bukti video -> MIME type
+	videoFiles      []string          // Files API names; always deleted after the run
+	frames          []videoFrame
+}
+
+func (d *caseData) videoReady() bool { return d.packingVideo != "" }
+func (d *caseData) hasVideo() bool   { return d.buyerVideoReady || d.videoReady() }
 
 // fetchData mengambil detail retur, pesanan, dan isi berkas bukti dari marketplace sambil menulis
 // langkah trace tahap 1. Gagal = langkah failed dan pemeriksaan berhenti.
@@ -333,9 +346,10 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		d.hashes[f.Name] = hex.EncodeToString(sum[:])
 		d.evidence[f.Name] = buf
 		if f.Type == "video" {
-			d.videoReady = true
+			d.buyerVideoReady = true
 			d.videoNames[f.Name] = videoMIME(f.Name)
 		}
+		d.buyerEvidence = append(d.buyerEvidence, f)
 	}
 	return d, nil
 }
@@ -366,12 +380,21 @@ func (a *Analyzer) fetchLocalDemoData(r *runner, c store.Case, d *caseData) (*ca
 		d.evidence[f.Name], d.hashes[f.Name] = body, hex.EncodeToString(sum[:])
 		if f.Type == "video" {
 			d.videoNames[f.Name] = videoMIME(f.Name)
-			if strings.HasPrefix(f.Name, "packing-") {
-				d.videoReady = true
+			if isPackingEvidenceName(f.Name) {
+				d.packingVideo = f.Name
+			} else {
+				d.buyerVideoReady = true
+				d.buyerEvidence = append(d.buyerEvidence, f)
 			}
+		} else {
+			d.buyerEvidence = append(d.buyerEvidence, f)
 		}
 	}
 	return d, nil
+}
+
+func isPackingEvidenceName(name string) bool {
+	return name == "packing.mp4" || name == "packing.mov" || strings.HasPrefix(name, "packing-")
 }
 
 // readStep menjalankan langkah baca tahap 1 dengan hasil ringkas dari fn.
@@ -412,23 +435,36 @@ func contentHash(d *caseData, model string) string {
 	o := d.order
 	o.ShipTime = 0
 	o.CreateTime = 0
+	type evidenceHash struct {
+		Type string `json:"type"`
+		Hash string `json:"hash"`
+	}
+	evidence := make([]evidenceHash, 0, len(d.detail.Evidence))
+	for _, file := range d.detail.Evidence {
+		evidence = append(evidence, evidenceHash{Type: file.Type, Hash: d.hashes[file.Name]})
+	}
+	sort.Slice(evidence, func(i, j int) bool {
+		if evidence[i].Type == evidence[j].Type {
+			return evidence[i].Hash < evidence[j].Hash
+		}
+		return evidence[i].Type < evidence[j].Type
+	})
 	canonical, _ := json.Marshal(struct {
-		ReturnSN      string                 `json:"return_sn"`
-		OrderSN       string                 `json:"order_sn"`
-		Reason        string                 `json:"reason"`
-		TextReason    string                 `json:"text_reason"`
-		RefundAmount  int64                  `json:"refund_amount"`
-		Items         []returns.Item         `json:"items"`
-		Order         orders.Order           `json:"order"`
-		Evidence      []returns.EvidenceFile `json:"evidence"`
-		EvidenceHash  map[string]string      `json:"evidence_hash"`
-		RulesVersion  string                 `json:"rules_version"`
-		PromptVersion string                 `json:"prompt_version"`
-		Model         string                 `json:"model"`
+		ReturnSN      string         `json:"return_sn"`
+		OrderSN       string         `json:"order_sn"`
+		Reason        string         `json:"reason"`
+		TextReason    string         `json:"text_reason"`
+		RefundAmount  int64          `json:"refund_amount"`
+		Items         []returns.Item `json:"items"`
+		Order         orders.Order   `json:"order"`
+		Evidence      []evidenceHash `json:"evidence"`
+		RulesVersion  string         `json:"rules_version"`
+		PromptVersion string         `json:"prompt_version"`
+		Model         string         `json:"model"`
 	}{
 		ReturnSN: d.detail.ReturnSN, OrderSN: d.detail.OrderSN, Reason: d.detail.Reason, TextReason: d.detail.TextReason,
 		RefundAmount: d.detail.RefundAmount, Items: d.detail.Item, Order: o,
-		Evidence: d.detail.Evidence, EvidenceHash: d.hashes, RulesVersion: rules.Version, PromptVersion: PromptVersion,
+		Evidence: evidence, RulesVersion: rules.Version, PromptVersion: PromptVersion,
 		Model: model,
 	})
 	sum := sha256.Sum256(canonical)
@@ -438,7 +474,7 @@ func contentHash(d *caseData, model string) string {
 // --- pemeriksaan (tahap 2: loop tool model) ---
 
 func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.Observation, error) {
-	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence, VideoReady: d.videoReady,
+	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence, BuyerEvidence: d.buyerEvidence, PackingVideo: d.packingVideo,
 		OpenVideo: func(ctx context.Context, name string) (tools.Result, error) {
 			if a.Video == nil {
 				return tools.Result{}, fmt.Errorf("analisis video belum tersedia")
@@ -498,7 +534,11 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		if err := r.step(analyzeStep); err != nil {
 			return rules.Observation{}, err
 		}
-		resp, err := a.callModel(r, cfg, contents, "observe", &analyzeStep)
+		kind := "observe"
+		if d.hasVideo() {
+			kind = "observe_video"
+		}
+		resp, err := a.callModel(r, cfg, contents, kind, &analyzeStep)
 		finished := a.now()
 		analyzeStep.FinishedAt = &finished
 		if err != nil {
@@ -517,7 +557,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		calls := functionCalls(resp)
 		if len(calls) == 0 {
 			text := responseText(resp)
-			obs, perr := parseObservation(text, d.videoReady)
+			obs, perr := parseObservation(text, d.videoReady())
 			if perr == nil {
 				enforceEvidenceOwnership(&obs, buyerFiles)
 				dropUnknownEvidenceFindings(&obs, knownFiles)
@@ -696,7 +736,7 @@ func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, conten
 		ctx, cancel := context.WithTimeout(r.ctx, a.callTimeout())
 		started := a.now()
 		model := a.ModelName
-		if kind == "observe" && a.VideoModel != "" {
+		if kind == "observe_video" && a.VideoModel != "" {
 			model = a.VideoModel
 		}
 		resp, err := a.Model.Generate(ctx, model, contents, cfg)

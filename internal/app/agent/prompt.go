@@ -63,7 +63,7 @@ func observationSchema() *genai.Schema {
 				},
 			},
 			"confidence": {Type: genai.TypeNumber},
-			"video": {Type: genai.TypeObject, Properties: map[string]*genai.Schema{
+			"video": {Type: genai.TypeObject, Description: "Hanya pengamatan video unboxing pembeli bila video itu dibuka.", Properties: map[string]*genai.Schema{
 				"barang": {Type: genai.TypeArray, Items: &genai.Schema{Type: genai.TypeObject, Properties: map[string]*genai.Schema{
 					"nama": {Type: genai.TypeString}, "terlihat": {Type: genai.TypeString, Enum: []string{"ya", "tidak", "tidak_terlihat_jelas"}}, "detik": {Type: genai.TypeString}, "kondisi": {Type: genai.TypeString, Enum: []string{"baik", "rusak", "tidak_terlihat_jelas"}},
 				}, Required: []string{"nama", "terlihat", "detik", "kondisi"}}},
@@ -71,7 +71,7 @@ func observationSchema() *genai.Schema {
 				"nomor_di_label": {Type: genai.TypeObject, Properties: map[string]*genai.Schema{"teks": {Type: genai.TypeString, Nullable: genai.Ptr(true)}, "detik": {Type: genai.TypeString, Nullable: genai.Ptr(true)}}, Required: []string{"teks", "detik"}},
 			}, Required: []string{"barang", "segel_awal", "nomor_di_label"}},
 		},
-		Required: []string{"findings", "confidence", "video"},
+		Required: []string{"findings", "confidence"},
 	}
 }
 
@@ -95,6 +95,16 @@ func validateObservation(o rules.Observation) error {
 	}
 	if o.Confidence < 0 || o.Confidence > 1 {
 		return fmt.Errorf("confidence %.2f di luar 0-1", o.Confidence)
+	}
+	if o.Video != nil {
+		for i, item := range o.Video.Barang {
+			if item.Terlihat != "ya" && item.Terlihat != "tidak" && item.Terlihat != "tidak_terlihat_jelas" {
+				return fmt.Errorf("video barang %d: terlihat %q tidak sah", i+1, item.Terlihat)
+			}
+			if item.Kondisi != "baik" && item.Kondisi != "rusak" && item.Kondisi != "tidak_terlihat_jelas" {
+				return fmt.Errorf("video barang %d: kondisi %q tidak sah", i+1, item.Kondisi)
+			}
+		}
 	}
 	for i, f := range o.Findings {
 		switch f.Side {

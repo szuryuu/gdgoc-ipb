@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 
 	"returjaga/internal/app/events"
@@ -66,12 +67,17 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		}
 	}()
 
+	// Frame bersifat turunan lokal dari video; kegagalannya tidak boleh menghentikan keputusan.
+	if err := a.extractEvidenceFrames(ctx, d, caseID); err != nil {
+		a.log().Warn("ekstrak frame video", "case", caseID, "err", err)
+	}
+
 	hash := contentHash(d, a.ModelName+"|"+a.VideoModel)
 
 	// Cache berdasarkan isi kasus (bukan toko): kasus identik memakai hasil yang sama tanpa panggilan model.
 	if cached, err := q.GetAnalysisCache(ctx, hash); err == nil {
 		a.log().Info("cache dipakai", "case", caseID, "model", a.ModelName)
-		cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c)
+		cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c, d)
 		if cerr != nil {
 			a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa dipakai.")
 			return
@@ -96,7 +102,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		return
 	}
 
-	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.videoReady, BuyerVideoAvailable: d.videoReady}
+	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.videoReady(), BuyerVideoAvailable: d.buyerVideoReady}
 	dec := rules.Evaluate(obs, facts)
 	if dec.Failed {
 		a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa dibaca dengan cukup yakin. Coba periksa ulang nanti.")
@@ -157,9 +163,15 @@ func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, m
 // composeAnalysis membangun kolom cases.analysis persis bentuk CaseDetail di docs/API.md.
 // Media bukti memakai URL per kasus (bukan nama berkas), jadi dibangun di sini, bukan di cache.
 func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observation, dec rules.Decision, verdictText string) json.RawMessage {
-	findings := make([]map[string]any, 0, len(obs.Findings))
-	for _, f := range obs.Findings {
-		findings = append(findings, map[string]any{"side": f.Side, "text": f.Text, "source": f.Source, "clarity": f.Clarity})
+	presented := presentedFindings(c, obs)
+	findings := make([]map[string]any, 0, len(presented))
+	for _, f := range presented {
+		row := map[string]any{"side": f.Side, "text": f.Text, "source": f.Source, "clarity": f.Clarity}
+		if at := timestampFromText(f.Source); at != "" {
+			row["at"] = at
+			row["video"] = videoSourceFromText(f.Source)
+		}
+		findings = append(findings, row)
 	}
 	options := make([]map[string]any, 0, len(dec.Options))
 	for _, o := range dec.Options {
@@ -174,12 +186,8 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 		facts = append(facts, map[string]any{"value": f.Value, "label": f.Label})
 	}
 
-	evidence := map[string]any{"seller": nil, "frames": []any{}, "note": dec.EvidenceNote}
-	if buyer := buyerEvidence(c, d, obs); buyer != nil {
-		evidence["buyer"] = buyer
-	} else {
-		evidence["buyer"] = nil
-	}
+	evidence := map[string]any{"seller": packingEvidence(c, d), "frames": frameEvidence(c, d, presented), "note": dec.EvidenceNote}
+	evidence["buyer"] = buyerEvidence(c, d, presented)
 
 	verdict := map[string]any{
 		"title": dec.Title, "text": verdictText, "confidence": dec.Confidence, "facts": facts,
@@ -198,42 +206,103 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 	return b
 }
 
-// buyerEvidence membangun blok evidence.buyer dari foto pertama pembeli; referenced bila ada temuan
-// yang menyebut berkasnya.
-func buyerEvidence(c store.Case, d *caseData, obs rules.Observation) map[string]any {
-	first := ""
-	for _, f := range d.detail.Evidence {
+// buyerEvidence memilih foto pembeli pertama, atau video unboxing bila tak ada foto. Video packing
+// sengaja tidak ikut: pemilik bukti ditentukan server, bukan jawaban model.
+func buyerEvidence(c store.Case, d *caseData, findings []rules.Finding) map[string]any {
+	first, typ := "", ""
+	for _, f := range d.buyerEvidence {
 		if f.Type == "image" {
-			first = f.Name
+			first, typ = f.Name, f.Type
 			break
+		}
+		if first == "" && f.Type == "video" {
+			first, typ = f.Name, f.Type
 		}
 	}
 	if first == "" {
 		return nil
 	}
-	referenced := false
-	for _, f := range obs.Findings {
-		if strings.Contains(f.Source, first) {
-			referenced = true
-			break
-		}
-	}
+	referenced := mentionsFile(findings, first)
 	caption := ""
 	if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
 		caption = "Kata pembeli: " + rest
+	}
+	kind, label := "buyer", "Foto dari pembeli"
+	if typ == "video" {
+		kind, label = "buyer", "Video unboxing pembeli"
 	}
 	sub := "Belum dicocokkan"
 	if referenced {
 		sub = "Dipakai sebagai bukti"
 	}
 	return map[string]any{
-		"label":      "Foto dari pembeli",
-		"meta":       fmt.Sprintf("foto 1 dari %d", len(d.detail.Evidence)),
-		"media":      fmt.Sprintf("/api/cases/%s/media/%s", c.ID, first),
-		"caption":    caption,
-		"sub":        sub,
-		"referenced": referenced,
+		"label": label, "meta": fmt.Sprintf("bukti 1 dari %d", len(d.buyerEvidence)),
+		"media": fmt.Sprintf("/api/cases/%s/media/%s", c.ID, first), "caption": caption,
+		"sub": sub, "referenced": referenced, "kind": kind,
 	}
+}
+
+func packingEvidence(c store.Case, d *caseData) map[string]any {
+	if d.packingVideo == "" {
+		return nil
+	}
+	return map[string]any{
+		"label": "Video packing kamu", "meta": "video packing", "kind": "seller",
+		"media":   fmt.Sprintf("/api/cases/%s/media/%s", c.ID, d.packingVideo),
+		"caption": "Kondisi paket sebelum dikirim", "sub": "Dipakai sebagai bukti", "referenced": true,
+	}
+}
+
+func mentionsFile(findings []rules.Finding, name string) bool {
+	for _, f := range findings {
+		if strings.Contains(f.Source, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func frameEvidence(c store.Case, d *caseData, findings []rules.Finding) []any {
+	out := make([]any, 0, len(d.frames))
+	for _, frame := range d.frames {
+		referenced := false
+		for _, f := range findings {
+			referenced = timestampFromText(f.Source) == frame.At && videoSourceFromText(f.Source) == frame.Source
+			if referenced {
+				break
+			}
+		}
+		out = append(out, map[string]any{"media": fmt.Sprintf("/api/cases/%s/frames/%s", c.ID, frame.Name), "t": frame.At, "source": frame.Source, "referenced": referenced})
+	}
+	return out
+}
+
+func presentedFindings(c store.Case, obs rules.Observation) []rules.Finding {
+	out := append([]rules.Finding(nil), obs.Findings...)
+	if obs.Video == nil {
+		return out
+	}
+	for _, item := range obs.Video.Barang {
+		if item.Terlihat != "ya" || item.Detik == "" {
+			continue
+		}
+		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + item.Detik,
+			Text: fmt.Sprintf("%s terlihat dalam kondisi %s.", item.Nama, item.Kondisi)})
+	}
+	if obs.Video.SegelAwal.MulaiTertutup != "ya" && obs.Video.SegelAwal.Detik != nil && *obs.Video.SegelAwal.Detik != "" {
+		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *obs.Video.SegelAwal.Detik,
+			Text: "Video tidak dimulai dari paket tertutup; periksa kondisi paket pada detik ini."})
+	}
+	if text, at := obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik; text != nil && at != nil && *text != "" && *at != "" && !sameLabel(*text, c.OrderSn) {
+		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
+			Text: "Nomor label yang terlihat berbeda dari nomor pesanan; periksa frame ini."})
+	}
+	return out
+}
+
+func sameLabel(a, b string) bool {
+	normalize := func(s string) string { return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", "")) }
+	return normalize(a) == normalize(b)
 }
 
 // suggestionFromDecision menyusun suggestion CaseSummary dari keputusan dan kalimat pertama penjelasan.
@@ -293,9 +362,20 @@ func canonicalAnalysis(analysis json.RawMessage, caseID string) (json.RawMessage
 	}
 	prefix := fmt.Sprintf("/api/cases/%s/media/", caseID)
 	if ev, ok := out["evidence"].(map[string]any); ok {
-		if b, ok := ev["buyer"].(map[string]any); ok {
-			if m, ok := b["media"].(string); ok && strings.HasPrefix(m, prefix) {
-				b["media"] = strings.TrimPrefix(m, prefix)
+		for _, side := range []string{"buyer", "seller"} {
+			if b, ok := ev[side].(map[string]any); ok {
+				if m, ok := b["media"].(string); ok && strings.HasPrefix(m, prefix) {
+					b["media"] = strings.TrimPrefix(m, prefix)
+				}
+			}
+		}
+		if frames, ok := ev["frames"].([]any); ok {
+			for _, raw := range frames {
+				if f, ok := raw.(map[string]any); ok {
+					if m, ok := f["media"].(string); ok {
+						f["media"] = path.Base(m)
+					}
+				}
 			}
 		}
 	}
@@ -303,16 +383,21 @@ func canonicalAnalysis(analysis json.RawMessage, caseID string) (json.RawMessage
 }
 
 // materializeAnalysis mengembalikan URL media per kasus dari bentuk kanonis cache.
-func materializeAnalysis(analysis json.RawMessage, caseID string) (json.RawMessage, error) {
+func materializeAnalysis(analysis json.RawMessage, caseID string, frames []videoFrame) (json.RawMessage, error) {
 	var out map[string]any
 	if err := json.Unmarshal(analysis, &out); err != nil {
 		return nil, err
 	}
 	if ev, ok := out["evidence"].(map[string]any); ok {
-		if b, ok := ev["buyer"].(map[string]any); ok {
-			if m, ok := b["media"].(string); ok && m != "" {
-				b["media"] = fmt.Sprintf("/api/cases/%s/media/%s", caseID, m)
+		for _, side := range []string{"buyer", "seller"} {
+			if b, ok := ev[side].(map[string]any); ok {
+				if m, ok := b["media"].(string); ok && m != "" {
+					b["media"] = fmt.Sprintf("/api/cases/%s/media/%s", caseID, m)
+				}
 			}
+		}
+		if len(frames) > 0 {
+			ev["frames"] = frameEvidence(store.Case{ID: caseID}, &caseData{frames: frames}, nil)
 		}
 	}
 	return json.Marshal(out)
@@ -320,8 +405,8 @@ func materializeAnalysis(analysis json.RawMessage, caseID string) (json.RawMessa
 
 // applyCache mempersiapkan data dari hasil tersimpan dan menulis langkah trace; tanpa menulis ke
 // tabel cases atau agent_runs (dilakukan oleh pemanggil via commitCaseResult agar satu transaksi).
-func (a *Analyzer) applyCache(ctx context.Context, r *runner, cached json.RawMessage, c store.Case) (analysis json.RawMessage, dec rules.Decision, verdictText string, err error) {
-	analysis, err = materializeAnalysis(cached, c.ID)
+func (a *Analyzer) applyCache(ctx context.Context, r *runner, cached json.RawMessage, c store.Case, d *caseData) (analysis json.RawMessage, dec rules.Decision, verdictText string, err error) {
+	analysis, err = materializeAnalysis(cached, c.ID, d.frames)
 	if err != nil {
 		return
 	}
