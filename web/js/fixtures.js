@@ -16,8 +16,9 @@ export const STANDARD_STEPS = [
 ];
 
 const doneSteps = () => STANDARD_STEPS.map(([label, tool, ms]) => ({ label, tool, status: 'done', ms }));
-const frames = (refs) => ['0:02', '0:06', '0:09', '0:14', '0:17', '0:21', '0:25', '0:29']
-  .map((t, i) => ({ t, referenced: refs.includes(i) }));
+// Bentuk sama dengan API (slice 3b/4): tiap frame punya sumber video dan URL media.
+const frames = (refs, source = 'seller') => ['0:02', '0:06', '0:09', '0:14', '0:17', '0:21', '0:25', '0:29']
+  .map((t, i) => ({ t, source, referenced: refs.includes(i), media: m(source === 'buyer' ? 'lampcrack' : 'boxcap') }));
 
 export function makeFixtures(now = Date.now()) {
   const at = min => new Date(now + min * 60000).toISOString();
@@ -79,7 +80,7 @@ export function makeFixtures(now = Date.now()) {
         { key: 'dispute', title: 'Ajukan banding', loss: 0, evidence: 'Kuat, 5–7 hari kerja', note: `${rp(89000)} kalau banding ditolak. Dananya ditahan sampai ada keputusan.`, recommended: true }
       ],
       findings: [
-        { side: 'seller', text: 'Di video packing detik 0:14 tutupnya ikut dikemas', source: 'video packing 0:14', clarity: 'high' },
+        { side: 'seller', text: 'Di video packing detik 0:14 tutupnya ikut dikemas', source: 'video packing 0:14', clarity: 'high', at: '0:14', video: 'seller' },
         { side: 'buyer', text: 'Foto pembeli cuma memperlihatkan botol, tanpa video unboxing', source: 'foto pembeli', clarity: 'medium' },
         { side: 'neutral', text: 'Retur diajukan sehari setelah barang diterima', source: 'data retur', clarity: 'high' }
       ],

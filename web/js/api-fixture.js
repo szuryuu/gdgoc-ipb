@@ -325,13 +325,19 @@ export const fixtureApi = {
     return () => timers.forEach(clearTimeout);
   },
 
-  async createApproval(id, { option, amount, revision }) {
+  async createApproval(id, { option, amount, revision, frames }) {
     await guard();
     const c = findCase(id);
     if (!c) throw new ApiError('not_found', 'Kasus tidak ditemukan.', { status: 404 });
     if (option === 'partial') {
       if (!Number.isInteger(amount) || amount < 1 || amount >= c.item.price)
         throw new ApiError('invalid_input', `Nominal harus antara Rp1 dan ${rp(c.item.price - 1)}.`, { status: 422, field: 'amount' });
+    }
+    if (option === 'dispute') {
+      // Konfirmasi server seperti produksi: frame wajib ada dan berasal dari temuan kasus.
+      const known = new Set((c.evidence.frames || []).map(f => `${f.t}|${f.source}`));
+      if (!Array.isArray(frames) || frames.length === 0 || frames.some(f => !known.has(`${f.at}|${f.source}`)))
+        throw new ApiError('invalid_input', 'Pilih minimal satu frame bukti yang kamu periksa.', { status: 422, field: 'frames' });
     }
     if (option === 'accept_offer') {
       if (!c.offer || !c.offer.counter) throw new ApiError('invalid_input', 'Pembeli belum meminta nominal lain.', { status: 422 });
