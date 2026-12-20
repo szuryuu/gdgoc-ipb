@@ -54,6 +54,8 @@ type Deps struct {
 	DemoMaxPerHour int          // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
 	DemoMaxShops   int          // batas total toko demo aktif (0 = tanpa batas)
 	TrustedProxies []*net.IPNet // CIDR proxy tepercaya untuk XFF; nil = abaikan XFF
+	MediaDir       string
+	DemoMode       bool
 }
 
 // approvalIssuer adalah subset approval.Store yang dipakai handler approve.
@@ -128,6 +130,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("GET /api/cases/{id}/events", s.authed(s.caseEvents))
 	mux.Handle("GET /api/cases/{id}/trace", s.authed(s.caseTrace))
 	mux.Handle("POST /api/cases/{id}/recheck", s.authed(s.recheckCase))
+	mux.Handle("POST /api/test-cases", s.authed(s.createTestCase))
 	// Persetujuan G1 (slice 4)
 	mux.Handle("POST /api/cases/{id}/approvals", s.authed(s.createApproval))
 	mux.Handle("POST /api/approvals/{id}/approve", s.authed(s.approveAction))
@@ -164,6 +167,7 @@ func (s *server) capabilities(w http.ResponseWriter, _ *http.Request) {
 		}
 		caps[name] = active
 	}
+	caps["test_cases"] = s.DemoMode
 	writeJSON(w, http.StatusOK, caps)
 }
 
@@ -232,11 +236,12 @@ func writeError(w http.ResponseWriter, status int, code, msg string, retryable b
 // Satu tempat untuk semua; saat slice mengimplementasikan suatu fitur, hapus rute-rutenya dari sini
 // dan daftarkan handler sungguhan. Endpoint GET /api/capabilities membaca map ini.
 var featureRoutes = map[string][]string{
-	"connect":   {"POST /api/shop/connect", "POST /api/shop/disconnect"},
-	"telegram":  {"POST /api/telegram/link", "GET /api/telegram/status"},
-	"approvals": {"POST /api/cases/{id}/approvals", "POST /api/approvals/{id}/approve", "POST /api/approvals/{id}/cancel"},
-	"history":   {"GET /api/audit"},
-	"upload":    {"POST /api/uploads"},
+	"connect":    {"POST /api/shop/connect", "POST /api/shop/disconnect"},
+	"telegram":   {"POST /api/telegram/link", "GET /api/telegram/status"},
+	"approvals":  {"POST /api/cases/{id}/approvals", "POST /api/approvals/{id}/approve", "POST /api/approvals/{id}/cancel"},
+	"history":    {"GET /api/audit"},
+	"upload":     {"POST /api/uploads"},
+	"test_cases": {"POST /api/test-cases"},
 }
 
 // notImplemented: rute yang belum punya handler sungguhan.

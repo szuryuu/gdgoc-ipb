@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -357,6 +358,24 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	ct, ok := mediaContentTypes[strings.ToLower(path.Ext(name))]
 	if !ok {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media", "Jenis berkas tidak didukung.", false)
+		return
+	}
+	if strings.HasPrefix(c.ReturnSn, "DEMO-") {
+		f, err := os.Open(path.Join(s.MediaDir, "uploads", c.ID, name))
+		if err != nil {
+			writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
+			return
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil {
+			s.serverError(w, "baca berkas", err)
+			return
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Cache-Control", "private")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeContent(w, r, name, info.ModTime(), f)
 		return
 	}
 	shop, err := q.GetShop(ctx, sess.Shop.ID)

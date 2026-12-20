@@ -71,6 +71,7 @@ func main() {
 		ModelName:  cfg.GeminiModel,
 		VideoModel: cfg.GeminiVideoModel,
 		Video:      gemini,
+		MediaDir:   cfg.MediaDir,
 		ReturnsFor: returnsFor,
 		OrdersFor: func(marketplaceShopID string) orders.Client {
 			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
@@ -109,6 +110,8 @@ func main() {
 		DemoMaxPerHour:     cfg.DemoMaxPerHour,
 		DemoMaxShops:       cfg.DemoMaxShops,
 		TrustedProxies:     cfg.TrustedProxies,
+		MediaDir:           cfg.MediaDir,
+		DemoMode:           cfg.DemoMode,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)

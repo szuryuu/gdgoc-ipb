@@ -58,7 +58,8 @@ Daftar fitur yang sudah aktif di server. Tidak butuh sesi.
   "telegram":  false,
   "approvals": false,
   "history":   false,
-  "upload":    false
+  "upload":    false,
+  "test_cases": false
 }
 ```
 
@@ -315,7 +316,7 @@ Gambar kecil kasus. Server mengambilnya dari marketplace lalu meneruskannya; but
 
 Berkas bukti untuk `evidence.*.media` pada CaseDetail. Server mengambilnya dari marketplace lalu meneruskannya; butuh sesi.
 
-- `200` dengan `Content-Type` dari daftar yang diizinkan (`.jpg`/`.jpeg`, `.png`, `.webp`, `.svg`, `.mp4`, `.mov`) — diputuskan dari nama berkas, bukan diteruskan dari marketplace. Header: `Cache-Control: private`, `X-Content-Type-Options: nosniff`, dan `Content-Security-Policy: sandbox` (SVG dari luar bisa memuat skrip).
+- `200` dengan `Content-Type` dari daftar yang diizinkan (`.jpg`/`.jpeg`, `.png`, `.webp`, `.svg`, `.mp4`, `.mov`) — diputuskan dari nama berkas, bukan diteruskan dari marketplace. Header: `Cache-Control: private`, `X-Content-Type-Options: nosniff`, dan `Content-Security-Policy: sandbox` (SVG dari luar bisa memuat skrip). Video mendukung `Range`: rentang sah mendapat `206` dan `Content-Range`; rentang tidak sah mendapat `416`.
 - `{nama}` hanya boleh nama berkas yang tercatat di daftar bukti kasus itu; `../`, path absolut, dan URL ditolak. Aplikasi tidak pernah mengikuti URL yang dikirim klien.
 - Batas ukuran 100 MB: `413 file_too_large`. Jenis di luar daftar: `415 unsupported_media`.
 - `404 not_found`: kasus tidak ada (termasuk kasus toko lain) atau `{nama}` bukan bukti kasus itu.
@@ -342,6 +343,10 @@ data: {"index": 4, "message": "Bukti tidak bisa diperiksa. Coba periksa ulang na
 ```
 
 Isi `data` pada `trace` adalah satu catatan trace (lihat "trace kasus" di bawah).
+
+### `POST /api/test-cases` (hanya `DEMO_MODE=true`)
+
+`multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (wajib), `packing_video` (opsional), dan sampai tiga `buyer_photos`. Video hanya MP4/MOV, semua berkas maksimal 100 MB, dan server memeriksa isi berkas (bukan hanya ekstensi). Respons `201`: `{ "case_id": "R-09" }`. Kasus dibuat `checking` dan langsung masuk antrean analisis.
 
 ### `POST /api/cases/{id}/recheck`
 

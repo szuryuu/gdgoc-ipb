@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path"
 	"sort"
 	"strings"
@@ -35,6 +36,7 @@ type Analyzer struct {
 	ModelName   string
 	VideoModel  string // GEMINI_VIDEO_MODEL; video inference is intentionally separate from text/image model.
 	Video       VideoClient
+	MediaDir    string // local demo evidence and generated frames
 	ReturnsFor  func(marketplaceShopID string) returns.Client
 	OrdersFor   func(marketplaceShopID string) orders.Client
 	Hub         *events.Hub
@@ -267,6 +269,9 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		return nil, fmt.Errorf("baca kasus: %w", err)
 	}
 	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, videoNames: map[string]string{}}
+	if strings.HasPrefix(c.ReturnSn, "DEMO-") {
+		return a.fetchLocalDemoData(r, c, d)
+	}
 
 	_, err = r.readStep(1, "Ambil detail retur", "returns.get_return_detail",
 		"return_sn "+c.ReturnSn, func() error {
@@ -330,6 +335,40 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		if f.Type == "video" {
 			d.videoReady = true
 			d.videoNames[f.Name] = videoMIME(f.Name)
+		}
+	}
+	return d, nil
+}
+
+// fetchLocalDemoData keeps browser-created cases on the exact same analyzer path without
+// sending private uploads back through the marketplace HTTP boundary.
+func (a *Analyzer) fetchLocalDemoData(r *runner, c store.Case, d *caseData) (*caseData, error) {
+	_, err := r.readStep(1, "Ambil detail retur", "returns.get_return_detail", "kasus uji", func() error {
+		d.detail = returns.ReturnDetail{Return: returns.Return{ReturnSN: c.ReturnSn, OrderSN: c.OrderSn, Reason: c.ReasonCode, TextReason: strings.TrimPrefix(c.Title, "Pembeli bilang "), RefundAmount: c.ItemPrice, Status: "REQUESTED", Item: []returns.Item{{Name: c.ItemName, ItemPrice: c.ItemPrice, Amount: 1}}}}
+		return json.Unmarshal(c.Evidence, &d.detail.Evidence)
+	})
+	if err != nil {
+		return nil, err
+	}
+	_, err = r.readStep(1, "Ambil data pesanan", "orders.get_order_detail", "pesanan kasus uji", func() error {
+		d.order = orders.Order{OrderSN: c.OrderSn, TotalAmount: c.ItemPrice}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range d.detail.Evidence {
+		body, err := os.ReadFile(path.Join(a.MediaDir, "uploads", c.ID, f.Name))
+		if err != nil {
+			return nil, fmt.Errorf("baca unggahan %s: %w", f.Name, err)
+		}
+		sum := sha256.Sum256(body)
+		d.evidence[f.Name], d.hashes[f.Name] = body, hex.EncodeToString(sum[:])
+		if f.Type == "video" {
+			d.videoNames[f.Name] = videoMIME(f.Name)
+			if strings.HasPrefix(f.Name, "packing-") {
+				d.videoReady = true
+			}
 		}
 	}
 	return d, nil

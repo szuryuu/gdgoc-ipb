@@ -36,6 +36,7 @@ type Config struct {
 
 	TelegramBotToken string
 	MediaDir         string
+	DemoMode         bool // enables browser-only test case creation
 
 	// WebAPIMode menentukan isi <meta name="returjaga-api"> pada index.html: "http" (backend) atau "fixture" (data contoh).
 	WebAPIMode string
@@ -103,6 +104,7 @@ func Load() (Config, error) {
 
 		TelegramBotToken: env("TELEGRAM_BOT_TOKEN", ""),
 		MediaDir:         env("MEDIA_DIR", "var/media"),
+		DemoMode:         env("DEMO_MODE", "false") == "true",
 
 		WebAPIMode: mode,
 
