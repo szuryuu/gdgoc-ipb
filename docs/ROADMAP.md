@@ -2,25 +2,16 @@
 
 Hanya butir "Berikutnya" yang sudah diprioritaskan. Sisanya belum diurutkan.
 
-## Risiko kritis sebelum akses juri: sinkronisasi mock–app setelah restart
+## Selesai: G2 end-to-end (banding + paket bukti PDF)
 
-**Masalah (dicatat slice 4, 14 Des 2026).** `state.Store` mock menyimpan data retur di memori;
-restart mock menghapus semua state (konfirmasi, tawaran, status retur). Kalau mock di-restart
-sementara app punya approval `sent` di DB, keduanya tidak sinkron: mock tidak tahu retur
-sudah dikonfirmasi, dan approval bisa diproses ulang oleh juri kalau ada bug di handler
-(saat ini dicegah oleh status `sent` di DB, tapi ini asumsi yang rapuh).
+**Dikerjakan 20 Des 2026.**
 
-**Kapan terjadi.** `docker compose restart mock` atau `docker compose down && up`. Di demo live
-ini sangat mudah terjadi.
-
-**Harus dibereskan bersama "toko demo per sesi"** sebelum juri mengakses.
-
-Opsi:
-- Mock menyimpan state ke file (JSON sederhana, dimuat ulang saat start).
-- Atau: app memvalidasi ulang status retur ke marketplace saat membaca kasus yang sudah `done`
-  (`GET /api/v2/returns/get_return_detail`).
-
-**Jangan dikerjakan sekarang** (di luar lingkup slice 4). Catat sebagai blocker untuk aksesi juri.
+- **Paket bukti PDF** (`internal/app/media`): bahasa Indonesia, tanpa kata "agen"/"AI"; berisi ringkasan kasus, daftar temuan yang dikonfirmasi seller (kalimat + frame + detik + sumber video), alasan banding, kode persetujuan 8 karakter, tanggal dan waktu. Deterministik untuk input yang sama (hash stabil), semua gambar di-encode ulang ke JPEG, maksimal 5 MB, disajikan lewat `GET /api/cases/{id}/proof` (sesi pemilik kasus, header keamanan media).
+- **Persetujuan G2:** server memeriksa daftar frame yang dikonfirmasi (wajib ada, harus frame dari temuan kasus; selain itu 422). `payload_hash` mengikat alasan banding, daftar frame, dan `pdf_sha256` (hash isi PDF; kode persetujuan dicetak setelah hash dihitung, transformasi dua-pass deterministik). Saat approve, PDF dibangun ulang dari isi persetujuan: berkas di disk tidak bisa ditukar.
+- **Kirim:** `returns.dispute` lalu `returns.upload_proof` ke mock, keduanya HMAC + idempotency key; kalau langkah kedua gagal, rollback kedua endpoint sehingga retry tidak membuat banding ganda. Status kasus "Banding diproses", timeline tahap 5 (dua langkah tulis) dan 6 terisi, audit dan Riwayat mencatat semuanya.
+- **Mock:** `dispute`, `upload_proof`, dan `demo/set_dispute_result` dengan state persisten di `mock.shop_state`; hasil won/lost ditutup casesync menjadi Selesai (`appeal_won`/`appeal_lost`) plus entri Riwayat.
+- **Aturan:** pilihan banding hanya muncul bila ada temuan pendukung (R2/R5/R14); tanpa itu hanya terima dan refund sebagian.
+- **UI:** panel G2 dengan daftar frame (kotak centang "Sudah saya periksa", detik bisa diklik), tombol aktif hanya setelah semua dicentang, tautan "Lihat paket bukti (PDF)"; label "Segera" untuk banding dihapus, G3 tetap "Segera".
 
 ---
 
@@ -69,7 +60,6 @@ Dua koneksi pool terpisah, dua variabel env terpisah (`APP_DATABASE_URL`, `MOCK_
 ## Sesudahnya (belum diurutkan)
 
 - Verifikasi bentuk mock terhadap `docs/shopee-returns-reference.md` (menunggu dari pemilik produk), lalu perbarui `docs/MOCK_API.md`.
-- Persetujuan G1/G2/G3 lewat HTTP dan panggilan tulis ke mock (`confirm`, `offer`, `dispute`, `upload_proof`, `accept_offer`); penegakan di adapter sudah ada.
-- Paket bukti PDF (`signintech/gopdf` >= v0.39.1).
+- Gerbang G3 lewat HTTP dan panggilan `accept_offer` ke mock; G1 dan G2 sudah jalan.
 - Google OAuth, hubungkan toko, notifikasi Telegram, penjadwal tenggat.
-- State machine retur, webhook, dan panel simulator pada mock.
+- State machine retur dan webhook pada mock.

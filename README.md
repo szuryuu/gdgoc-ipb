@@ -10,7 +10,7 @@ Tim **Galon Overthinking** (2 orang) · Tech League 2026, GDG on Campus IPB Univ
 
 ## Key features
 
-Status per 13 Des 2026. Yang belum ada ditandai TODO; jangan menganggapnya sudah jalan.
+Status per 20 Des 2026. Yang belum ada ditandai TODO; jangan menganggapnya sudah jalan.
 
 | Fitur | Status |
 |---|---|
@@ -20,7 +20,7 @@ Status per 13 Des 2026. Yang belum ada ditandai TODO; jangan menganggapnya sudah
 | Penegakan persetujuan di adapter: token sekali pakai, terikat `payload_hash`, ada masa berlaku, diverifikasi ke tabel `approvals` dalam satu transaksi | Jalan (diuji) |
 | Antarmuka lengkap (antrean, berkas kasus, kartu persetujuan, riwayat, unggah, Telegram) | Jalan dalam mode data contoh; mode `http` baru antrean dan sesi |
 | Analisis bukti Gemini (gambar/video), hitungan tiga pilihan Go, linimasa langkah agen (SSE), frame FFmpeg privat | Jalan |
-| Gerbang G1/G2/G3 ke marketplace, paket bukti PDF | TODO |
+| Gerbang G1 (terima, tawarkan refund) dan G2 (banding + paket bukti PDF) ke marketplace tiruan | Jalan (diuji); G3 masih TODO |
 | Google OAuth, hubungkan toko, notifikasi Telegram, unggah video packing, penjadwal tenggat | TODO |
 
 ## Tech stack
@@ -28,7 +28,7 @@ Status per 13 Des 2026. Yang belum ada ditandai TODO; jangan menganggapnya sudah
 - **Backend:** Go 1.26, `net/http`, `log/slog`; PostgreSQL 16 lewat `pgx`; migrasi `goose` dan kode query `sqlc` (keduanya tool lokal di `go.mod`).
 - **Antarmuka:** HTML, CSS, dan JavaScript modul tanpa langkah build, disajikan dari binary (`go:embed`). Token desain di `design/tokens.json`, dihasilkan ke `web/css/tokens.css`.
 - **LLM:** Gemini API (function calling dan vision/video); aturan Go menentukan saran, model hanya mengamati.
-- **Lain-lain:** FFmpeg untuk ekstraksi frame, Telegram Bot API, PDF dengan `signintech/gopdf` ≥ v0.39.1 (belum dipasang), Docker Compose.
+- **Lain-lain:** FFmpeg untuk ekstraksi frame, Telegram Bot API, PDF paket bukti dengan `signintech/gopdf` ≥ v0.39.1, Docker Compose.
 
 > Bagian "Arsitektur dan tech stack" di PRD §16 masih menyebut Python/FastAPI/Next.js; stack yang berlaku adalah yang di atas.
 
