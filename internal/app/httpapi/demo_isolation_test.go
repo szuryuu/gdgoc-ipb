@@ -219,7 +219,7 @@ func TestDemoIPRateLimitXFFIgnoredWithoutTrustedProxy(t *testing.T) {
 // newRequestWithXFF membuat request dengan XFF header dan header XHR wajib.
 func newRequestWithXFF(method, path, xff string) *http.Request {
 	r := httptest.NewRequest(method, path, nil)
-	r.Header.Set("X-Requested-With", "returjaga")
+	r.Header.Set("X-Requested-With", "clockwork")
 	r.Header.Set("X-Forwarded-For", xff)
 	return r
 }

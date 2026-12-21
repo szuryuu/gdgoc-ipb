@@ -175,7 +175,7 @@ def tag_contoh(name, x, y):
 
 
 def brand(name="Brand"):
-    """Tanda brand: kotak 28 px neutral.900 (pengecualian blok gelap, lihat DESIGN.md) + tulisan ReturJaga."""
+    """Tanda brand: kotak 28 px neutral.900 (pengecualian blok gelap, lihat DESIGN.md) + tulisan Clockwork."""
     return F(name, [F("Tanda", [icon("undo-2", C["n0"], size=16)], layout="horizontal", main="center", cross="center", fill=C["n900"], radius=R["md"],
                       w=28, h=28, sh="fixed", sv="fixed"),
-                    T("NamaBrand", "ReturJaga", TEXT["lg"], W_SEMI, C["n900"])], layout="horizontal", gap=SP["2"], cross="center", w=130, h=28, sh="hug", sv="hug")
+                    T("NamaBrand", "Clockwork", TEXT["lg"], W_SEMI, C["n900"])], layout="horizontal", gap=SP["2"], cross="center", w=130, h=28, sh="hug", sv="hug")

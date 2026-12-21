@@ -4,8 +4,8 @@ import { setSession } from '../store.js';
 
 const ERRORS = {
   access_denied: { title: 'Masuk dibatalkan', text: 'Halaman Google ditutup sebelum selesai. Coba lagi, atau pakai toko contoh.' },
-  account_not_allowed: { title: 'Akun ini belum bisa dipakai', text: 'Akun Google tersebut belum diizinkan masuk ke ReturJaga. Coba akun lain.' },
-  server_error: { title: 'Masuk gagal', text: 'Ada gangguan di server ReturJaga. Coba lagi beberapa saat lagi.' }
+  account_not_allowed: { title: 'Akun ini belum bisa dipakai', text: 'Akun Google tersebut belum diizinkan masuk ke Clockwork. Coba akun lain.' },
+  server_error: { title: 'Masuk gagal', text: 'Ada gangguan di server Clockwork. Coba lagi beberapa saat lagi.' }
 };
 
 export async function render(ctx, app) {
@@ -21,8 +21,8 @@ export async function render(ctx, app) {
         <div><div class="im"><img src="${mediaUrl('bottle')}" alt=""></div><div class="cap">Foto dari pembeli</div></div>
         <span class="vs-pill">Tidak cocok</span>
         <div><div class="im ref"><img src="${mediaUrl('boxcap')}" alt=""></div><div class="cap">Video packing, detik 0:14</div></div></div>
-        <div class="sug"><div><small class="muted">Saran ReturJaga</small><b>Ajukan banding</b></div><span class="btn go sm">Ajukan banding</span></div></div></div>
-    <p class="foot">ReturJaga menyiapkan jawaban retur dan buktinya. Tidak ada yang dikirim ke marketplace sebelum kamu menekan tombolnya.</p>
+        <div class="sug"><div><small class="muted">Saran Clockwork</small><b>Ajukan banding</b></div><span class="btn go sm">Ajukan banding</span></div></div></div>
+    <p class="foot">Clockwork menyiapkan jawaban retur dan buktinya. Tidak ada yang dikirim ke marketplace sebelum kamu menekan tombolnya.</p>
   </section>
   <section class="auth-r"><div class="lg">
     <div class="lg-brand">${brand('#/masuk')}</div>
@@ -32,7 +32,7 @@ export async function render(ctx, app) {
     <div class="or">atau</div>
     <button class="btn" id="demoIn" type="button"><span class="lbl">Coba dengan toko contoh</span></button>
     <p class="hint">Tanpa akun. Berisi retur contoh yang bisa langsung kamu putuskan.</p>
-    <p class="legal">Dengan masuk, kamu menyetujui <a href="#/masuk">Ketentuan layanan</a> dan <a href="#/masuk">Kebijakan privasi</a> ReturJaga. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.</p>
+    <p class="legal">Dengan masuk, kamu menyetujui <a href="#/masuk">Ketentuan layanan</a> dan <a href="#/masuk">Kebijakan privasi</a> Clockwork. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.</p>
   </div></section></div>`;
 
   const gIn = $('#gIn'), demo = $('#demoIn');

@@ -1,4 +1,4 @@
-"""panel — ApprovalPanel v5 (panel persetujuan G1, G2, G3 dalam bahasa seller), dipanggil dari gen_returjaga.py.
+"""panel — ApprovalPanel v5 (panel persetujuan G1, G2, G3 dalam bahasa seller), dipanggil dari gen_clockwork.py.
 v5 (menggantikan v4): isi utama = judul berupa pertanyaan + daftar "Yang akan dikirim" (satu baris per aksi, kalimat biasa, tanpa nama method,
 return_sn, nama berkas, atau kode hash). Baris kunci cukup "Berlaku mm:ss" + tautan kecil "Lihat detail" (membuka tahap Kirim ke marketplace di Proses).
 Kode isi (hash) pindah ke detail teknis di Proses. Pesan keadaan (kedaluwarsa, berubah, gagal kirim, nominal salah) tetap sama.

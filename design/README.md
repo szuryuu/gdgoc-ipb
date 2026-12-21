@@ -1,6 +1,6 @@
 # design/
 
-Desain ReturJaga (FigCraft). Aturan desain ada di `DESIGN.md`, nilai visual di `tokens.json`, komponen di `components*.json`.
+Desain Clockwork (FigCraft). Aturan desain ada di `DESIGN.md`, nilai visual di `tokens.json`, komponen di `components*.json`.
 
 ## Gambar render tidak ikut di repo
 
@@ -10,9 +10,9 @@ Semua gambar raster di bawah `design/` (`*.png`, `*.jpg`, `*.jpeg`, `*.webp`) di
 
 ```bash
 python3 design/tools/build_all.py           # komponen -> layar (screens/*.json, .figcraft, .png). Lama: sekitar 30 menit
-python3 design/tools/gen_proses.py p1 p5    # hanya layar v5 yang disebut (butuh components-returjaga.figcraft yang sudah dibangun)
+python3 design/tools/gen_proses.py p1 p5    # hanya layar v5 yang disebut (butuh components-clockwork.figcraft yang sudah dibangun)
 python3 design/tools/build_overview.py      # galeri semua layar -> design/overview/   (sekitar 25 detik)
-python3 design/tools/check_tokens.py design/components.figcraft design/components-returjaga.figcraft design/screens/*.figcraft
+python3 design/tools/check_tokens.py design/components.figcraft design/components-clockwork.figcraft design/screens/*.figcraft
 ```
 
 Jalankan `build_overview.py` setelah `build_all.py`. Skrip ini hanya **membaca** `screens/`, dan berhenti dengan pesan kalau ada berkas di sana yang berubah selama ia jalan.
@@ -41,3 +41,7 @@ Papan dibuat tanpa menulis ulang isi layar: `board.json` membuka tiap `screens/*
 - **Ikon:** `assets/icons/lucide/` hanya berisi ikon [Lucide](https://github.com/lucide-icons/lucide) yang benar-benar dipakai oleh skrip di `tools/` dan antarmuka `web/` (31 dari 2.506), lisensi ISC di `LICENSE` di folder itu. `dsl.icon()` berhenti dengan pesan jelas kalau ikon yang diminta tidak ada. Ikon baru: salin berkas `<nama>.svg` dari paket Lucide ke folder itu, bersama lisensinya yang sudah ada.
 - **Logo "G" Google:** bentuk dan warnanya diambil dari berkas resmi Google (`signin-assets.zip` di https://developers.google.com/identity/branding-guidelines), dipakai hanya di tombol Masuk dengan Google dan tidak diubah (`tools/googlelogo.py` di desain, `web/js/google-g.js` di aplikasi). Lihat keputusan 20 di `DESIGN.md`.
 - **Font:** `assets/fonts/` berisi Plus Jakarta Sans (UI) dan Pixelify Sans (hanya poster dan pitch deck), masing-masing dengan teks SIL OFL 1.1 di sampingnya (`OFL-*.txt`).
+
+## Catatan arsip
+
+`references/prototipe/returjaga-prototipe.zip` adalah arsip sejarah prototipe dari sebelum produk berganti nama; isi di dalamnya tetap memakai nama lama dan memang tidak diubah. Versi ekstraknya di `references/prototipe/` sudah memakai nama Clockwork.

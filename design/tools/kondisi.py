@@ -1,4 +1,4 @@
-"""kondisi — komponen kondisi layar ReturJaga v4 (prompt v4 §3), dipanggil dari gen_returjaga.py.
+"""kondisi — komponen kondisi layar Clockwork v4 (prompt v4 §3), dipanggil dari gen_clockwork.py.
 StateBlock, Callout, Toast, Modal, NetBanner, Skeleton, DoneBar, ResultPanel, CheckFailedPanel, EvidenceEmpty, EvidencePlaceholder,
 HistoryRow + HistoryTable, FilterChip, UploadField, OrderField, UploadProgress, UploadResult, TelegramCode, TelegramPreview, CaseHistory.
 (CaseHistory + CaseHistoryRow ditambah di luar daftar prompt: prototipe memuat daftar "Riwayat kasus" di semua kasus.)
@@ -110,7 +110,7 @@ def rich(env, inst_text_id, spans):
 
 # =====================================================================================================
 def build_small(env):
-    """EvidenceEmpty, EvidencePlaceholder dibangun di gen_returjaga (dipakai EvidencePair); di sini sisanya. Dipanggil setelah EvidencePair."""
+    """EvidenceEmpty, EvidencePlaceholder dibangun di gen_clockwork (dipakai EvidencePair); di sini sisanya. Dipanggil setelah EvidencePair."""
     b = env.b
 
     # ================= StateBlock =================
@@ -173,13 +173,13 @@ def build_small(env):
     def modal(tone):
         danger = tone == "Bahaya"
         return F("Modal", [
-            T("Judul", "Putus koneksi Rumah Rapi?" if danger else "Keluar dari ReturJaga?", TEXT["lg"], W_SEMI, C["tol_red"] if danger else C["n900"], wrap=True),
-            T("Isi", "ReturJaga berhenti membaca retur baru dan tidak bisa mengirim jawaban apa pun. Retur yang sedang diproses tetap berjalan di marketplace, tapi batas waktunya tidak lagi dipantau."
+            T("Judul", "Putus koneksi Rumah Rapi?" if danger else "Keluar dari Clockwork?", TEXT["lg"], W_SEMI, C["tol_red"] if danger else C["n900"], wrap=True),
+            T("Isi", "Clockwork berhenti membaca retur baru dan tidak bisa mengirim jawaban apa pun. Retur yang sedang diproses tetap berjalan di marketplace, tapi batas waktunya tidak lagi dipantau."
               if danger else "Retur yang sedang diproses tetap berjalan di marketplace. Notifikasi Telegram tetap dikirim selama tokomu terhubung.", TEXT["sm"], W_REG, C["n800"], wrap=True),
             F("Aksi", layout="horizontal", gap=SP["2"], main="max", cross="center", pad=[SP["4"], 0, 0, 0], w=392, h=64, sh="fill", sv="hug")],
             layout="vertical", gap=SP["2"], pad=SP["6"], fill=C["n0"], stroke=C["n200"], radius=R["md"], w=440, h=220, sh="fixed", sv="hug", kind="component")
     modal_set, _, mm = env.vset("Modal", [("Tone=Biasa", modal("Biasa")), ("Tone=Bahaya", modal("Bahaya"))],
-        text_props={"Judul": ("Keluar dari ReturJaga?", "Judul"), "Isi": ("Retur yang sedang diproses tetap berjalan di marketplace.", "Isi")}, gap=24)
+        text_props={"Judul": ("Keluar dari Clockwork?", "Judul"), "Isi": ("Retur yang sedang diproses tetap berjalan di marketplace.", "Isi")}, gap=24)
     for tone, m in zip(("Biasa", "Bahaya"), mm):
         env.btn(one(m, "Aksi"), "Neutral", "Batal")
         env.btn(one(m, "Aksi"), "Danger" if tone == "Bahaya" else "Primary", "Putus koneksi" if tone == "Bahaya" else "Keluar")
@@ -414,7 +414,7 @@ def build_upload_tg(env):
                  fill=tint, radius=R["md"], w=480, h=48, sh="fixed", sv="hug", kind="component")
     ur = [("Tone=Tersambung", "check", C["tol_green"], C["tint_green"], "Tersimpan. Video tersambung ke pesanan 261211KQ8M3T2B. Kalau nanti ada retur, video ini langsung dipakai sebagai bukti."),
           ("Tone=BelumDitemukan", "info", C["tol_blue"], C["tint_blue"], "Tersimpan, tapi pesanannya belum ditemukan. Nomor 999999ABCDEFGH belum ada di data tokomu. Video akan disambungkan otomatis begitu pesanannya muncul. Kalau nomornya salah ketik, unggah ulang dengan nomor yang benar."),
-          ("Tone=BelumTersimpan", "circle-alert", C["tol_red"], C["tint_red"], "Video belum tersimpan. ReturJaga tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi. Tidak ada yang berubah di marketplace.")]
+          ("Tone=BelumTersimpan", "circle-alert", C["tol_red"], C["tint_red"], "Video belum tersimpan. Clockwork tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi. Tidak ada yang berubah di marketplace.")]
     ur_set, _, urm = env.vset("UploadResult", [(n, res(i, c, t, x)) for n, i, c, t, x in ur], text_props={"Teks": ("Tersimpan.", "Teks")}, gap=16)
     for m, (n_, _i, _c, _t, x) in zip(urm, ur):
         end = x.index(".") + 1 if not x.startswith("Tersimpan, tapi") else len("Tersimpan, tapi pesanannya belum ditemukan.")
@@ -425,7 +425,7 @@ def build_upload_tg(env):
     env.section("TelegramCode", "State · Menunggu (dua langkah, kode mono 32 spasi lebar, \"Buka Telegram\", ikon putar + hitung mundur) · Kedaluwarsa (Callout kuning + \"Buat kode baru\") · Terhubung (centang hijau + \"Lihat antrean\") · kartu 656")
     def tg(state):
         if state == "Menunggu":
-            kids = [F("Langkah", [T("Langkah1", "1. Buka bot @ReturJagaBot di Telegram.", TEXT["sm"], W_REG, C["n800"], wrap=True),
+            kids = [F("Langkah", [T("Langkah1", "1. Buka bot @ClockworkBot di Telegram.", TEXT["sm"], W_REG, C["n800"], wrap=True),
                                   T("Langkah2", "2. Kirim kode ini, atau tekan tombol di bawah supaya terkirim otomatis.", TEXT["sm"], W_REG, C["n800"], wrap=True)],
                       layout="vertical", gap=SP["1"], w=608, h=44, sh="fill", sv="hug"),
                     F("KodeWrap", [F("Kotak", [T("Kode", "K7Q2M9", TEXT["2xl"], W_REG, C["n900"], mono=True, letterSpacing="20%")], layout="horizontal", cross="center", pad=[SP["3"], SP["4"], SP["3"], SP["4"]],

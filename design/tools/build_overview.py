@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Galeri semua layar ReturJaga -> design/overview/ . Jalankan setelah build_all.py:   python3 design/tools/build_overview.py
+"""Galeri semua layar Clockwork -> design/overview/ . Jalankan setelah build_all.py:   python3 design/tools/build_overview.py
 
 Membaca design/screens/ (hanya baca; dicek dengan checksum sebelum dan sesudah, skrip berhenti kalau ada yang berubah) dan menulis:
   overview/board.json + board.figcraft + board.png   papan FigCraft: salinan setiap layar sebagai frame, per kelompok, dengan judul dan label
@@ -280,7 +280,7 @@ HTML = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Layar ReturJaga</title>
+<title>Layar Clockwork</title>
 <style>
 :root{color-scheme:light;--bg:%(n50)s;--surf:%(n0)s;--sunk:%(n100)s;--line:%(n200)s;--n400:%(n400)s;--muted:%(n600)s;--n800:%(n800)s;--ink:%(n900)s;
 --blue:%(blue)s;--blueT:%(tol_blue)s;--yelTint:%(tint_yellow)s;--yelT:%(tol_yellow)s;--scrim:%(scrim)s}
@@ -324,7 +324,7 @@ figcaption b{display:block;font-weight:600;color:var(--ink);font-size:16px}
 </style>
 </head>
 <body>
-<header class="bar"><h1>Layar ReturJaga</h1><p id="meta"></p>
+<header class="bar"><h1>Layar Clockwork</h1><p id="meta"></p>
 <nav class="filters" id="filters" aria-label="Saring kelompok"></nav></header>
 <main id="main"></main>
 <div id="lb" hidden role="dialog" aria-modal="true" aria-label="Pratinjau layar">
@@ -486,7 +486,7 @@ def build_overview_png(screens, out_dir):
     H = y + M - GAP
     img = Image.new("RGB", (W, H), hexc(C["n50"]))
     d = ImageDraw.Draw(img)
-    d.text((M, head_y), "Layar ReturJaga", font=f_title, fill=hexc(C["n900"]))
+    d.text((M, head_y), "Layar Clockwork", font=f_title, fill=hexc(C["n900"]))
     n_stale = sum(1 for s in screens if s["stale"]); n_none = sum(1 for s in screens if not s["has"]["png"])
     sub = f"{len(screens)} layar · dibuat {stamp()}" + (f" · {n_stale} perlu render ulang" if n_stale else "") + (f" · {n_none} tanpa PNG" if n_none else "")
     d.text((M, head_y + 72 + 16), sub, font=f_name, fill=hexc(C["n600"]))

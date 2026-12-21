@@ -147,7 +147,7 @@
             {
              "type": "text",
              "name": "NamaBrand",
-             "text": "ReturJaga",
+             "text": "Clockwork",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 20,
@@ -203,7 +203,7 @@
           {
            "type": "text",
            "name": "Ket",
-           "text": "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
+           "text": "Clockwork membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
            "props": {
             "fontFamily": "Plus Jakarta Sans",
             "fontSize": 16,
@@ -406,7 +406,7 @@
             {
              "type": "text",
              "name": "NamaBrand",
-             "text": "ReturJaga",
+             "text": "Clockwork",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 20,
@@ -462,7 +462,7 @@
           {
            "type": "text",
            "name": "Ket",
-           "text": "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
+           "text": "Clockwork membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
            "props": {
             "fontFamily": "Plus Jakarta Sans",
             "fontSize": 16,
@@ -741,7 +741,7 @@
             {
              "type": "text",
              "name": "NamaBrand",
-             "text": "ReturJaga",
+             "text": "Clockwork",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 20,
@@ -797,7 +797,7 @@
           {
            "type": "text",
            "name": "Ket",
-           "text": "ReturJaga mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.",
+           "text": "Clockwork mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.",
            "props": {
             "fontFamily": "Plus Jakarta Sans",
             "fontSize": 16,
@@ -1071,7 +1071,7 @@
             {
              "type": "text",
              "name": "NamaBrand",
-             "text": "ReturJaga",
+             "text": "Clockwork",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 20,
@@ -1127,7 +1127,7 @@
           {
            "type": "text",
            "name": "Ket",
-           "text": "ReturJaga mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.",
+           "text": "Clockwork mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram.",
            "props": {
             "fontFamily": "Plus Jakarta Sans",
             "fontSize": 16,

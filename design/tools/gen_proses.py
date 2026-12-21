@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Layar v5 di design/screens/ (--in components-returjaga.figcraft): linimasa Proses di halaman kasus, panel persetujuan dalam bahasa seller,
+"""Layar v5 di design/screens/ (--in components-clockwork.figcraft): linimasa Proses di halaman kasus, panel persetujuan dalam bahasa seller,
 Riwayat dengan "Lihat proses", halaman satu tugas (rata tengah), blok kondisi (di tengah area main). Desktop 1280 dan mobile 390 dalam satu berkas
 (desktop di kiri, mobile di kanan). Semua komponen adalah INSTANCE. Data contoh sintetis, cocok dengan web/js/fixtures.js.
 Jalankan:  python3 design/tools/gen_proses.py p1 p2 ...   (tanpa argumen: semua)"""
@@ -147,7 +147,7 @@ def ev_r03():
 
 D_R03 = dict(title="Pembeli bilang kap lampunya retak", meta=("R-03", "Lampu meja LED", "Rp149.000", "261208LM2X9Q4C", "r***i"), clock=("Kritis", "1 j 35 m", "lewat ini, refund otomatis"),
              badge=("Pending", "Perlu keputusanmu"), alert=False, count=5, ev=None,
-             verdict={"Label": "Saran ReturJaga", "Judul": "Terima retur",
+             verdict={"Label": "Saran Clockwork", "Judul": "Terima retur",
                       "Isi": "Video unboxing pembeli lengkap dan lampunya memang retak, padahal waktu packing masih utuh. Banding kecil peluangnya. Kasus ini dicatat supaya packing barang pecah belah bisa diperbaiki.",
                       "Fakta1Nilai": "Kuat", "Fakta1Label": "bukti pembeli", "Fakta2Nilai": "Rp149.000", "Fakta2Label": "rugi", "Fakta3Nilai": "Hari ini", "Fakta3Label": "selesai"},
              options=[("Suggested", "Terima retur", "Rp149.000", "Tanpa bukti, hari ini", "Kasus langsung selesai hari ini."),
@@ -179,7 +179,7 @@ EV_R02 = dict(kiri="Foto", kanan="Video", pill="Sedang dicek", ragu=False, ring=
 D_R02 = dict(title="Pembeli bilang ukurannya kekecilan", meta=("R-02", "Sandal rumah, ukuran 40", "Rp55.000", "261210SD4N6P1M", "m***t"), clock=("Normal", "1 h 3 j", "sisa waktu respons"),
              badge=("Running", "Sedang dicek"), alert=False, count=5, ev=EV_R02, right=["putus"],
              verdict={"Label": "Sedang dicek", "Judul": "Saran belum ada", "TampilFakta": False,
-                      "Isi": "ReturJaga sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai."})
+                      "Isi": "Clockwork sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai."})
 EV_R08 = dict(kiri="Foto", kanan="Kosong", pill="Cocok: cacat produksi", ragu=False, ring=(True, False), strip=False, tanpa_catatan=True, kiri_icon="video", pesanan="261204KK3P9L2E",
               props={"LabelKiri": "Video unboxing pembeli", "MetaKiri": "0:08 / 0:19", "KeteranganKiri": "Frame video unboxing: jahitan ujung sobek",
                      "CaptionKiri": "Kata pembeli: jahitan ujungnya sobek", "PendukungKiri": "Sobek di jahitan, bukan bekas pakai",
@@ -399,7 +399,7 @@ def heading(title, text, w, hp):
 def p10():
     s = Screen("p10", "P10 Satu tugas: masuk dan unggah", "p10-satu-tugas-masuk-unggah")
     b = s.b
-    LEGAL = ("Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi ReturJaga. "
+    LEGAL = ("Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi Clockwork. "
              "Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.")
     def masuk(name, hp, x, y=0, sesi=False):
         w, h = (W_M, 844) if hp else (W_D, 800)
@@ -477,8 +477,8 @@ def p11():
             s.inst("TelegramCode", one(m, "SlotKartu"), {"State": "Menunggu"}, sizingH="fill")
             s.inst("TelegramPreview", one(m, "SlotContoh"), None, sizingH="fill")
             s.inst("Button", one(m, "Aksi"), {"State": "Neutral", "Label": "Lewati"})
-    H_TXT = "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya."
-    T_TXT = "ReturJaga mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram."
+    H_TXT = "Clockwork membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya."
+    T_TXT = "Clockwork mengirim pesan ke Telegram-mu saat ada retur baru dan saat batas waktu tinggal 2 jam. Keputusan tetap kamu ambil di aplikasi, bukan di Telegram."
     page("Hubungkan desktop 1280", False, 0, 0, "Langkah 2 dari 3", "Hubungkan tokomu", H_TXT, "hubungkan")
     page("Hubungkan mobile 390", True, W_D + GAP_FRAMES, 0, "Langkah 2 dari 3", "Hubungkan tokomu", H_TXT, "hubungkan")
     page("Telegram desktop 1280", False, 0, 960, "Langkah 3 dari 3", "Notifikasi Telegram", T_TXT, "telegram")
@@ -493,9 +493,9 @@ def p12():
     STATES = [
         ("Gagal memuat", "Antrean retur", dict(state="Gagal", title="Server sedang bermasalah", text="Datamu tetap aman. Coba lagi dalam beberapa detik.", code="Kode: server_error (500)", buttons=[("Primary", "Coba lagi")])),
         ("Kosong", "Antrean retur", dict(state="Kosong", title="Belum ada retur", text="Retur baru akan muncul di sini begitu pembeli mengajukannya, dan kamu juga dapat notifikasi di Telegram.", code=None, buttons=[("Primary", "Unggah video packing")])),
-        ("Koneksi putus", "Antrean retur", dict(state="KoneksiPutus", title="Koneksi terputus", text="ReturJaga tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.", code="Kode: network", buttons=[("Primary", "Coba lagi")])),
+        ("Koneksi putus", "Antrean retur", dict(state="KoneksiPutus", title="Koneksi terputus", text="Clockwork tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.", code="Kode: network", buttons=[("Primary", "Coba lagi")])),
         ("501: belum tersedia", "Antrean retur", dict(state="BelumTersedia", title="Bagian ini belum tersedia.", text="Fitur ini belum diaktifkan di server, jadi belum ada yang bisa ditampilkan. Datamu tetap aman.", code="Kode: not_implemented (501)", buttons=[("Primary", "Ke antrean retur")])),
-        ("404: halaman tidak ditemukan", None, dict(state="TidakDitemukan", title="Halaman tidak ditemukan", text="Alamat ini tidak ada di ReturJaga. Mungkin tautannya salah ketik atau halamannya sudah dipindah.", code="#/halaman-yang-tidak-ada", buttons=[("Primary", "Ke antrean retur"), ("Neutral", "Riwayat keputusan")])),
+        ("404: halaman tidak ditemukan", None, dict(state="TidakDitemukan", title="Halaman tidak ditemukan", text="Alamat ini tidak ada di Clockwork. Mungkin tautannya salah ketik atau halamannya sudah dipindah.", code="#/halaman-yang-tidak-ada", buttons=[("Primary", "Ke antrean retur"), ("Neutral", "Riwayat keputusan")])),
     ]
     y = 0
     for lab, h1, st in STATES:

@@ -1,7 +1,7 @@
 // Implementasi API sungguhan. Bentuk data: docs/API.md.
 import { ApiError } from './errors.js';
 
-const HEADERS = { 'Accept': 'application/json', 'X-Requested-With': 'returjaga' };
+const HEADERS = { 'Accept': 'application/json', 'X-Requested-With': 'clockwork' };
 
 async function req(method, path, body) {
   let res;
@@ -69,7 +69,7 @@ export const httpApi = {
       fd.append('file', file);
       xhr.open('POST', '/api/uploads');
       xhr.withCredentials = true;
-      xhr.setRequestHeader('X-Requested-With', 'returjaga');
+      xhr.setRequestHeader('X-Requested-With', 'clockwork');
       xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
       xhr.onerror = () => reject(new ApiError('network', 'Koneksi terputus saat mengunggah.', { status: 0, retryable: true }));
       xhr.onload = () => {

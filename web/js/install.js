@@ -6,7 +6,7 @@ let deferred = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
 addEventListener('appinstalled', () => { deferred = null; install.dismiss(); });
 
-const KEY = 'returjaga.install.dismissed';
+const KEY = 'clockwork.install.dismissed';
 const read = () => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
 
 export const install = {

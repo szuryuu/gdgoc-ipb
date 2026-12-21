@@ -1,6 +1,6 @@
 {
-  "name": "ReturJaga",
-  "short_name": "ReturJaga",
+  "name": "Clockwork",
+  "short_name": "Clockwork",
   "description": "Periksa bukti retur dan jawab dengan persetujuanmu.",
   "start_url": "./#/antrean",
   "scope": "./",

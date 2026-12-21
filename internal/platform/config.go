@@ -38,7 +38,7 @@ type Config struct {
 	MediaDir         string
 	DemoMode         bool // enables browser-only test case creation
 
-	// WebAPIMode menentukan isi <meta name="returjaga-api"> pada index.html: "http" (backend) atau "fixture" (data contoh).
+	// WebAPIMode menentukan isi <meta name="clockwork-api"> pada index.html: "http" (backend) atau "fixture" (data contoh).
 	WebAPIMode string
 
 	// Batas toko demo.

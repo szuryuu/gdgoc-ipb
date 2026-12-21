@@ -95,7 +95,7 @@ function verdictCard(c) {
   const v = c.verdict;
   const low = v.confidence === 'low'
     ? `<div class="callout yel">${I('alert')}<div><b>Keyakinan rendah.</b> Buktinya belum cukup untuk saran yang pasti. Lihat sendiri potongan videonya sebelum memutuskan.</div></div>` : '';
-  return `${low}<div class="verdict"><div class="k">Saran ReturJaga</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
+  return `${low}<div class="verdict"><div class="k">Saran Clockwork</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
     <div class="facts">${v.facts.map(f => `<div><b>${esc(f.value)}</b>${esc(f.label)}</div>`).join('')}</div></div>`;
 }
 
@@ -154,7 +154,7 @@ export async function render(ctx, app) {
 
     if (c.status === 'checking') {
       right = `<div class="verdict"><div class="k">Sedang dicek</div><h2>Saran belum ada</h2>
-        <p>ReturJaga sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>
+        <p>Clockwork sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>
         <h3 class="sec">Proses</h3><ol class="tl" id="tl" aria-live="polite">${stepItems(c.steps)}</ol>`;
     } else if (c.status === 'check_failed') {
       const i = c.steps.findIndex(s => s.status === 'failed');

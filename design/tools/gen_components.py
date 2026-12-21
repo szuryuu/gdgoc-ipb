@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bangun design/components.json -> components.figcraft -> components.png  (Button, StatusBadge, StepItem,
-ApprovalPanel, LogEntry, TextInput, Card). Perbaikan §3 prompt ReturJaga:
+ApprovalPanel, LogEntry, TextInput, Card). Perbaikan §3 prompt Clockwork:
   2 LogEntry: waktu tidak lagi pindah baris (hug, tanpa lebar tetap)
   3 semua frame anak transparan (fill none)
   4 ikon peringatan dibaca dari assets/icons/lucide/triangle-alert.svg

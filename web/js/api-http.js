@@ -2,7 +2,7 @@
 import { ApiError } from './errors.js';
 import { deriveTrace } from './trace.js';
 
-const HEADERS = { 'Accept': 'application/json', 'X-Requested-With': 'returjaga' };
+const HEADERS = { 'Accept': 'application/json', 'X-Requested-With': 'clockwork' };
 
 async function req(method, path, body) {
   let res;
@@ -80,7 +80,7 @@ export const httpApi = {
 
   createTestCase(form, onProgress) {
     return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/test-cases'); xhr.withCredentials = true; xhr.setRequestHeader('X-Requested-With', 'returjaga');
+      const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/test-cases'); xhr.withCredentials = true; xhr.setRequestHeader('X-Requested-With', 'clockwork');
       xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
       xhr.onerror = () => reject(new ApiError('network', 'Koneksi terputus saat mengunggah.', { status: 0, retryable: true }));
       xhr.onload = () => { let d=null; try { d=JSON.parse(xhr.responseText); } catch (_) {} if (xhr.status >= 200 && xhr.status < 300) resolve(d); else { const e=(d&&d.error)||{}; reject(new ApiError(e.code||'server_error',e.message||'Kasus belum dibuat.',{status:xhr.status,field:e.field})); } };
@@ -96,7 +96,7 @@ export const httpApi = {
       fd.append('file', file);
       xhr.open('POST', '/api/uploads');
       xhr.withCredentials = true;
-      xhr.setRequestHeader('X-Requested-With', 'returjaga');
+      xhr.setRequestHeader('X-Requested-With', 'clockwork');
       xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
       xhr.onerror = () => reject(new ApiError('network', 'Koneksi terputus saat mengunggah.', { status: 0, retryable: true }));
       xhr.onload = () => {

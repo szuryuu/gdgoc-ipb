@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Layar kondisi ReturJaga (prompt v4 §4) di design/screens/ (--in components-returjaga.figcraft).
+"""Layar kondisi Clockwork (prompt v4 §4) di design/screens/ (--in components-clockwork.figcraft).
 Batch A (panel persetujuan dan kasus): s9 s10 s11 s12 s13 s14 s5b s15 s16 s17 s18 s19 m4.
 Teks dan data diambil dari prototipe v4 (design/references/prototipe, tangkapan di references/shots/v4/).
 Layar dengan panel persetujuan memakai bingkai viewport 1440×900 (panel menempel di bawah, isi di belakangnya terpotong, seperti s3-viewport);
@@ -20,7 +20,7 @@ F_R01 = [("Seller", "Di video packing detik 0:14 tutupnya ikut dikemas", "Dari v
 F_R04 = [("Netral", "Kain, motif, dan jahitannya sama dengan foto katalog", "Dari foto pembeli dan katalog, jelas, tidak memihak"),
          ("Seller", "Foto pembeli diambil di bawah lampu kuning", "Dari foto pembeli, cukup jelas, menguatkan posisimu"),
          ("Buyer", "Deskripsi produk tidak menyebut warna bisa beda di cahaya tertentu", "Dari deskripsi produk, cukup jelas, menguatkan posisi pembeli")]
-V_R04 = {"Label": "Saran ReturJaga", "Judul": "Tawarkan refund sebagian",
+V_R04 = {"Label": "Saran Clockwork", "Judul": "Tawarkan refund sebagian",
          "Isi": "Kemungkinan cuma beda karena lampu. Tapi bukti kamu juga belum cukup kuat untuk banding, jadi refund sebagian paling cepat selesai.",
          "Fakta1Nilai": "Kurang jelas", "Fakta1Label": "bukti kedua pihak", "Fakta2Nilai": "Rp19.200", "Fakta2Label": "rugi", "Fakta3Nilai": "1–2 hari", "Fakta3Label": "lama proses"}
 O_R04 = [("Default", "Terima retur", "Rp64.000", "Tanpa bukti, hari ini", "Barang dikirim balik ke kamu, dana penuh kembali ke pembeli."),
@@ -291,7 +291,7 @@ def s15():
                      "Catatan": "Di video packing pinggir mangkuk tertutup bungkus, jadi retak sebelum dikirim tidak bisa dipastikan ada atau tidak."})
     d = dict(title="Pembeli bilang mangkuknya retak", meta=("R-06", "Mangkuk keramik 18 cm", "Rp72.000", "261210MK5R2V7J", "a***i"), clock=("Dekat", "11 j 39 m", "sisa waktu respons"),
              badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=ev, proses=PD.waiting("R-06", "offer", "G1", "Tawarkan refund sebagian Rp21.600"), callout_top=("Kuning", KUNING_LOW),
-             verdict={"Label": "Saran ReturJaga", "Judul": "Belum jelas, tawarkan refund sebagian",
+             verdict={"Label": "Saran Clockwork", "Judul": "Belum jelas, tawarkan refund sebagian",
                       "Isi": "Retaknya halus dan tidak terlihat di video packing, tapi pembeli juga tidak merekam unboxing. Bisa cacat produksi, bisa benturan. Lihat sendiri potongan videonya sebelum memutuskan.",
                       "Fakta1Nilai": "Lemah", "Fakta1Label": "bukti kedua pihak", "Fakta2Nilai": "Rp21.600", "Fakta2Label": "rugi", "Fakta3Nilai": "1–2 hari", "Fakta3Label": "lama proses"},
              options=[("Default", "Terima retur", "Rp72.000", "Tanpa bukti, hari ini", "Kasus langsung selesai, dana penuh kembali ke pembeli."),
@@ -315,7 +315,7 @@ def s16():
                      "Catatan": "Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan."})
     d = dict(title="Pembeli bilang gelasnya cuma 5", meta=("R-07", "Set gelas kaca isi 6", "Rp96.000", "261210GL8Q1N4S", "d***o"), clock=("Normal", "1 hari", "sisa waktu respons"),
              badge=("Pending", "Perlu keputusanmu"), alert=True, count=5, ev=ev, proses=PD.waiting("R-07", "offer", "G1", "Refund harga 1 gelas", t2="tanpa_video"),
-             verdict={"Label": "Saran ReturJaga", "Judul": "Refund harga 1 gelas",
+             verdict={"Label": "Saran Clockwork", "Judul": "Refund harga 1 gelas",
                       "Isi": "Tidak ada video packing untuk pesanan ini, jadi kamu tidak punya bukti isi paket. Banding kecil peluangnya. Refund seharga satu gelas paling murah.",
                       "Fakta1Nilai": "Tidak ada", "Fakta1Label": "bukti kamu", "Fakta2Nilai": "Rp16.000", "Fakta2Label": "rugi", "Fakta3Nilai": "1–2 hari", "Fakta3Label": "lama proses"},
              options=[("Default", "Terima retur", "Rp96.000", "Tanpa bukti, hari ini", "Seluruh set dikirim balik, dana penuh kembali ke pembeli."),

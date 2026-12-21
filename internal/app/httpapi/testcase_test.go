@@ -35,7 +35,7 @@ func testCaseRequest(t *testing.T, cookies []*http.Cookie, buyer []byte) *http.R
 	_ = m.Close()
 	r := httptest.NewRequest(http.MethodPost, "/api/test-cases", &b)
 	r.Header.Set("Content-Type", m.FormDataContentType())
-	r.Header.Set("X-Requested-With", "returjaga")
+	r.Header.Set("X-Requested-With", "clockwork")
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}
