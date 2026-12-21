@@ -331,6 +331,40 @@ func TestReturnDetail(t *testing.T) {
 	}
 }
 
+// get_return_detail tidak boleh mengubah state: slice Image pada salinan berbagi larik dengan
+// store, jadi menulis di tempat menyambung base berulang kali tiap panggilan (URL ganda).
+func TestReturnDetailImageStableAcrossCalls(t *testing.T) {
+	h := handler(store(t))
+	q := signedQuery(key, partner, detailPath, now, url.Values{"return_sn": {"2612110187"}})
+	var got struct {
+		Response struct {
+			state.ReturnDetail
+		} `json:"response"`
+	}
+	for i := 0; i < 3; i++ {
+		rec := call(h, detailPath, q)
+		if rec.Code != 200 {
+			t.Fatalf("panggilan ke-%d: status %d: %s", i, rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := "http://example.com/media/bottle.svg"
+		if len(got.Response.Image) != 1 || got.Response.Image[0] != want {
+			t.Fatalf("panggilan ke-%d: image = %v, want [%s] (URL menumpuk di state)", i, got.Response.Image, want)
+		}
+	}
+	// get_return_list sesudahnya juga tidak boleh ikut tercemar.
+	rec := call(h, listPath, signedQuery(key, partner, listPath, now, nil))
+	var l listResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &l); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Response.Return) == 0 || l.Response.Return[0].Image[0] != "http://example.com/media/bottle.svg" {
+		t.Errorf("list setelah detail: image = %v", l.Response.Return[0].Image)
+	}
+}
+
 func TestEvidenceFile(t *testing.T) {
 	h := handler(store(t))
 	okQ := func(sn, name string) url.Values {

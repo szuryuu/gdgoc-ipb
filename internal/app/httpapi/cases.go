@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/store"
+	"returjaga/internal/platform"
 )
 
 // caseSummary adalah CaseSummary di docs/API.md.
@@ -65,7 +67,9 @@ func (s *server) listCases(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		return
 	}
 	if syncErr != nil {
-		s.Log.Warn("sinkron dari marketplace gagal", "err", syncErr)
+		if !errors.Is(syncErr, context.Canceled) {
+			s.Log.Warn("sinkron dari marketplace gagal", "err", syncErr)
+		}
 		if len(rows) == 0 {
 			writeError(w, http.StatusBadGateway, "marketplace_error", "Marketplace tidak menjawab. Coba lagi sebentar lagi.", true)
 			return
@@ -95,9 +99,11 @@ func (s *server) caseThumb(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		s.serverError(w, "baca thumb", err)
 		return
 	}
-	u, err := url.Parse(t.String)
+	// URL relatif di database disambungkan ke MARKETPLACE_BASE_URL; URL absolut dengan host lain tetap ditolak.
+	resolved, ok := platform.ResolveMediaURL(s.MarketplaceBaseURL, t.String)
+	u, err := url.Parse(resolved)
 	base, berr := url.Parse(s.MarketplaceBaseURL)
-	if err != nil || berr != nil || !strings.EqualFold(u.Host, base.Host) || (u.Scheme != "http" && u.Scheme != "https") {
+	if berr != nil || !ok || err != nil || !strings.EqualFold(u.Host, base.Host) || (u.Scheme != "http" && u.Scheme != "https") {
 		s.Log.Warn("thumb ditolak: host bukan marketplace", "url", t.String)
 		writeError(w, http.StatusNotFound, "not_found", "Gambar tidak ditemukan.", false)
 		return
@@ -296,7 +302,9 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 	}
 	if syncErr != nil {
 		// Ada data lama di database: tampilkan itu daripada halaman gagal.
-		s.Log.Warn("sinkron dari marketplace gagal", "err", syncErr)
+		if !errors.Is(syncErr, context.Canceled) {
+			s.Log.Warn("sinkron dari marketplace gagal", "err", syncErr)
+		}
 	}
 	if s.Analyzer != nil {
 		s.Analyzer.Enqueue(ctx, sess.Shop.ID)
