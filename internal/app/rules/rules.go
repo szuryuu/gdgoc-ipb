@@ -2,7 +2,10 @@
 // Model hanya mengamati bukti dan menulis penjelasan — keputusan di sini.
 package rules
 
-import "fmt"
+import (
+	"strconv"
+	"strings"
+)
 
 // Versi aturan ikut dalam hash cache: perubahan tabel berarti analisis lama tidak dipakai lagi.
 const Version = "rules-v2"
@@ -122,8 +125,22 @@ func strengthWord(s string) string {
 	}
 }
 
-func rp(n int64) string {
-	return fmt.Sprintf("Rp%d", n)
+// FormatRupiah formats an integer amount using Indonesian thousands separators.
+func FormatRupiah(n int64) string {
+	digits := strconv.FormatInt(n, 10)
+	sign := ""
+	if strings.HasPrefix(digits, "-") {
+		sign = "-"
+		digits = digits[1:]
+	}
+	grouped := make([]byte, 0, len(digits)+len(digits)/3)
+	for i := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			grouped = append(grouped, '.')
+		}
+		grouped = append(grouped, digits[i])
+	}
+	return sign + "Rp" + string(grouped)
 }
 
 // Evaluate menjalankan tabel docs/RULES.md: baris pertama yang cocok menang.
@@ -199,7 +216,7 @@ func Evaluate(o Observation, c Case) Decision {
 			Note:     "Barang dikirim balik ke kamu, dana penuh kembali ke pembeli.",
 		},
 		{
-			Key: optPartial, Title: fmt.Sprintf("Tawarkan refund %s", rp(amount)), Loss: amount,
+			Key: optPartial, Title: "Tawarkan refund " + FormatRupiah(amount), Loss: amount,
 			Evidence:      "1–2 hari kerja",
 			Note:          "Pembeli tetap pegang barangnya dan dapat sebagian dana.",
 			DefaultAmount: amount,
@@ -209,7 +226,7 @@ func Evaluate(o Observation, c Case) Decision {
 		options = append(options, Option{
 			Key: optDispute, Title: labelDispute, Loss: 0,
 			Evidence: "5–7 hari kerja",
-			Note:     fmt.Sprintf("%s kalau banding ditolak. Dananya ditahan sampai ada keputusan.", rp(c.ItemPrice)),
+			Note:     FormatRupiah(c.ItemPrice) + " kalau banding ditolak. Dananya ditahan sampai ada keputusan.",
 		})
 	}
 	d := Decision{
@@ -220,7 +237,7 @@ func Evaluate(o Observation, c Case) Decision {
 		Facts: []Fact{
 			{Value: strengthWord(buyer), Label: "bukti pembeli"},
 			{Value: strengthWord(seller), Label: "bukti kamu"},
-			{Value: rp(lossOf(option, amount, c.ItemPrice)), Label: "rugi"},
+			{Value: FormatRupiah(lossOf(option, amount, c.ItemPrice)), Label: "rugi"},
 			{Value: durationOf(option), Label: "lama proses"},
 		},
 	}

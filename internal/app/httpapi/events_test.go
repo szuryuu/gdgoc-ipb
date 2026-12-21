@@ -84,7 +84,7 @@ func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
 	fm := &scriptedModel{script: func(n int) string {
 		if n == 1 {
 			b, _ := json.Marshal(map[string]any{"findings": []map[string]any{
-				{"side": "buyer", "text": "Foto hanya memperlihatkan botol", "source": "foto pembeli bottle.svg", "clarity": "medium"},
+				{"side": "buyer", "text": "Foto hanya memperlihatkan botol", "source": "foto pembeli 1", "clarity": "medium"},
 			}, "confidence": 0.8})
 			return string(b)
 		}
@@ -245,7 +245,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 	fm := &scriptedModel{script: func(n int) string {
 		if n == 1 {
 			b, _ := json.Marshal(map[string]any{"findings": []map[string]any{
-				{"side": "buyer", "text": "Foto hanya memperlihatkan botol", "source": "foto pembeli bottle.svg", "clarity": "medium"},
+				{"side": "buyer", "text": "Foto hanya memperlihatkan botol", "source": "foto pembeli 1", "clarity": "medium"},
 			}, "confidence": 0.8})
 			return string(b)
 		}
