@@ -5,16 +5,19 @@ import { PRODUCT_NAME } from '../brand.js';
 import { createProses } from './proses.js';
 import { groupTrace } from '../trace.js';
 
-const CLARITY = { high: 'jelas', medium: 'cukup jelas', low: 'kurang jelas' };
-const SIDE = { seller: 'menguatkan posisimu', buyer: 'menguatkan posisi pembeli', neutral: 'tidak memihak' };
-const SIDE_ICON = { seller: 'check', buyer: 'user', neutral: 'minus' };
-
 const RESULT = {
   accepted: c => ({ tone: 'neutral', title: 'Retur diterima', text: `${rp(c.outcome.amount)} dikembalikan penuh ke pembeli pada ${fmtDate(c.outcome.at)}.` }),
   partial_refund: c => ({ tone: 'neutral', title: 'Refund sebagian disetujui', text: `${rp(c.outcome.amount)} dikirim ke pembeli pada ${fmtDate(c.outcome.at)}. Barang tidak dikirim balik.` }),
   appeal_won: c => ({ tone: 'ok', title: 'Banding dikabulkan', text: `Marketplace memutuskan pada ${fmtDate(c.outcome.at)}. Dana ${rp(c.item.price)} tetap jadi milikmu.` }),
   appeal_lost: c => ({ tone: 'bad', title: 'Banding ditolak', text: `Marketplace memutuskan pada ${fmtDate(c.outcome.at)}. Dana ${rp(c.outcome.amount)} dikembalikan ke pembeli. Bukti yang kamu kirim tetap tersimpan di riwayat.` }),
   auto_accepted: c => ({ tone: 'bad', title: 'Retur disetujui otomatis', text: `Batas waktu respons terlewat pada ${fmtDate(c.outcome.at)}, jadi marketplace mengembalikan ${rp(c.outcome.amount)} ke pembeli.` })
+};
+
+// Detik frame ("0:14" -> 14) untuk posisi penanda lakban.
+const frameSec = t => {
+  const p = String(t || '').split(':').map(Number);
+  const s = p.length > 1 ? p[0] * 60 + p[1] : p[0];
+  return Number.isFinite(s) ? s : NaN;
 };
 
 function head(c) {
@@ -30,30 +33,55 @@ function head(c) {
     <div class="meta"><span>Kasus <b class="mono">${esc(c.id)}</b></span><span>Barang <b>${esc(c.item.name)}</b></span>
     <span>Nilai <b>${rp(c.item.price)}</b></span><span>Pesanan <span class="mono">${esc(c.order_sn)}</span></span>
     <span>Pembeli <b>${esc(c.buyer.masked)}</b></span></div></div>
-    <div class="clock"><div class="${live ? 'lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>
-      <div class="t"><span class="v">${live ? esc(t.short) : '—'}</span></div><small>${esc(sub)}</small></div>
-      <span id="caseStatus">${badge(c.status)}</span></div></div>`;
+    <div class="clock"><strong class="v${live ? ' lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>${live ? esc(t.short) : '—'}</strong>
+      <small>${esc(sub)}</small><span id="caseStatus">${badge(c.status)}</span></div></div>`;
 }
 
 function fig(ev, which, c) {
+  const label = which !== 'seller' ? 'Foto dari pembeli' : 'Video packing kamu';
   if (!ev) {
     if (which !== 'seller') {
-      return `<figure><div class="lbl">Foto dari pembeli</div>
+      return `<figure><figcaption><span>${label}</span></figcaption>
         <div class="shot empty">${I('info')}<b>Tidak ada foto dari pembeli</b><span>Pembeli tidak melampirkan bukti untuk retur ini.</span></div>
-        <figcaption>Tanpa bukti dari pembeli, ${PRODUCT_NAME} hanya bisa memakai bukti dari sisimu.</figcaption></figure>`;
+        <p class="cap">Tanpa bukti dari pembeli, ${PRODUCT_NAME} hanya bisa memakai bukti dari sisimu.</p></figure>`;
     }
-    return `<figure><div class="lbl">Video packing kamu</div>
+    return `<figure><figcaption><span>${label}</span></figcaption>
       <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video yang tersambung ke pesanan <span class="mono">${esc(c.order_sn)}</span>.</span>
       <a class="btn sm" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
-      <figcaption>Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</figcaption></figure>`;
+      <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</p></figure>`;
   }
   const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
   const media = ev.media
     ? (video ? `<video controls preload="metadata" data-evidence="${esc(ev.kind || which)}"><source src="${esc(ev.media)}"></video>` : `<img src="${esc(ev.media)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`)
     : `<div class="shot-ph">${I(which === 'seller' ? 'video' : 'info')}<span>${esc(ev.sub)}</span></div>`;
-  return `<figure><div class="lbl">${esc(ev.label)} <span>${esc(ev.meta || '')}</span></div>
+  return `<figure><figcaption><span>${esc(ev.label)}</span><span class="mono">${esc(ev.meta || '')}</span></figcaption>
     <div class="shot${ev.referenced ? ' ref' : ''}">${media}</div>
-    <figcaption>${esc(ev.caption)}<span>${esc(ev.sub)}</span></figcaption></figure>`;
+    <p class="cap">${esc(ev.caption)}</p>
+    <p class="capsub">${esc(ev.sub)}</p></figure>`;
+}
+
+// Lakban garis waktu: satu penanda per frame. Posisi = detik/durasi video; kalau durasi belum
+// diketahui, dibagi rata sesuai urutan (layoutMarks memperbarui posisi begitu metadata video termuat).
+function tapeline(e) {
+  const frames = (e.frames || []).filter(f => f.t);
+  if (!frames.length) return '';
+  const marks = frames.map((f, i) => {
+    const sec = frameSec(f.t);
+    return `<button type="button" class="mark${f.referenced ? ' mark--ref' : ''}" data-seek="${esc(f.t)}" data-video="${esc(f.source || 'seller')}"${Number.isFinite(sec) ? ` data-t="${sec}"` : ''} style="left:${((i + 1) / (frames.length + 1) * 100).toFixed(2)}%" aria-label="Putar video dari detik ${esc(f.t)}${f.referenced ? ', frame yang dirujuk' : ''}"><span>${esc(f.t)}</span></button>`;
+  }).join('');
+  return `<div class="tapeline" role="group" aria-label="Detik penting di video packing">
+    <div class="tapeline__track" aria-hidden="true"></div><div class="tapeline__marks">${marks}</div></div>`;
+}
+
+// Posisi penanda dari durasi video sungguhan (data-t = detik). Tanpa durasi, posisi rata dari render awal dipakai.
+function layoutMarks() {
+  $$('.tapeline .mark').forEach(m => {
+    const t = Number(m.dataset.t);
+    if (!Number.isFinite(t)) return;
+    const v = $(`video[data-evidence="${m.dataset.video}"]`);
+    if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+    m.style.left = Math.min(100, Math.max(0, t / v.duration * 100)) + '%';
+  });
 }
 
 function desk(c) {
@@ -63,16 +91,14 @@ function desk(c) {
     const text = c.status === 'checking'
       ? 'Bukti pembeli akan tampil di sini begitu datanya terambil dari marketplace.'
       : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
-    return `<div class="desk">${stateBlock({ icon: 'eye', title: 'Bukti sedang dicek', text })}</div>`;
+    return stateBlock({ icon: 'eye', title: 'Bukti sedang dicek', text });
   }
-  const vs = c.comparison
-    ? `<div class="vs tone-${esc(c.comparison.tone)}"><span class="ln"></span><b>${esc(c.comparison.label)}</b><span class="ln"></span></div>`
-    : `<div class="vs"><span class="ln"></span><span class="ln"></span></div>`;
-  const strip = e.frames && e.frames.length
-    ? `<div class="strip" aria-label="Potongan video">${e.frames.map(f => `<button type="button" class="${f.referenced ? 'r' : ''}" data-seek="${esc(f.t)}" data-video="${esc(f.source || 'seller')}"><img src="${esc(f.media)}" alt="Frame video detik ${esc(f.t)}"><em>${esc(f.t)}</em></button>`).join('')}</div>` : '';
-  return `<div class="desk"><div class="pair">${fig(e.buyer, 'buyer', c)}
-    ${vs}
-    ${fig(e.seller, 'seller', c)}</div>${strip}${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
+  const vs = c.comparison && c.comparison.label
+    ? `<div class="vs tone-${esc(c.comparison.tone)}"><b>${esc(c.comparison.label)}</b></div>`
+    : '';
+  const body = e.note || c.findings.length
+    ? `<div class="evidence__body">${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}${findings(c)}</div>` : '';
+  return `<div class="pair">${fig(e.buyer, 'buyer', c)}${vs}${fig(e.seller, 'seller', c)}</div>${tapeline(e)}${body}`;
 }
 
 function historyList(c) {
@@ -83,15 +109,14 @@ function historyList(c) {
 
 function findings(c) {
   if (!c.findings.length) return '';
-  return `<h3 class="sec">Yang ditemukan</h3><ul class="find">${c.findings.map(f => {
+  return `<div><h3 class="sec">Yang ditemukan</h3><ul class="finds">${c.findings.map(f => {
     const at = f.at ? ` <button type="button" class="seek" data-seek="${esc(f.at)}" data-video="${esc(f.video || 'buyer')}">detik ${esc(f.at)}</button>` : '';
-    return `<li>${I(SIDE_ICON[f.side] || 'minus')}<div>${esc(f.text)}<div class="src">Dari ${esc(f.source)}${at}, ${CLARITY[f.clarity] || ''}, ${SIDE[f.side] || ''}</div></div></li>`;
-  }).join('')}</ul>`;
+    return `<li><p>${esc(f.text)}</p><small>Dari ${esc(f.source)}${at}</small></li>`;
+  }).join('')}</ul></div>`;
 }
 
 function options(list, selected) {
-  return `<h3 class="sec">Pilihan</h3><div class="colh"><span>Pilihan</span><span>Rugi</span><span>Bukti, lama proses</span></div>
-  <div class="opts">${list.map(o => `<button type="button" class="opt${o.recommended ? ' rec' : ''}" data-k="${esc(o.key)}" aria-pressed="${o.key === selected}">
+  return `<h3 class="sec">Pilihan</h3><div class="opts">${list.map(o => `<button type="button" class="opt${o.recommended ? ' rec' : ''}" data-k="${esc(o.key)}" aria-pressed="${o.key === selected}">
     <span class="nm">${esc(o.title)}${o.recommended ? ' <span class="badge b-blue">Disarankan</span>' : ''}</span>
     <span class="loss">${rp(o.loss)}</span><span class="ev">${esc(o.evidence)}</span><span class="sub">${esc(o.note)}</span></button>`).join('')}</div>`;
 }
@@ -120,9 +145,10 @@ function mergeStep(steps, st) {
 }
 
 export async function render(ctx, app) {
+  app.classList.add('cpage');
   const id = ctx.params[0].toUpperCase();
   let dock = null, unwatch = null, proses = null, steps = [], traceError = null, deepLinked = false;
-  ctx.onCleanup(() => { if (dock) dock.destroy(); if (unwatch) unwatch(); });
+  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); });
 
   async function loadTrace(c) {
     try { steps = (await ctx.api.getTrace(c.id, c)).steps; traceError = null; }
@@ -137,14 +163,14 @@ export async function render(ctx, app) {
     } catch (e) {
       if (!ctx.isCurrent() || ctx.handleError(e)) return;
       if (e.code === 'not_found') {
-        app.innerHTML = `<a class="back" href="#/antrean">${I('back')}Antrean retur</a>${stateBlock({
+        app.innerHTML = `<div class="content"><a class="back" href="#/antrean">${I('back')}Antrean retur</a>${stateBlock({
           icon: 'search', title: `Kasus ${id} tidak ditemukan`,
           text: 'Mungkin nomor kasusnya salah, atau kasus ini sudah tidak ada di data tokomu.',
           actions: '<a class="btn pri" href="#/antrean">Kembali ke antrean</a>'
-        })}`;
+        })}</div>`;
         return;
       }
-      app.innerHTML = `<a class="back" href="#/antrean">${I('back')}Antrean retur</a>${loadError(e)}`;
+      app.innerHTML = `<div class="content"><a class="back" href="#/antrean">${I('back')}Antrean retur</a>${loadError(e)}</div>`;
       const retry = $('#retry');
       if (retry) retry.addEventListener('click', () => load());
       return;
@@ -211,25 +237,27 @@ export async function render(ctx, app) {
         : verdictCard(c);
       const waiting = c.status === 'waiting_buyer'
         ? `<div class="callout blue">${I('send')}<div><b>Tawaran ${rp(c.offer.amount)} sudah dikirim.</b> Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan.</div></div>` : '';
-      right = `${intro}${waiting}${c.status === 'needs_decision' ? options(list, rec) : ''}${findings(c)}${historyList(c)}`;
+      right = `${intro}${waiting}${c.status === 'needs_decision' ? options(list, rec) : ''}${historyList(c)}`;
     } else if (c.status === 'appeal_in_progress') {
       const ap = c.appeal || {};
       right = `<div class="verdict"><div class="k">Status</div><h2>Banding sedang ditinjau</h2>
         <p>Bukti sudah terkirim. Keputusan biasanya keluar dalam 5–7 hari kerja, dan kamu dapat notifikasi begitu ada kabar.</p>
         ${ap.files ? `<div class="facts"><div><b>${esc(ap.files)} file</b>bukti terkirim</div><div><b>${esc(fmtDate(ap.expected_at, false))}</b>perkiraan keputusan keluar</div></div>` : ''}</div>
         ${dev ? `<div class="devbar"><span>Simulasi keputusan marketplace</span><button class="btn sm" id="devWon">Banding dikabulkan</button><button class="btn sm" id="devLost">Banding ditolak</button></div>` : ''}
-        ${findings(c)}${historyList(c)}`;
+        ${historyList(c)}`;
     } else if (c.status === 'done') {
       const r = c.outcome && RESULT[c.outcome.type] ? RESULT[c.outcome.type](c) : { tone: 'neutral', title: 'Kasus selesai', text: '' };
       right = `<div class="panel ${r.tone}"><div class="k">Hasil</div><h2>${esc(r.title)}</h2><p>${esc(r.text)}</p>
-        <div class="acts"><a class="btn" href="#/riwayat">Lihat riwayat keputusan</a></div></div>${findings(c)}${historyList(c)}`;
+        <div class="acts"><a class="btn" href="#/riwayat">Lihat riwayat keputusan</a></div></div>${historyList(c)}`;
     }
 
     const prosesBox = traceError
       ? `<h3 class="sec">Proses</h3>${stateBlock({ icon: 'server', tone: 'err', title: 'Proses belum bisa dimuat', text: 'Datamu tetap aman, dan tidak ada yang berubah di marketplace.',
           actions: `<button class="btn pri" id="traceRetry">Coba lagi</button>` })}` : '';
-    app.innerHTML = head(c) + `<div class="grid"><section class="g-bukti" aria-label="Bukti">${left}</section>
-      <section class="g-putusan" aria-label="Keputusan">${right}</section><div class="g-proses" id="prosesMount">${prosesBox}</div></div>`;
+    app.innerHTML = `<div class="content">${head(c)}
+      <div class="grid"><section class="card evidence" aria-label="Bukti">${left}</section>
+      <section class="card decision" aria-label="Keputusan">${right}</section></div>
+      <div id="prosesMount">${prosesBox}</div></div>`;
     const tr = $('#traceRetry');
     if (tr) tr.addEventListener('click', async () => { await loadTrace(c); draw(c); });
     proses = null;
@@ -242,12 +270,19 @@ export async function render(ctx, app) {
       }
     }
 
+    // penanda lakban memakai posisi durasi video kalau sudah termuat
+    layoutMarks();
+    $$('video[data-evidence]').forEach(v => {
+      if (v.readyState >= 1) return layoutMarks();
+      v.addEventListener('loadedmetadata', layoutMarks, { once: true });
+    });
+
     // aksi
     $$('.opt').forEach(b => b.addEventListener('click', () => {
       $$('.opt').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       dock.open(c, b.dataset.k, { focus: true });
     }));
-    $$('.seek, .strip button').forEach(b => b.addEventListener('click', () => {
+    $$('.seek, .mark').forEach(b => b.addEventListener('click', () => {
       const video = $(`video[data-evidence="${b.dataset.video}"]`);
       if (!video) { toast('Video untuk temuan ini tidak tersedia.', 'err'); return; }
       const parts = (b.dataset.seek || '').split(':').map(Number);

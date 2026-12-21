@@ -38,6 +38,7 @@ export function createDock(ctx, hooks) {
     document.body.style.paddingBottom = hidden ? '' : (dock.offsetHeight + 24) + 'px';
   }
   if ('ResizeObserver' in window) { ro = new ResizeObserver(pad); ro.observe(dock); }
+  window.addEventListener('resize', pad);
 
   function show() { dock.classList.remove('hide'); dock.removeAttribute('inert'); pad(); }
   function hide() {
@@ -315,7 +316,7 @@ export function createDock(ctx, hooks) {
 
   return {
     open, hide, bar,
-    destroy() { hide(); if (ro) ro.disconnect(); document.body.style.paddingBottom = ''; }
+    destroy() { hide(); if (ro) ro.disconnect(); window.removeEventListener('resize', pad); document.body.style.paddingBottom = ''; }
   };
 }
 

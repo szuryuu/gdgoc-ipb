@@ -195,6 +195,6 @@ export const skeletonQueue = () => `<div class="qmax" aria-busy="true" aria-labe
   <div class="sk sk-h1"></div><div class="sk sk-line" style="width:40%"></div>
   <div class="sk sk-grp"></div><div class="sk sk-hero"></div>
   <div class="sk sk-grp"></div><div class="sk sk-rows"></div></div>`;
-export const skeletonCase = () => `<div aria-busy="true" aria-label="Memuat kasus">
+export const skeletonCase = () => `<div class="content" aria-busy="true" aria-label="Memuat kasus">
   <div class="sk sk-line" style="width:120px"></div><div class="sk sk-h1" style="width:55%"></div><div class="sk sk-line" style="width:70%"></div>
-  <div class="grid" style="margin-top:24px"><div class="sk sk-desk"></div><div><div class="sk sk-verdict"></div><div class="sk sk-rows" style="margin-top:32px"></div></div></div></div>`;
+  <div class="grid" style="margin-top:8px"><div class="card"><div class="sk sk-desk"></div></div><div class="card" style="padding:20px"><div class="sk sk-verdict"></div><div class="sk sk-rows" style="margin-top:32px"></div></div></div></div>`;
