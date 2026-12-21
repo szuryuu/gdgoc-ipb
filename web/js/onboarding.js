@@ -53,7 +53,7 @@ const queueReady = () => !!$('#app .queue-card, #app .state');
 const STEPS = [
   {
     title: 'Retur dicek, kamu yang memutuskan.',
-    body: `${PRODUCT_NAME} membandingkan bukti pembeli dengan video packing${NBH}mu, lalu menyiapkan saran. Tidak ada yang dikirim ke Shopee sebelum kamu setuju.`,
+    body: `${PRODUCT_NAME} membandingkan bukti pembeli dengan video packing${NBH}mu, lalu menyiapkan saran. Tidak ada yang dikirim ke marketplace sebelum kamu setuju.`,
     mascot: 'left',
     before: async () => {
       if (!/^#\/antrean/.test(location.hash)) location.hash = '#/antrean';
@@ -80,20 +80,21 @@ const STEPS = [
     title: 'Bukti dan saran',
     needsCase: true,
     body: 'Lihat temuan dari video packing, lengkap dengan detiknya, dan rugi tiap pilihan dalam rupiah.',
+    emptyBody: 'Belum ada retur yang perlu diputuskan, jadi bukti dan saran belum bisa disorot.',
     before: async () => {
       let cases = store.cases;
       try { cases = await api.listCases(); setCases(cases); } catch (e) { /* pakai ringkasan yang ada */ }
       const need = needsDecision(cases).sort(byDeadline);
-      if (!need.length) return false;   // tidak ada yang menunggu keputusan: langkah 4–6 dilewati
+      if (!need.length) return false;   // tetap tampil sebagai langkah, tetapi tanpa sorotan
       location.hash = `#/kasus/${need[0].id}`;
       return await until(() => {
-        if ($('#app .g-bukti')) return true;
+        if ($('#app .evidence')) return true;
         if ($('#app .state')) return false;   // halaman kasus gagal dimuat
         return null;
       }, 6000);
     },
     target: () => {
-      const els = $$('#app .g-bukti, #app .g-putusan').filter(el => el.isConnected);
+      const els = $$('#app .evidence, #app .decision').filter(el => el.isConnected);
       return els.length ? els : null;
     }
   },
@@ -101,6 +102,7 @@ const STEPS = [
     title: 'Semua langkahnya tercatat',
     needsCase: true,
     body: 'Kamu bisa membuka setiap langkah untuk melihat apa yang diperiksa dan dikirim.',
+    emptyBody: 'Bagian Proses belum tersedia karena belum ada kasus yang bisa diperiksa.',
     target: () => [$('#prosesMount .proses')].filter(Boolean)
   },
   {
@@ -108,6 +110,7 @@ const STEPS = [
     needsCase: true,
     dock: true,
     body: 'Periksa ringkasannya, lalu setujui atau batalkan. Persetujuan berlaku 30 menit.',
+    emptyBody: 'Belum ada keputusan yang perlu disetujui, jadi panel persetujuan belum bisa disorot.',
     target: () => until(() => {
       const d = $('#dock');
       if (d && !d.classList.contains('hide')) {
@@ -115,7 +118,7 @@ const STEPS = [
         if (box && box.querySelector('.btn')) return box;
         return null;   // panel tampil tapi tombol belum siap (masih menyiapkan)
       }
-      if (!$('#app .g-bukti')) return false;   // bukan halaman kasus: panel tidak akan muncul
+      if (!$('#app .evidence')) return false;   // bukan halaman kasus: panel tidak akan muncul
       return null;
     })
   },
@@ -324,6 +327,16 @@ async function drawCard(st) {
   $('#obNext', cardEl).addEventListener('click', next);
 }
 
+async function showUntargeted(st, body) {
+  currentEls = [];
+  await drawCard({ ...st, body });
+  syncChrome(st);
+  reposition();
+  liveEl.textContent = `Langkah ${i + 1} dari ${plan.length}: ${st.title}`;
+  const nxt = $('#obNext', cardEl);
+  if (nxt) nxt.focus();
+}
+
 async function show() {
   if (!running) return;
   if (i >= plan.length) return finish();
@@ -332,7 +345,7 @@ async function show() {
   if (st.before) {
     const ok = await st.before();
     if (!running) return;
-    if (ok === false) { plan.splice(i, 1); return show(); }
+    if (ok === false) return showUntargeted(st, st.emptyBody || st.body);
   }
   syncChrome(st);
   let els = [];
@@ -340,7 +353,7 @@ async function show() {
     const res = await st.target();
     if (!running) return;
     els = (Array.isArray(res) ? res : res ? [res] : []).filter(el => el && el.isConnected);
-    if (!els.length) { plan.splice(i, 1); return show(); }
+    if (!els.length) return showUntargeted(st, st.emptyBody || st.body);
   }
   currentEls = els;
   reveal(els);
@@ -367,17 +380,6 @@ function teardown() {
   if (prevFocus && prevFocus.focus) prevFocus.focus();
 }
 
-// Ada kasus yang menunggu keputusan? Dipakai untuk menghitung penanda langkah sejak awal.
-async function hasCaseToDecide() {
-  try {
-    const cases = await api.listCases();
-    setCases(cases);
-    return needsDecision(cases).length > 0;
-  } catch (e) {
-    return needsDecision(store.cases || []).length > 0;
-  }
-}
-
 export async function startOnboarding({ reset = false } = {}) {
   if (running) return;
   if (!reset && seen()) return;
@@ -395,11 +397,6 @@ export async function startOnboarding({ reset = false } = {}) {
   startHash = location.hash;
   closePopovers();
   lockScroll();
-  // Kalau tidak ada yang menunggu keputusan, langkah kasus (4–6) tidak pernah tampil:
-  // buang sejak awal supaya penanda langkah benar dari langkah pertama.
-  if (!(await hasCaseToDecide())) plan = plan.filter(s => !s.needsCase);
-  if (!running) return;
-
   overlay = document.createElement('div');
   overlay.className = 'ob';
   overlay.innerHTML = `<div class="ob-scrim" aria-hidden="true"><svg>

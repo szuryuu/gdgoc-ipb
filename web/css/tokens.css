@@ -31,6 +31,8 @@
   --color-neutral-600: #6B675E;
   --color-neutral-800: #34322D;
   --color-neutral-900: #1C1B18;
+  --color-clock-border-late: #F3C9C6;
+  --color-clock-border-soon: #F6D88B;
   --font-ui: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --text-xs: 12px;
