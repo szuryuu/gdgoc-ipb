@@ -1,11 +1,11 @@
 -- +goose Up
 
--- DRAF: skema awal Clockwork. Diturunkan dari PRD §12 dan bentuk data di docs/API.md.
+-- DRAF: skema awal Clockwork. Diturunkan dari bentuk data di docs/API.md.
 -- Belum diperiksa pemilik backend. Selama belum ada data sungguhan, nama kolom, tipe, dan batasan boleh diubah
 -- langsung di berkas ini (tidak perlu migrasi tambahan). Hal yang paling perlu dicek:
 --   * tidak ada tabel users: identitas pengguna disalin ke sessions (nama, email, inisial);
 --   * cases.analysis/history/offer/appeal memakai jsonb mengikuti bentuk CaseDetail di API.md, belum dinormalkan
---     (PRD §12 memecahnya jadi temuan, pilihan, bukti_pembeli, media_packing);
+--     (rencana awal memecahnya jadi temuan, pilihan, bukti_pembeli, media_packing);
 --   * nomor tampilan kasus (R-01, R-02, ...) diberikan aplikasi per toko, urut kedatangan (shops.case_seq);
 --   * approvals menyimpan token (hash) dan daftar endpoint yang sudah dipakai: satu persetujuan bisa mengesahkan
 --     beberapa panggilan (G2 = dispute + upload_proof), tiap endpoint hanya sekali.

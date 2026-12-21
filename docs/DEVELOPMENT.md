@@ -51,7 +51,7 @@ Run `make gemini-usage` with `.env` and PostgreSQL available to report today's m
 
 ## Facts
 
-`docs/facts.env` stores the manually maintained proposal facts. Run:
+`docs/facts.env` stores the manually maintained facts. Run:
 
 ```bash
 make facts

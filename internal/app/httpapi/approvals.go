@@ -5,7 +5,7 @@
 //	POST /api/approvals/{id}/cancel       – batalkan
 //	GET  /api/audit                       – riwayat keputusan
 //
-// Prinsip keamanan (PRD §9.4):
+// Prinsip keamanan:
 //
 //	– payload_hash disimpan di DB; isi yang dikirim ke marketplace HARUS cocok.
 //	– Dua klik approve bersamaan: hanya satu berhasil (UPDATE atomic status → 'sending').

@@ -1,4 +1,4 @@
-// Pembuat PDF paket bukti banding (PRD FR-12, gerbang G2).
+// Pembuat PDF paket bukti banding (gerbang G2).
 //
 // Aturan determinisme: input yang sama menghasilkan byte PDF yang sama persis, supaya hash berkasnya
 // stabil dan bisa ikut di-hash ke payload_hash persetujuan. Caranya:

@@ -1,10 +1,10 @@
-# AGENTS.md — Tech League SoftDev
+# AGENTS.md — SoftDev
 
 Berlaku untuk semua pekerjaan di `~/techleague` (desain dan kode).
 
 ## Ringkasan proyek
 
-Aplikasi PWA untuk seller marketplace yang menangani retur. Mencocokkan bukti pembeli dengan video packing, lalu menghitung 3 pilihan — terima, refund sebagian, banding — beserta ruginya dalam rupiah. Seller memutuskan di gerbang G1 (terima/tawarkan), G2 (banding + paket bukti), G3 (terima tawaran balik). Tidak ada yang dikirim tanpa persetujuan seller. Untuk lomba Tech League 2026, deadline 6 Januari 2027. Demo wajib memperlihatkan: tool calling, tahap-tahap proses, dan titik keputusan manusia. Detail: `docs/PRD.md`.
+Aplikasi PWA untuk seller marketplace yang menangani retur. Mencocokkan bukti pembeli dengan video packing, lalu menghitung 3 pilihan — terima, refund sebagian, banding — beserta ruginya dalam rupiah. Seller memutuskan di gerbang G1 (terima/tawarkan), G2 (banding + paket bukti), G3 (terima tawaran balik). Tidak ada yang dikirim tanpa persetujuan seller.
 
 ## Stack dan peta folder
 
@@ -12,7 +12,7 @@ Aplikasi PWA untuk seller marketplace yang menangani retur. Mencocokkan bukti pe
 - Postgres via docker compose (`make dev` menyalakan ketiganya).
 - `web/`: frontend vanilla JS tanpa framework; `WEB_API_MODE` = `fixture` atau `http`.
 - `design/`: desain FigCraft; `design/tokens.json` satu-satunya sumber nilai visual, menghasilkan `web/css/tokens.css` (`make tokens`).
-- `docs/`: PRD dan kontrak API (`API.md`). `var/`: berkas buatan sendiri, di-gitignore.
+- `docs/`: kontrak API (`API.md`) dan dokumentasi lainnya. `var/`: berkas buatan sendiri, di-gitignore.
 
 ## Teks untuk seller
 
@@ -90,7 +90,7 @@ Sebelum memakai ikon, cek tabel ini. Ikon baru harus ditambahkan ke kamus besert
 
 - Commit boleh, hanya kalau diminta. **Jangan pernah push** atau menjalankan perintah git yang mengubah riwayat, kecuali diminta secara eksplisit.
 - Pesan commit: Conventional Commits, bahasa Inggris, subject ≤ 72 karakter.
-- Jangan commit gambar raster, kecuali aset aplikasi di `web/assets/` (mis. maskot dan ikon PWA), dengan ukuran per file ≤ 150 KB, atau lampiran proposal di `docs/screenshots/`, maksimal 6 file dengan ukuran masing-masing ≤ 400 KB. Gambar raster lain tetap tidak boleh; sumber maskot di `design/assets/mascots/` sengaja di-ignore git. Jangan commit apa pun di `var/`.
+- Jangan commit gambar raster, kecuali aset aplikasi di `web/assets/` (mis. maskot dan ikon PWA), dengan ukuran per file ≤ 150 KB, atau lampiran dokumentasi di `docs/screenshots/`, maksimal 6 file dengan ukuran masing-masing ≤ 400 KB. Gambar raster lain tetap tidak boleh; sumber maskot di `design/assets/mascots/` sengaja di-ignore git. Jangan commit apa pun di `var/`.
 - Setiap selesai satu slice, jalankan make facts dan commit hasilnya.
 - Jangan pernah `gh pr review --approve` atau `gh pr merge`; persetujuan dan merge oleh pemilik repo.
 

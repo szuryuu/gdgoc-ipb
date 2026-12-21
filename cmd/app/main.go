@@ -48,7 +48,7 @@ func main() {
 	}
 	defer pool.Close()
 
-	// Marketplace yang dipakai sekarang hanya yang tiruan; ShopeeClient menyusul (PRD §10.2).
+	// Marketplace yang dipakai sekarang hanya yang tiruan; klien Shopee asli menyusul.
 	// Partner (aplikasi) sama untuk semua toko; shop_id marketplace berbeda per toko.
 	verifier := approval.NewStore(pool, cfg.ApprovalTokenTTL)
 	returnsFor := func(marketplaceShopID string) returns.Client {

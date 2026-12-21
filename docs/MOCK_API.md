@@ -2,7 +2,7 @@
 
 The mock marketplace (`cmd/mock`, `:8081`) is modeled after the public Shopee Returns API v2 format (field names have not been verified). This is not a compatibility claim. The `internal/mock/...` package must not import `internal/app/...` (enforced by `internal/mock/boundary_test.go`).
 
-**Status: response shapes are still guesses.** `docs/shopee-returns-reference.md` (PRD §10.1) does not exist yet, so all field names, error codes, and enum values below are based on memory of Shopee Open Platform v2 and must be checked against the official documentation before a "compatible" claim is used in the proposal. See the "Still guesses" section.
+**Status: response shapes are still guesses.** All field names, error codes, and enum values below are based on memory of Shopee Open Platform v2 and must be checked against the official documentation before a compatibility claim is made. See the "Still guesses" section.
 
 ## Signing
 
@@ -47,7 +47,7 @@ Amounts are in rupiah (integers), and times are Unix seconds. The demo endpoint 
 
 `seed/cases.json`: 8 matching returns R-01…R-08 from `web/js/fixtures.js` (return_sn, order_sn, reason, buyer text, matching values). Times are written as relative values (`created_min_ago`, `due_in_min`, `updated_min_ago`) and calculated when the mock starts, so **restarting the mock is the same as reseeding and recalculates deadlines from now** (`make seed`, `make reset-demo`). File order is the returned order; the app assigns display numbers R-01, R-02, … according to arrival order.
 
-Initial state: six returns are `REQUESTED`, R-05 is `SELLER_DISPUTE`, and R-08 is `ACCEPTED`. Mock state is only in memory (dispute/offer/confirmation state persists per shop in `mock.shop_state`); there is no webhook or simulator panel yet.
+Initial state: six returns are `REQUESTED`, R-05 is `SELLER_DISPUTE`, and R-08 is `ACCEPTED`. Dispute, offer, confirmation, and proof state persists per shop in Postgres (`mock.shop_state`); only the seeded returns live in memory. There is no webhook or simulator panel yet.
 
 ## Still guesses
 
@@ -55,7 +55,7 @@ Initial state: six returns are `REQUESTED`, R-05 is `SELLER_DISPUTE`, and R-08 i
 - The `error_param` and `error_sign` error codes and their HTTP statuses (400 and 403).
 - The field names of all objects above, including `more` and `return` in the return list and `order_list` in the order detail.
 - Pagination: `page_no` is zero-based and `page_size` has a maximum of 100.
-- Return `status` values: `REQUESTED`, `ACCEPTED`, `CANCELLED`, `JUDGING`, `CLOSED`, `PROCESSING`, `SELLER_DISPUTE` (from a secondary source, PRD §9.2).
+- Return `status` values: `REQUESTED`, `ACCEPTED`, `CANCELLED`, `JUDGING`, `CLOSED`, `PROCESSING`, `SELLER_DISPUTE` (from a secondary source).
 - `reason` values: `NONRECEIPT`, `ITEM_DAMAGED`, `MISSING_ITEM`, `DIFFERENT_COLOR`, `WRONG_SIZE`. The last two are deliberately used so the UI labels match the fixture; the real Shopee codes may differ.
 - `get_order_detail`: only some fields, and `ship_time` as the shipping-time field name.
 - Unknown orders produce an empty list, not an error.

@@ -1,4 +1,4 @@
-// Package tools membungkus tool agen (PRD §9.2). Slice 3a hanya berisi tool BACA: model memilih sendiri
+// Package tools membungkus tool agen. Slice 3a hanya berisi tool BACA: model memilih sendiri
 // yang mana dipanggil lewat function calling, dan tidak pernah diberi tool tulis (confirm, offer, dispute, upload).
 package tools
 

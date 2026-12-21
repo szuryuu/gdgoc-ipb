@@ -89,7 +89,7 @@ func sanitizeText(s string) string {
 }
 
 // validateObservation memeriksa skema: temuan tidak boleh kosong, tiap temuan wajib menyebut sumber
-// (PRD FR-06: temuan tanpa sumber ditolak), dan keyakinan 0-1.
+// (temuan tanpa sumber ditolak), dan keyakinan 0-1.
 func validateObservation(o rules.Observation) error {
 	if len(o.Findings) == 0 {
 		return fmt.Errorf("temuan kosong")
