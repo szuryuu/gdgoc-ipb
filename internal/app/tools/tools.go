@@ -12,6 +12,7 @@ import (
 
 	"returjaga/internal/app/orders"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/app/rules"
 )
 
 // Result adalah keluaran satu tool: ringkasan teks untuk model, plus (untuk gambar) media yang ikut dikirim.
@@ -34,9 +35,10 @@ type Tool struct {
 type CaseData struct {
 	Detail        returns.ReturnDetail
 	Order         orders.Order
-	Evidence      map[string][]byte // nama berkas bukti pembeli/seller -> isi
-	BuyerEvidence []returns.EvidenceFile
-	PackingVideo  string
+	Evidence      map[string][]byte      // label bukti netral -> isi
+	EvidenceMIME  map[string]string      // label bukti netral -> MIME
+	BuyerEvidence []returns.EvidenceFile // names are neutral labels
+	PackingVideo  string                 // neutral label
 	// OpenVideo uploads an already-fetched buyer/seller video to the model file service.
 	// It stays in the agent layer so this package remains read-only and provider-neutral.
 	OpenVideo func(ctx context.Context, name string) (Result, error)
@@ -70,8 +72,8 @@ func ForCase(d CaseData) []Tool {
 			Parameters:  obj(nil),
 			Call: func(ctx context.Context, args map[string]any) (Result, error) {
 				r := d.Detail
-				return Result{Text: fmt.Sprintf("return_sn %s, alasan %s, teks pembeli %q, barang %s (%d), nominal %d, status %s.",
-					r.ReturnSN, r.Reason, r.TextReason, itemName(r), itemPrice(r), r.RefundAmount, r.Status)}, nil
+				return Result{Text: fmt.Sprintf("return_sn %s, alasan %s, teks pembeli %q, barang %s (%s), nominal %s, status %s.",
+					r.ReturnSN, r.Reason, r.TextReason, itemName(r), rules.FormatRupiah(itemPrice(r)), rules.FormatRupiah(r.RefundAmount), r.Status)}, nil
 			},
 		},
 		{
@@ -85,8 +87,8 @@ func ForCase(d CaseData) []Tool {
 				for _, it := range o.ItemList {
 					items += it.ModelQuantityPurchased
 				}
-				return Result{Text: fmt.Sprintf("order_sn %s, %d barang, total %d, ongkir %d, dikirim (unix) %d.",
-					o.OrderSN, items, o.TotalAmount, o.ActualShippingFee, o.ShipTime)}, nil
+				return Result{Text: fmt.Sprintf("order_sn %s, %d barang, total %s, ongkir %s, dikirim (unix) %d.",
+					o.OrderSN, items, rules.FormatRupiah(o.TotalAmount), rules.FormatRupiah(o.ActualShippingFee), o.ShipTime)}, nil
 			},
 		},
 		{
@@ -127,7 +129,14 @@ func ForCase(d CaseData) []Tool {
 				if len(data) == 0 {
 					return Result{}, fmt.Errorf("isi berkas %s tidak bisa diambil", f.Name)
 				}
-				part := genai.NewFunctionResponsePartFromBytes(data, mime.TypeByExtension(path.Ext(f.Name)))
+				mediaType := d.EvidenceMIME[f.Name]
+				if mediaType == "" {
+					mediaType = mime.TypeByExtension(path.Ext(f.Name))
+				}
+				if mediaType == "" {
+					mediaType = "image/jpeg"
+				}
+				part := genai.NewFunctionResponsePartFromBytes(data, mediaType)
 				return Result{Text: fmt.Sprintf("Gambar %s dibuka.", f.Name), Parts: []*genai.FunctionResponsePart{part}}, nil
 			},
 		},

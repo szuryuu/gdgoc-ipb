@@ -35,7 +35,7 @@ On failure, `response` is absent and `error` is populated. `400 error_param` mea
 | `GET /media/{nama}.svg` | | sample image, unsigned (public CDN-like URL) |
 | `GET /healthz` | | `{"ok":true}` |
 
-**Return**: `return_sn`, `order_sn`, `reason`, `text_reason`, `image` (URL), `refund_amount`, `currency` (`IDR`), `create_time`, `update_time`, `due_date` (0 = no deadline), `status`, `user.username`, `item[]` (`name`, `item_price`, `amount`).
+**Return**: `return_sn`, `order_sn`, `reason`, `text_reason`, `image` (URL), `refund_amount`, `currency` (`IDR`), `create_time`, `update_time`, `due_date` (0 = no deadline), `status`, `user.username`, `item[]` (`name`, `item_price`, `amount`). If a `REQUESTED` return is read after `due_date`, the mock persists an automatic full acceptance and returns status `AUTO_ACCEPTED`; seller actions after that return `409 deadline_passed`.
 
 **ReturnDetail** adds `evidence[]`: `{ "name": "bottle.svg", "type": "image" }`. `name` is the file name in `seed/media/`, retrieved through `get_evidence_file`; `type` is `image` (photo) or `video`. For now, the seed contains only buyer photos; R-05 (package not received) intentionally has no evidence.
 

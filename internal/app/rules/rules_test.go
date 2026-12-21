@@ -60,6 +60,25 @@ func TestR1DamagedBuyerStrong(t *testing.T) {
 }
 
 // R2: MISSING_ITEM + seller kuat -> banding.
+func TestFormatRupiah(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   int64
+		want string
+	}{
+		{"empat puluh empat ribu tujuh ratus", 44700, "Rp44.700"},
+		{"satu juta lima ratus ribu", 1500000, "Rp1.500.000"},
+		{"nol", 0, "Rp0"},
+		{"negatif", -44700, "-Rp44.700"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := FormatRupiah(tc.in); got != tc.want {
+				t.Fatalf("FormatRupiah(%d) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestR2MissingItemSellerStrong(t *testing.T) {
 	// R2 hanya aktif bila video packing tersedia: tanpa video, banding MISSING_ITEM tidak ada bukti.
 	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1})
@@ -113,6 +132,15 @@ func TestR10MissingItemPerUnit(t *testing.T) {
 }
 
 // R11: MISSING_ITEM + qty 1 -> refund 30%.
+func TestPartialTitleFormatsRupiah(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "medium")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 149000, Qty: 1})
+	for _, option := range d.Options {
+		if option.Key == "partial" && option.Title != "Tawarkan refund Rp44.700" {
+			t.Fatalf("judul partial = %q, want pemisah ribuan", option.Title)
+		}
+	}
+}
+
 func TestR11MissingItem30Percent(t *testing.T) {
 	d := Evaluate(obs(0.9, finding("buyer", "medium")), Case{ReasonCode: "MISSING_ITEM", ItemPrice: 89000, Qty: 1})
 	assertDecision(t, "R11", d, "partial", "low")

@@ -11,8 +11,9 @@ import (
 
 // confirmedJSON adalah bentuk JSON catatan konfirmasi di mock.shop_state.
 type confirmedJSON struct {
-	K  string `json:"k"`
-	At int64  `json:"at"`
+	K    string `json:"k"`
+	At   int64  `json:"at"`
+	Auto bool   `json:"auto,omitempty"`
 }
 
 // offeredJSON adalah bentuk JSON catatan tawaran di mock.shop_state.
@@ -84,6 +85,7 @@ func (r *Registry) StoreFor(shopID string) *Store {
 // storeFor dipanggil dengan r.mu terkunci.
 func (r *Registry) storeFor(shopID string) *Store {
 	if s, ok := r.stores[shopID]; ok {
+		r.configureStore(shopID, s)
 		return s
 	}
 	s, err := Load(r.seed, r.now())
@@ -101,8 +103,25 @@ func (r *Registry) storeFor(shopID string) *Store {
 	if r.pool != nil && shopID != "" {
 		r.loadFromDB(shopID, s)
 	}
+	r.configureStore(shopID, s)
 	r.stores[shopID] = s
 	return s
+}
+
+func (r *Registry) configureStore(shopID string, s *Store) {
+	if s == nil {
+		return
+	}
+	s.now = r.now
+	if r.pool == nil || shopID == "" {
+		s.persistAutoAccept = nil
+		return
+	}
+	s.persistAutoAccept = func(returnSN string, at int64) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		return r.upsertAutoAcceptedEntry(ctx, shopID, returnSN, at)
+	}
 }
 
 // loadFromDB memuat state confirmed/offered dari mock.shop_state ke store s.
@@ -131,8 +150,12 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sn, c := range conf {
-		s.confirmed[sn] = confirmedReturn{idempotencyKey: c.K, at: c.At}
-		s.updateReturnStatus(sn, "ACCEPTED")
+		s.confirmed[sn] = confirmedReturn{idempotencyKey: c.K, at: c.At, auto: c.Auto}
+		if c.Auto {
+			s.updateReturnStatus(sn, "AUTO_ACCEPTED")
+		} else {
+			s.updateReturnStatus(sn, "ACCEPTED")
+		}
 	}
 	for sn, o := range off {
 		s.offered[sn] = offeredReturn{idempotencyKey: o.K, amount: o.Amt, at: o.At}
@@ -162,8 +185,20 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 // upsertConfirmedEntry atomically adds one confirmed entry to mock.shop_state.
 // Dipanggil saat s.mu terkunci (dari dalam ConfirmTx via commit func).
 func (r *Registry) upsertConfirmedEntry(ctx context.Context, shopID, returnSN, idempotencyKey string) error {
-	at := time.Now().Unix()
+	at := r.now().Unix()
 	entryJSON, _ := json.Marshal(confirmedJSON{K: idempotencyKey, At: at})
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO mock.shop_state (marketplace_shop_id, confirmed, offered)
+		VALUES ($1, jsonb_build_object($2::text, $3::jsonb), '{}'::jsonb)
+		ON CONFLICT (marketplace_shop_id) DO UPDATE
+			SET confirmed = mock.shop_state.confirmed || jsonb_build_object($2::text, $3::jsonb),
+				updated_at = now()
+	`, shopID, returnSN, entryJSON)
+	return err
+}
+
+func (r *Registry) upsertAutoAcceptedEntry(ctx context.Context, shopID, returnSN string, at int64) error {
+	entryJSON, _ := json.Marshal(confirmedJSON{K: "auto-" + returnSN, At: at, Auto: true})
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO mock.shop_state (marketplace_shop_id, confirmed, offered)
 		VALUES ($1, jsonb_build_object($2::text, $3::jsonb), '{}'::jsonb)

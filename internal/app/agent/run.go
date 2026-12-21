@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"mime"
 	"os"
 	"path"
 	"sort"
@@ -264,6 +265,8 @@ type caseData struct {
 	buyerVideoReady bool
 	packingVideo    string
 	videoNames      map[string]string // nama bukti video -> MIME type
+	evidenceLabels  map[string]string // nama asli -> label netral untuk model
+	labelEvidence   map[string]string // label netral -> nama asli
 	videoFiles      []string          // Files API names; always deleted after the run
 	frames          []videoFrame
 }
@@ -280,7 +283,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 	if err != nil {
 		return nil, fmt.Errorf("baca kasus: %w", err)
 	}
-	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, videoNames: map[string]string{}}
+	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, videoNames: map[string]string{}, evidenceLabels: map[string]string{}, labelEvidence: map[string]string{}}
 	// Legacy direct uploads use DEMO-; marketplace-created demo returns are intentionally read
 	// through the mock API like ordinary cases.
 	if strings.HasPrefix(c.ReturnSn, "DEMO-") && !strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
@@ -358,7 +361,46 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 			d.buyerEvidence = append(d.buyerEvidence, f)
 		}
 	}
+	assignEvidenceLabels(d)
 	return d, nil
+}
+
+// assignEvidenceLabels gives the model stable, neutral names while keeping original names server-side.
+func assignEvidenceLabels(d *caseData) {
+	if d.evidenceLabels == nil {
+		d.evidenceLabels = map[string]string{}
+	}
+	if d.labelEvidence == nil {
+		d.labelEvidence = map[string]string{}
+	}
+	imageNo, videoNo, otherNo := 0, 0, 0
+	for _, evidence := range d.detail.Evidence {
+		label := ""
+		switch {
+		case evidence.Type == "video" && evidence.Name == d.packingVideo:
+			label = "video packing"
+			if _, exists := d.labelEvidence[label]; exists {
+				label = fmt.Sprintf("video packing %d", videoNo+1)
+			}
+		case evidence.Type == "image":
+			imageNo++
+			label = fmt.Sprintf("foto pembeli %d", imageNo)
+		case evidence.Type == "video":
+			videoNo++
+			label = "video unboxing pembeli"
+			if videoNo > 1 {
+				label = fmt.Sprintf("video unboxing pembeli %d", videoNo)
+			}
+		default:
+			otherNo++
+			label = fmt.Sprintf("bukti pembeli %d", otherNo)
+		}
+		if _, exists := d.labelEvidence[label]; exists {
+			label = fmt.Sprintf("%s %d", label, otherNo+1)
+		}
+		d.evidenceLabels[evidence.Name] = label
+		d.labelEvidence[label] = evidence.Name
+	}
 }
 
 // fetchLocalDemoData keeps browser-created cases on the exact same analyzer path without
@@ -397,6 +439,7 @@ func (a *Analyzer) fetchLocalDemoData(r *runner, c store.Case, d *caseData) (*ca
 			d.buyerEvidence = append(d.buyerEvidence, f)
 		}
 	}
+	assignEvidenceLabels(d)
 	return d, nil
 }
 
@@ -478,17 +521,67 @@ func contentHash(d *caseData, model string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// originalEvidenceNames returns names that must never appear in model text.
+func originalEvidenceNames(d *caseData) []string {
+	names := make([]string, 0, len(d.detail.Evidence))
+	for _, evidence := range d.detail.Evidence {
+		names = append(names, evidence.Name)
+	}
+	return names
+}
+
+func fallbackObservation(d *caseData) rules.Observation {
+	findings := make([]rules.Finding, 0, 2)
+	if len(d.buyerEvidence) > 0 {
+		findings = append(findings, rules.Finding{Side: "neutral", Text: "Bukti pembeli tersedia untuk diperiksa.", Source: d.evidenceLabels[d.buyerEvidence[0].Name], Clarity: "low"})
+	}
+	if d.packingVideo != "" {
+		findings = append(findings, rules.Finding{Side: "neutral", Text: "Video packing tersedia untuk diperiksa.", Source: "video packing", Clarity: "low"})
+	}
+	if len(findings) == 0 {
+		findings = append(findings, rules.Finding{Side: "neutral", Text: "Data retur tersedia untuk diperiksa.", Source: "data retur", Clarity: "low"})
+	}
+	return rules.Observation{Findings: findings, Confidence: 0}
+}
+
 // --- pemeriksaan (tahap 2: loop tool model) ---
 
 func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.Observation, error) {
-	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: d.evidence, BuyerEvidence: d.buyerEvidence, PackingVideo: d.packingVideo,
-		OpenVideo: func(ctx context.Context, name string) (tools.Result, error) {
+	toolEvidence := make(map[string][]byte, len(d.evidenceLabels))
+	toolMIME := make(map[string]string, len(d.evidenceLabels))
+	toolBuyerEvidence := make([]returns.EvidenceFile, 0, len(d.buyerEvidence))
+	for _, evidence := range d.buyerEvidence {
+		label := d.evidenceLabels[evidence.Name]
+		if label == "" {
+			continue
+		}
+		copyEvidence := evidence
+		copyEvidence.Name = label
+		toolBuyerEvidence = append(toolBuyerEvidence, copyEvidence)
+		toolEvidence[label] = d.evidence[evidence.Name]
+		toolMIME[label] = d.videoNames[evidence.Name]
+		if toolMIME[label] == "" {
+			toolMIME[label] = mime.TypeByExtension(path.Ext(evidence.Name))
+		}
+	}
+	packingLabel := d.evidenceLabels[d.packingVideo]
+	if packingLabel != "" {
+		toolEvidence[packingLabel] = d.evidence[d.packingVideo]
+		toolMIME[packingLabel] = d.videoNames[d.packingVideo]
+	}
+	ts := tools.ForCase(tools.CaseData{Detail: d.detail, Order: d.order, Evidence: toolEvidence,
+		EvidenceMIME: toolMIME, BuyerEvidence: toolBuyerEvidence, PackingVideo: packingLabel,
+		OpenVideo: func(ctx context.Context, label string) (tools.Result, error) {
 			if a.Video == nil {
 				return tools.Result{}, fmt.Errorf("analisis video belum tersedia")
 			}
+			name, ok := d.labelEvidence[label]
+			if !ok {
+				return tools.Result{}, fmt.Errorf("label bukti %q tidak dikenal", label)
+			}
 			data, ok := d.evidence[name]
 			if !ok || len(data) == 0 {
-				return tools.Result{}, fmt.Errorf("isi video %s tidak bisa diambil", name)
+				return tools.Result{}, fmt.Errorf("isi bukti %s tidak bisa diambil", label)
 			}
 			sum := sha256.Sum256(data)
 			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], path.Ext(name))
@@ -562,26 +655,42 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		calls := functionCalls(resp)
 		if len(calls) == 0 {
 			text := responseText(resp)
-			obs, perr := parseObservation(text, d.videoReady())
+			filenameLeak := containsEvidenceFilename(text, originalEvidenceNames(d))
+			var obs rules.Observation
+			var perr error
+			if filenameLeak {
+				perr = evidenceFilenameError(text, originalEvidenceNames(d))
+			} else {
+				obs, perr = parseObservation(text, d.videoReady())
+			}
 			if perr == nil {
-				enforceEvidenceOwnership(&obs, buyerFiles)
-				dropUnknownEvidenceFindings(&obs, knownFiles)
+				translateObservationEvidence(&obs, d.labelEvidence, d.evidenceLabels, buyerFiles, knownFiles)
 				if validationRetry {
-					analyzeStep.Result = sp("Jawaban pertama tidak sesuai skema; jawaban kedua dipakai.")
+					analyzeStep.Result = sp("Jawaban pertama tidak sesuai; jawaban kedua dipakai.")
 				}
 				analyzeStep.Status = "done"
 				r.step(analyzeStep)
 				return obs, nil
 			}
 			if validationRetry {
+				if filenameLeak || strings.Contains(perr.Error(), "nama berkas") {
+					analyzeStep.Status = "done"
+					analyzeStep.Result = sp("Jawaban model menyebut nama berkas; dipakai temuan netral cadangan.")
+					r.step(analyzeStep)
+					return fallbackObservation(d), nil
+				}
 				analyzeStep.Status = "failed"
 				analyzeStep.Result = sp("Jawaban model tidak sesuai skema: " + perr.Error())
 				r.step(analyzeStep)
 				return rules.Observation{}, fmt.Errorf("skema tidak sah: %w", perr)
 			}
 			validationRetry = true
+			instruction := "Jawabanmu tidak sesuai skema yang diminta (" + perr.Error() + "). Perbaiki dan jawab ulang dengan JSON yang sah."
+			if filenameLeak {
+				instruction = "Jawabanmu tidak sah karena menyebut nama berkas atau pola nama berkas. Gunakan label netral dari tool, jangan menulis ekstensi berkas, lalu jawab ulang dengan JSON yang sah."
+			}
 			contents = append(contents, modelContent(resp),
-				&genai.Content{Role: "user", Parts: []*genai.Part{{Text: "Jawabanmu tidak sesuai skema yang diminta (" + perr.Error() + "). Perbaiki dan jawab ulang dengan JSON yang sah."}}})
+				&genai.Content{Role: "user", Parts: []*genai.Part{{Text: instruction}}})
 			continue
 		}
 
@@ -597,8 +706,10 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		for _, call := range calls {
 			// Lacak berkas bukti pembeli: pemilik ditentukan dari tool, bukan dari klasifikasi model.
 			if call.Name == "evidence.open_buyer_evidence" {
-				if name, _ := call.Args["name"].(string); name != "" {
-					buyerFiles[name] = true
+				if label, _ := call.Args["name"].(string); label != "" {
+					if name := d.labelEvidence[label]; name != "" {
+						buyerFiles[name] = true
+					}
 				}
 			}
 			t, ok := byName[call.Name]
@@ -825,9 +936,10 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 	}
 	req := explainRequest{
 		Option: dec.Option, Title: dec.Title, Amount: partialAmountOf(dec),
-		Case:     observeUserPrompt(d),
-		Findings: obs.Findings,
-		Price:    casePrice(d),
+		Case:          observeUserPrompt(d),
+		Findings:      obs.Findings,
+		Price:         casePrice(d),
+		EvidenceNames: originalEvidenceNames(d),
 	}
 	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: explainUserPrompt(req)}}}}
 	step := TraceStep{Round: 1, Stage: 3, Step: r.nextStep(3), Kind: "analyze", Attempt: r.attempt,
@@ -846,14 +958,30 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 		a.log().Warn("penjelasan model gagal, pakai template", "case", r.caseID, "err", err)
 		return templateExplanation(dec.Option, casePrice(d)), nil
 	}
-	var out explainResponse
-	if perr := json.Unmarshal([]byte(responseText(resp)), &out); perr != nil {
-		out = explainResponse{Option: "", Text: responseText(resp)}
-	}
-	if verr := validateExplanation(out, dec.Option, req); verr != nil {
+
+	out, verr := decodeExplanation(resp, dec.Option, req)
+	if verr != nil {
+		contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: []*genai.Part{{Text: "Jawabanmu tidak sah (" + verr.Error() + "). Jangan menulis nama berkas atau ekstensi berkas. Tulis ulang JSON sesuai aturan dan gunakan label bukti netral."}}})
+		step.Attempt = r.attempt + 1
+		retry, retryErr := a.callModel(r, cfg, contents, "explain", &step)
+		if retryErr == nil {
+			out, verr = decodeExplanation(retry, dec.Option, req)
+			if verr == nil {
+				step.Status = "done"
+				step.Result = sp("Jawaban pertama tidak sah; penjelasan kedua dipakai.")
+				step.Confidence = sp(dec.Confidence)
+				r.step(step)
+				return sanitizeText(out.Text), nil
+			}
+		} else if errors.Is(retryErr, ErrRetryExhausted) {
+			step.Status = "queued"
+			step.Result = sp("Penjelasan sementara tidak tersedia.")
+			r.step(step)
+			return "", retryErr
+		}
 		a.log().Warn("penjelasan model dibuang", "case", r.caseID, "err", verr)
 		step.Status = "done"
-		step.Result = sp("Penjelasan model tidak sesuai, dipakai teks baku.")
+		step.Result = sp("Penjelasan model tidak sesuai setelah satu ulang; dipakai teks baku.")
 		step.Confidence = sp(dec.Confidence)
 		r.step(step)
 		return templateExplanation(dec.Option, casePrice(d)), nil
@@ -863,6 +991,18 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 	step.Confidence = sp(dec.Confidence)
 	r.step(step)
 	return sanitizeText(out.Text), nil
+}
+
+func decodeExplanation(resp *genai.GenerateContentResponse, decided string, req explainRequest) (explainResponse, error) {
+	var out explainResponse
+	text := responseText(resp)
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		out = explainResponse{Text: text}
+	}
+	if err := validateExplanation(out, decided, req); err != nil {
+		return out, err
+	}
+	return out, nil
 }
 
 func casePrice(d *caseData) int64 {

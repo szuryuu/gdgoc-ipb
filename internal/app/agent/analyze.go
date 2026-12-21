@@ -230,7 +230,7 @@ func buyerEvidence(c store.Case, d *caseData, findings []rules.Finding) map[stri
 	if first == "" {
 		return nil
 	}
-	referenced := mentionsFile(findings, first)
+	referenced := mentionsFile(findings, d.evidenceLabels[first])
 	caption := ""
 	if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
 		caption = "Kata pembeli: " + rest

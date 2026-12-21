@@ -329,6 +329,8 @@ export const fixtureApi = {
     await guard();
     const c = findCase(id);
     if (!c) throw new ApiError('not_found', 'Kasus tidak ditemukan.', { status: 404 });
+    if (c.deadline_at && Date.parse(c.deadline_at) <= Date.now())
+      throw new ApiError('deadline_passed', 'Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.', { status: 409 });
     if (option === 'partial') {
       if (!Number.isInteger(amount) || amount < 1 || amount >= c.item.price)
         throw new ApiError('invalid_input', `Nominal harus antara Rp1 dan ${rp(c.item.price - 1)}.`, { status: 422, field: 'amount' });
@@ -364,6 +366,8 @@ export const fixtureApi = {
     const ap = approvals.get(approvalId);
     if (!ap || ap.used) throw new ApiError('approval_used', 'Persetujuan ini sudah dipakai.', { status: 409 });
     const c = findCase(ap.case_id);
+    if (c.deadline_at && Date.parse(c.deadline_at) <= Date.now())
+      throw new ApiError('deadline_passed', 'Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.', { status: 409 });
     if (consume('kedaluwarsa') || Date.parse(ap.expires_at) < Date.now()) {
       addAudit(ap, c, 'expired');
       decide(c, 'expired', `Persetujuan kedaluwarsa: ${optionName(ap)}`, { result_ringkas: 'Tidak ada yang dikirim ke marketplace.' });

@@ -14,6 +14,8 @@ const RESULT = {
 };
 
 // Detik frame ("0:14" -> 14) untuk posisi penanda lakban.
+const deadlinePassed = c => !!(c.deadline_at && timeLeft(c.deadline_at)?.over);
+
 const frameSec = t => {
   const p = String(t || '').split(':').map(Number);
   const s = p.length > 1 ? p[0] * 60 + p[1] : p[0];
@@ -26,7 +28,7 @@ function head(c) {
   const sub = c.status === 'appeal_in_progress' ? 'menunggu keputusan marketplace'
     : c.status === 'waiting_buyer' ? 'menunggu balasan pembeli'
     : c.status === 'done' ? 'kasus selesai'
-    : t && t.over ? 'retur disetujui otomatis'
+    : t && t.over ? 'waktu habis'
     : t && t.level === 'kritis' ? 'lewat ini, refund otomatis' : 'sisa waktu respons';
   return `<a class="back" href="#/antrean">${I('back')}Antrean retur</a>
   <div class="head"><div><h1>${esc(c.title)}</h1>
@@ -147,8 +149,8 @@ function mergeStep(steps, st) {
 export async function render(ctx, app) {
   app.classList.add('cpage');
   const id = ctx.params[0].toUpperCase();
-  let dock = null, unwatch = null, proses = null, steps = [], traceError = null, deepLinked = false;
-  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); });
+  let dock = null, unwatch = null, deadlineTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
+  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); clearTimeout(deadlineTimer); });
 
   async function loadTrace(c) {
     try { steps = (await ctx.api.getTrace(c.id, c)).steps; traceError = null; }
@@ -190,6 +192,13 @@ export async function render(ctx, app) {
   }
   let currentCase = null;
 
+  function scheduleDeadline(c) {
+    clearTimeout(deadlineTimer);
+    if (c.status !== 'needs_decision' || !c.deadline_at) return;
+    const delay = Date.parse(c.deadline_at) - Date.now();
+    if (delay > 0) deadlineTimer = setTimeout(() => load(true), delay + 20);
+  }
+
   function failedTitle(c) {
     const rounds = groupTrace(steps);
     const st = rounds[0].stages.find(x => x.status === 'failed');
@@ -227,17 +236,22 @@ export async function render(ctx, app) {
         <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button>
         <a class="btn" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">Unggah ulang video packing</a></div></div>`;
     } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
-      const countered = c.offer && c.offer.counter;
-      const list = countered ? counterOptions(c) : c.options;
-      const rec = (list.find(o => o.recommended) || {}).key;
-      const intro = countered
-        ? `<div class="verdict"><div class="k">Pembeli membalas</div><h2>Pembeli minta ${rp(c.offer.counter.amount)}</h2>
-            <p>Kamu menawarkan ${rp(c.offer.amount)} pada ${esc(fmtDate(c.offer.sent_at))}. Selisihnya ${rp(c.offer.counter.amount - c.offer.amount)}, jauh lebih kecil daripada nilai barang kalau banding ditolak.</p>
-            <div class="facts"><div><b>${rp(c.offer.amount)}</b>tawaranmu</div><div><b>${rp(c.offer.counter.amount)}</b>permintaan pembeli</div></div></div>`
-        : verdictCard(c);
-      const waiting = c.status === 'waiting_buyer'
-        ? `<div class="callout blue">${I('send')}<div><b>Tawaran ${rp(c.offer.amount)} sudah dikirim.</b> Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan.</div></div>` : '';
-      right = `${intro}${waiting}${c.status === 'needs_decision' ? options(list, rec) : ''}${historyList(c)}`;
+      if (c.status === 'needs_decision' && deadlinePassed(c)) {
+        right = `<div class="panel muted"><div class="k">Waktu habis</div><h2>Retur akan disetujui otomatis</h2>
+          <p>Batas waktu respons sudah lewat. Jangan kirim keputusan; sinkron berikutnya akan menampilkan hasil dari marketplace.</p></div>${historyList(c)}`;
+      } else {
+        const countered = c.offer && c.offer.counter;
+        const list = countered ? counterOptions(c) : c.options;
+        const rec = (list.find(o => o.recommended) || {}).key;
+        const intro = countered
+          ? `<div class="verdict"><div class="k">Pembeli membalas</div><h2>Pembeli minta ${rp(c.offer.counter.amount)}</h2>
+              <p>Kamu menawarkan ${rp(c.offer.amount)} pada ${esc(fmtDate(c.offer.sent_at))}. Selisihnya ${rp(c.offer.counter.amount - c.offer.amount)}, jauh lebih kecil daripada nilai barang kalau banding ditolak.</p>
+              <div class="facts"><div><b>${rp(c.offer.amount)}</b>tawaranmu</div><div><b>${rp(c.offer.counter.amount)}</b>permintaan pembeli</div></div></div>`
+          : verdictCard(c);
+        const waiting = c.status === 'waiting_buyer'
+          ? `<div class="callout blue">${I('send')}<div><b>Tawaran ${rp(c.offer.amount)} sudah dikirim.</b> Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan.</div></div>` : '';
+        right = `${intro}${waiting}${c.status === 'needs_decision' ? options(list, rec) : ''}${historyList(c)}`;
+      }
     } else if (c.status === 'appeal_in_progress') {
       const ap = c.appeal || {};
       right = `<div class="verdict"><div class="k">Status</div><h2>Banding sedang ditinjau</h2>
@@ -304,7 +318,7 @@ export async function render(ctx, app) {
     }
 
     // panel bawah
-    if (c.status === 'needs_decision') {
+    if (c.status === 'needs_decision' && !deadlinePassed(c)) {
       const countered = c.offer && c.offer.counter;
       const first = countered ? (c.suggestion && c.suggestion.option) || 'accept_offer' : (c.options.find(o => o.recommended) || c.options[0] || {}).key;
       if (first) dock.open(c, first);
@@ -317,6 +331,8 @@ export async function render(ctx, app) {
     } else {
       dock.hide();
     }
+
+    scheduleDeadline(c);
 
     // pemeriksaan berjalan: langkah baru masuk satu per satu
     if (c.status === 'checking') {

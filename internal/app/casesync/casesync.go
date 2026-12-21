@@ -167,9 +167,13 @@ func mapReturn(r returns.Return) mapped {
 		d := time.Unix(r.DueDate, 0).UTC()
 		m.deadline = &d
 	}
-	if r.Status == "ACCEPTED" {
+	if r.Status == "ACCEPTED" || r.Status == "AUTO_ACCEPTED" {
+		typ := "accepted"
+		if r.Status == "AUTO_ACCEPTED" {
+			typ = "auto_accepted"
+		}
 		m.outcome, _ = json.Marshal(map[string]any{
-			"type": "accepted", "amount": r.RefundAmount, "at": time.Unix(r.UpdateTime, 0).UTC().Format(time.RFC3339),
+			"type": typ, "amount": r.RefundAmount, "at": time.Unix(r.UpdateTime, 0).UTC().Format(time.RFC3339),
 		})
 	}
 	// Hasil banding dari marketplace tiruan (hanya demo): menang atau kalah menutup kasus.
@@ -195,7 +199,7 @@ func appStatus(mp string) string {
 	switch mp {
 	case "SELLER_DISPUTE", "JUDGING", "PROCESSING":
 		return "appeal_in_progress"
-	case "ACCEPTED", "CLOSED", "CANCELLED":
+	case "ACCEPTED", "AUTO_ACCEPTED", "CLOSED", "CANCELLED":
 		return "done"
 	default:
 		return "checking"
