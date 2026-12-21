@@ -1,65 +1,61 @@
 # Roadmap
 
-Hanya butir "Berikutnya" yang sudah diprioritaskan. Sisanya belum diurutkan.
+Only the prioritized items under "Next" are ordered. The rest is not yet ordered.
 
-## Selesai: G2 end-to-end (banding + paket bukti PDF)
+## Done: G2 end to end (dispute + evidence package PDF)
 
-**Dikerjakan 20 Des 2026.**
+**Completed 20 Dec 2026.**
 
-- **Paket bukti PDF** (`internal/app/media`): bahasa Indonesia, tanpa kata "agen"/"AI"; berisi ringkasan kasus, daftar temuan yang dikonfirmasi seller (kalimat + frame + detik + sumber video), alasan banding, kode persetujuan 8 karakter, tanggal dan waktu. Deterministik untuk input yang sama (hash stabil), semua gambar di-encode ulang ke JPEG, maksimal 5 MB, disajikan lewat `GET /api/cases/{id}/proof` (sesi pemilik kasus, header keamanan media).
-- **Persetujuan G2:** server memeriksa daftar frame yang dikonfirmasi (wajib ada, harus frame dari temuan kasus; selain itu 422). `payload_hash` mengikat alasan banding, daftar frame, dan `pdf_sha256` (hash isi PDF; kode persetujuan dicetak setelah hash dihitung, transformasi dua-pass deterministik). Saat approve, PDF dibangun ulang dari isi persetujuan: berkas di disk tidak bisa ditukar.
-- **Kirim:** `returns.dispute` lalu `returns.upload_proof` ke mock, keduanya HMAC + idempotency key; kalau langkah kedua gagal, rollback kedua endpoint sehingga retry tidak membuat banding ganda. Status kasus "Banding diproses", timeline tahap 5 (dua langkah tulis) dan 6 terisi, audit dan Riwayat mencatat semuanya.
-- **Mock:** `dispute`, `upload_proof`, dan `demo/set_dispute_result` dengan state persisten di `mock.shop_state`; hasil won/lost ditutup casesync menjadi Selesai (`appeal_won`/`appeal_lost`) plus entri Riwayat.
-- **Aturan:** pilihan banding hanya muncul bila ada temuan pendukung (R2/R5/R14); tanpa itu hanya terima dan refund sebagian.
-- **UI:** panel G2 dengan daftar frame (kotak centang "Sudah saya periksa", detik bisa diklik), tombol aktif hanya setelah semua dicentang, tautan "Lihat paket bukti (PDF)"; label "Segera" untuk banding dihapus, G3 tetap "Segera".
-
----
-
-## Berikutnya: toko demo per sesi
-
-**Masalah.** Semua sesi demo berbagi satu toko (`shop_demo_1`, konstanta `auth.DemoShopID`) dan satu set kasus. Keputusan satu pengunjung mengubah antrean pengunjung lain. Ini harus beres sebelum juri diberi akses.
-
-**Sasaran.** Tiap "Coba dengan toko contoh" membuat toko sendiri dengan 8 retur contoh sendiri. Tidak ada kasus, persetujuan, atau riwayat yang terlihat lintas sesi.
-
-**Sudah siap.**
-- `shop_id` ada di semua tabel (`sessions`, `cases`, `case_steps`, `approvals`, `audit_entries`, `uploads`, `telegram_links`) dan di semua kueri; handler selalu memakai `session.Shop.ID`.
-- Klien marketplace dibuat per toko lewat `casesync.Syncer.ReturnsFor(marketplace_shop_id)`, bukan satu klien global.
-- Nomor tampilan (R-01, R-02, ...) dihitung per toko (`shops.case_seq`); ada tes dua toko.
-
-**Yang perlu dikerjakan.**
-- `auth.LoginDemo`: buat toko `shop_demo_<acak>` dengan `marketplace_shop_id` unik per sesi; hapus `DemoShopID` dan `Deps.MarketplaceShopID` yang tunggal.
-- Mock: keadaan per `shop_id` (sekarang satu `state.Store` global dan `shop_id` pada request diabaikan). Seed dimuat saat toko itu pertama kali dipanggil.
-- Pembersihan: hapus toko demo beserta datanya (`ON DELETE CASCADE` sudah ada) saat sesinya kedaluwarsa; batasi jumlah toko demo aktif.
-- Batas laju `POST /api/session/demo` (`429 rate_limited`, sudah ada di kontrak).
-- Tes: dua sesi demo tidak saling melihat kasus, persetujuan, dan riwayat; `make reset-demo` tetap menghapus semuanya.
-
-## Catatan teknis: DB mock dan app berbagi skema yang sama
-
-**Situasi (dicatat 15 Des 2026).** Mock membaca dan menulis ke skema `mock` di database
-yang sama dengan aplikasi (`mock.shop_state`). Isolasi hanya berdasarkan skema, bukan role
-database atau koneksi terpisah. Mock menggunakan `DATABASE_URL` yang sama dengan app.
-
-**Risiko.** Kalau app mendapat bug SQL yang menulis ke `mock.*`, data mock bisa rusak.
-Sebaliknya, mock tidak punya akses ke tabel app (tidak ada impor `internal/app`), tapi
-kalau credential DB bocor, penyerang bisa membaca atau memodifikasi semua data.
-
-**Yang perlu dilakukan (setelah lomba).** Buat role Postgres terpisah:
-- `app_role`: akses baca/tulis ke skema `public` (tabel app).
-- `mock_role`: akses baca/tulis ke skema `mock` saja.
-Dua koneksi pool terpisah, dua variabel env terpisah (`APP_DATABASE_URL`, `MOCK_DATABASE_URL`).
+- **Evidence package PDF** (`internal/app/media`): Indonesian language, without the words "agen"/"AI"; contains a case summary, the seller-confirmed findings list (sentence + frame + timestamp + video source), dispute reason, 8-character approval code, date, and time. Deterministic for the same input (stable hash), all images re-encoded to JPEG, maximum 5 MB, served through `GET /api/cases/{id}/proof` (case-owner session, media security headers).
+- **G2 approval:** the server checks the confirmed frame list (required, and each frame must come from a case finding; otherwise 422). `payload_hash` binds the dispute reason, frame list, and `pdf_sha256` (PDF content hash; the approval code is printed after the hash is calculated, using a deterministic two-pass transformation). When approved, the PDF is rebuilt from the approval contents: the file on disk cannot be swapped.
+- **Send:** `returns.dispute` followed by `returns.upload_proof` to the mock, both with HMAC + idempotency key; if the second step fails, both endpoints are rolled back so a retry does not create a duplicate dispute. The case status is "Banding diproses" (dispute in progress), timeline stages 5 (two write steps) and 6 are populated, and audit plus decision history record everything.
+- **Mock:** `dispute`, `upload_proof`, and `demo/set_dispute_result` with state persisted in `mock.shop_state`; won/lost results close casesync as Selesai (done) (`appeal_won`/`appeal_lost`) plus a history entry.
+- **Rules:** the dispute option appears only when supporting findings exist (R2/R5/R14); otherwise only accept and partial refund are available.
+- **UI:** G2 panel with a frame list (checkbox "Sudah saya periksa" (I have checked it), clickable timestamps), button enabled only after all are checked, link "Lihat paket bukti (PDF)" (View evidence package (PDF)); the "Segera" (Coming soon) label was removed for dispute, while G3 remains "Segera".
 
 ---
 
-## Selesai: analisis video dan kasus uji mock (slice 3)
+## Next: demo shop per session
 
-- Gemini mengamati gambar/video; `GEMINI_VIDEO_MODEL` dapat dipisahkan dari model penjelasan. Aturan Go tetap menghitung saran dan keyakinan.
-- Video unboxing pembeli dan video packing seller dipisahkan di server, di-cache dari byte bukti, serta file Gemini dihapus setelah pemakaian.
-- FFmpeg mengekstrak frame privat; `GET /api/cases/{id}/media/{nama}` mendukung `Range` agar video bisa di-seek dan temuan dapat membuka detik terkait.
-- Saat `DEMO_MODE=true`, kasus uji dibuat terlebih dahulu lewat `POST /api/v2/demo/create_return` di marketplace mock yang bertanda tangan HMAC. App menyinkronkan hasilnya melalui API baca biasa; browser tidak pernah menulis database kasus langsung.
+**Problem.** All demo sessions share one shop (`shop_demo_1`, the `auth.DemoShopID` constant) and one set of cases. One visitor's decision changes another visitor's queue. This must be fixed before judges get access.
 
-## Sesudahnya (belum diurutkan)
+**Goal.** Each "Coba dengan toko contoh" (Try with a demo shop) creates its own shop with its own 8 sample returns. No case, approval, or history is visible across sessions.
 
-- Verifikasi bentuk mock terhadap `docs/shopee-returns-reference.md` (menunggu dari pemilik produk), lalu perbarui `docs/MOCK_API.md`.
-- Gerbang G3 lewat HTTP dan panggilan `accept_offer` ke mock; G1 dan G2 sudah jalan.
-- Google OAuth, hubungkan toko, notifikasi Telegram, penjadwal tenggat.
-- State machine retur dan webhook pada mock.
+**Ready.**
+- `shop_id` exists in all tables (`sessions`, `cases`, `case_steps`, `approvals`, `audit_entries`, `uploads`, `telegram_links`) and all queries; handlers always use `session.Shop.ID`.
+- The marketplace client is created per shop through `casesync.Syncer.ReturnsFor(marketplace_shop_id)`, not as one global client.
+- Display numbers (R-01, R-02, ...) are calculated per shop (`shops.case_seq`); there is a two-shop test.
+
+**Work remaining.**
+- `auth.LoginDemo`: create a shop `shop_demo_<random>` with a unique `marketplace_shop_id` per session; remove the single `DemoShopID` and `Deps.MarketplaceShopID`.
+- Mock: state per `shop_id` (currently one global `state.Store`, and `shop_id` in the request is ignored). Load the seed the first time that shop is called.
+- Cleanup: delete the demo shop and its data (`ON DELETE CASCADE` already exists) when its session expires; limit the number of active demo shops.
+- Rate-limit `POST /api/session/demo` (`429 rate_limited`, already in the contract).
+- Tests: two demo sessions must not see each other's cases, approvals, or history; `make reset-demo` must still delete everything.
+
+## Technical note: the mock and app share one DB schema
+
+**Situation (recorded 15 Dec 2026).** The mock reads and writes the `mock` schema in the same database as the app (`mock.shop_state`). Isolation is by schema only, not by database role or separate connection. The mock uses the same `DATABASE_URL` as the app.
+
+**Risk.** If the app gets an SQL bug that writes to `mock.*`, mock data can be damaged. Conversely, the mock has no access to app tables (it does not import `internal/app`), but if the database credential leaks, an attacker can read or modify all data.
+
+**Work to do (after the competition).** Create separate PostgreSQL roles:
+- `app_role`: read/write access to the `public` schema (app tables).
+- `mock_role`: read/write access to the `mock` schema only.
+Use two separate connection pools and two separate environment variables (`APP_DATABASE_URL`, `MOCK_DATABASE_URL`).
+
+---
+
+## Done: video analysis and mock test cases (slice 3)
+
+- Gemini observes images/video; `GEMINI_VIDEO_MODEL` can be separate from the explanation model. Go rules still compute the suggestion and confidence.
+- Buyer unboxing video and seller packing video are separated on the server, cached from evidence bytes, and Gemini files are deleted after use.
+- FFmpeg extracts private frames; `GET /api/cases/{id}/media/{nama}` supports `Range` so video can seek and findings can open the relevant timestamp.
+- When `DEMO_MODE=true`, test cases are first created through `POST /api/v2/demo/create_return` in the HMAC-signed mock marketplace. The app syncs the result through the normal read API; the browser never writes the case database directly.
+
+## After that (not yet ordered)
+
+- Verify the mock shape against `docs/shopee-returns-reference.md` (waiting for the product owner), then update `docs/MOCK_API.md`.
+- G3 through HTTP and an `accept_offer` call to the mock; G1 and G2 are done.
+- Google OAuth, shop connection, Telegram notifications, and deadline scheduler.
+- Return state machine and webhook in the mock.
