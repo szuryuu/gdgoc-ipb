@@ -84,7 +84,7 @@ func newEnvSeed(t *testing.T, mode string, seedJSON []byte) *env {
 func (e *env) do(method, path string, cookies []*http.Cookie, xhr bool) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	if xhr {
-		req.Header.Set("X-Requested-With", "returjaga")
+		req.Header.Set("X-Requested-With", "clockwork")
 	}
 	for _, c := range cookies {
 		req.AddCookie(c)
@@ -212,7 +212,7 @@ func TestIndexModeAndStatic(t *testing.T) {
 	e := newEnv(t, "http")
 	rec := e.do("GET", "/", nil, false)
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, `<meta name="returjaga-api" content="http">`) || strings.Contains(body, `content="fixture"`) {
+	if rec.Code != 200 || !strings.Contains(body, `<meta name="clockwork-api" content="http">`) || strings.Contains(body, `content="fixture"`) {
 		t.Fatalf("mode http: meta tidak diganti (%d)", rec.Code)
 	}
 	if !strings.Contains(body, "<title>"+brand.ProductName+"</title>") || strings.Contains(body, "fonts.googleapis.com") {
@@ -276,6 +276,21 @@ func TestSessionUnauthenticated(t *testing.T) {
 	errorShape(t, e.do("GET", "/api/session", nil, false), 401, "unauthenticated")
 	// cookie ngawur tidak dianggap sesi
 	errorShape(t, e.do("GET", "/api/session", []*http.Cookie{{Name: "rj_session", Value: "palsu"}}, false), 401, "unauthenticated")
+}
+
+// TestCapabilitiesGoogleLogin: OAuth Google belum diimplementasikan, jadi /api/capabilities wajib
+// melaporkan google_login=false; halaman masuk memakainya untuk menonaktifkan tombol Google + chip "Segera".
+// Saat OAuth selesai: hapus "google_login" dari notImplemented di httpapi.go, dan ubah ekspektasi di bawah.
+func TestCapabilitiesGoogleLogin(t *testing.T) {
+	e := newEnv(t, "http")
+	rec := e.do("GET", "/api/capabilities", nil, false)
+	if rec.Code != 200 {
+		t.Fatalf("capabilities: %d %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if v, ok := body["google_login"].(bool); !ok || v {
+		t.Fatalf("google_login wajib false selama OAuth belum ada: %v", body["google_login"])
+	}
 }
 
 func TestPostNeedsXRequestedWith(t *testing.T) {
@@ -378,7 +393,7 @@ func TestSecureCookieFollowsConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest("POST", "/api/session/demo", nil)
-	req.Header.Set("X-Requested-With", "returjaga")
+	req.Header.Set("X-Requested-With", "clockwork")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if c := rec.Result().Cookies(); len(c) != 1 || !c[0].Secure {
@@ -566,12 +581,10 @@ func TestTraceEventsAndRecheckRoutes(t *testing.T) {
 	}
 }
 
-func TestGoogleStartRedirectsToLoginError(t *testing.T) {
+func TestGoogleStartNotImplemented(t *testing.T) {
 	e := newEnv(t, "http")
-	rec := e.do("GET", "/auth/google/start", nil, false)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/#/masuk?error=server_error" {
-		t.Fatalf("%d %q", rec.Code, rec.Header().Get("Location"))
-	}
+	// OAuth belum diimplementasikan: 501 kontrak, sama dengan rute belum-ada lain (google_login=false).
+	errorShape(t, e.do("GET", "/auth/google/start", e.login(t), false), 501, "not_implemented")
 }
 
 func TestCaseThumb(t *testing.T) {
@@ -594,6 +607,37 @@ func TestCaseThumb(t *testing.T) {
 		t.Fatal(err)
 	}
 	errorShape(t, e.do("GET", "/api/cases/R-01/thumb", cookies, false), 404, "not_found")
+}
+
+// URL thumb di database disambungkan ke MARKETPLACE_BASE_URL (path relatif maupun absolut);
+// URL dengan host asing tetap ditolak tanpa diikuti.
+func TestCaseThumbResolvesAgainstMarketplaceBase(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false) // sinkron
+	shopID := e.shopID(t, cookies)
+
+	base := e.mock.URL // marketplace tiruan tempat /media/bottle.svg disajikan
+	for _, tc := range []struct {
+		name, thumb string
+		want        int
+	}{
+		{"path absolut relatif disambung", "/media/bottle.svg", 200},
+		{"URL absolut ke marketplace dibiarkan", base + "/media/bottle.svg", 200},
+		{"path relatif tanpa garis miring disambung", "media/bottle.svg", 200},
+		{"host asing ditolak", "http://169.254.169.254/latest/meta-data", 404},
+		{"host berbeda ditolak", "http://evil.invalid/media/bottle.svg", 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := e.pool.Exec(context.Background(), `UPDATE cases SET thumb_url = $1 WHERE shop_id = $2 AND id = 'R-01'`, tc.thumb, shopID); err != nil {
+				t.Fatal(err)
+			}
+			rec := e.do("GET", "/api/cases/R-01/thumb", cookies, false)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, tc.want, rec.Body)
+			}
+		})
+	}
 }
 
 // Retur tanpa gambar di marketplace: thumb harus null (bukan string kosong), dan rutenya 404.

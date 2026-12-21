@@ -204,8 +204,8 @@ function applyApproval(ap, c) {
 export const fixtureApi = {
   mode: 'fixture',
 
-  // Di mode fixture semua fitur aktif.
-  capabilities: async () => ({ connect: true, telegram: true, approvals: true, history: true, upload: true, test_cases: false }),
+  // Di mode fixture semua fitur aktif, kecuali google_login (OAuth Google belum ada; sama dengan backend http).
+  capabilities: async () => ({ google_login: false, connect: true, telegram: true, approvals: true, history: true, upload: true, test_cases: false }),
 
   async session() {
     await latency();
