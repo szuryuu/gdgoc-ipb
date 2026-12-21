@@ -99,13 +99,13 @@ export function updateHeader(path = '') {
     tg.removeAttribute('href');
     tg.setAttribute('aria-disabled', 'true');
     tg.className = 'tg off';
-    tg.innerHTML = `${I('send')}Hubungkan Telegram<span class="soon">Segera</span>`;
+    tg.innerHTML = `${I('send')}<span class="tg__label">Hubungkan Telegram</span><span class="soon">Segera</span>`;
   } else {
     tg.hidden = false;
     tg.setAttribute('href', '#/telegram');
     tg.removeAttribute('aria-disabled');
     tg.className = 'tg' + (s.telegram.connected ? '' : ' off');
-    tg.innerHTML = s.telegram.connected ? '<span class="dot"></span>Notifikasi Telegram aktif' : `${I('send')}Hubungkan Telegram`;
+    tg.innerHTML = s.telegram.connected ? '<span class="dot"></span><span class="tg__label">Notifikasi Telegram aktif</span>' : `${I('send')}<span class="tg__label">Hubungkan Telegram</span>`;
   }
 
   // Telegram menu item

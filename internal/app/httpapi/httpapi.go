@@ -32,7 +32,11 @@ func init() {
 }
 
 // indexMeta adalah penanda mode API pada web/index.html; New menggantinya sesuai Deps.WebAPIMode.
-const indexMeta = `<meta name="returjaga-api" content="fixture">`
+// Nama meta harus sama dengan pemilih di web/js/api.js dan tag bawaan di web/index.html.
+const indexMeta = `<meta name="clockwork-api" content="fixture">`
+
+// xRequestedWith adalah nilai header anti-CSRF yang dikirim web (web/js/api-http.js) dan diverifikasi di sini.
+const xRequestedWith = "clockwork"
 
 type Deps struct {
 	Static             fs.FS // berisi index.html di akarnya
@@ -105,7 +109,7 @@ func New(d Deps) (http.Handler, error) {
 		Deps:   d,
 		auth:   &auth.Manager{Pool: d.Pool, Secret: []byte(d.SessionSecret), Secure: d.SecureCookies, Now: d.Now},
 		syncer: &casesync.Syncer{Pool: d.Pool, ReturnsFor: d.ReturnsFor, Now: d.Now},
-		index:  bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="returjaga-api" content="`+d.WebAPIMode+`">`), 1),
+		index:  bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="clockwork-api" content="`+d.WebAPIMode+`">`), 1),
 	}
 
 	mux := http.NewServeMux()
@@ -118,10 +122,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("GET /api/session", s.getSession)
 	mux.HandleFunc("POST /api/session/demo", s.demoLogin)
 	mux.HandleFunc("POST /api/session/logout", s.logout)
-	mux.HandleFunc("GET /auth/google/start", func(w http.ResponseWriter, r *http.Request) {
-		// Google OAuth belum ada. Kontrak: kegagalan masuk kembali ke halaman masuk dengan ?error=server_error.
-		http.Redirect(w, r, "/#/masuk?error=server_error", http.StatusFound)
-	})
+	// GET /auth/google/start belum ada: ada di notImplemented (501) sampai OAuth Google terdaftar di sini.
 
 	mux.Handle("GET /api/cases", s.authed(s.listCases))
 	mux.Handle("GET /api/cases/{id}", s.authed(s.getCase))
@@ -180,14 +181,14 @@ func (s *server) serveIndex(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(s.index)
 }
 
-// requireXHR: semua permintaan pengubah ke /api/ wajib membawa X-Requested-With: returjaga. Form lintas-situs
+// requireXHR: semua permintaan pengubah ke /api/ wajib membawa X-Requested-With: clockwork. Form lintas-situs
 // tidak bisa menambahkan header itu tanpa preflight CORS, jadi ini menutup CSRF bersama SameSite=Lax pada cookie.
 func requireXHR(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 		default:
-			if strings.HasPrefix(r.URL.Path, "/api/") && r.Header.Get("X-Requested-With") != "returjaga" {
+			if strings.HasPrefix(r.URL.Path, "/api/") && r.Header.Get("X-Requested-With") != xRequestedWith {
 				// "forbidden" tidak ada di tabel error docs/API.md; antarmuka menampilkannya sebagai galat umum.
 				writeError(w, http.StatusForbidden, "forbidden", "Akses ditolak. Muat ulang halaman, lalu coba lagi.", false)
 				return
@@ -214,6 +215,12 @@ func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.Session)
 }
 
 func (s *server) serverError(w http.ResponseWriter, what string, err error) {
+	if errors.Is(err, context.Canceled) {
+		// Klien memutuskan koneksi (pindah halaman atau menutup tab) di tengah request:
+		// bukan kesalahan server, jadi bukan error di log.
+		s.Log.Debug(what, "err", err)
+		return
+	}
 	s.Log.Error(what, "err", err)
 	writeError(w, http.StatusInternalServerError, "server_error", "Ada gangguan sementara. Coba lagi.", true)
 }
@@ -239,18 +246,20 @@ func writeError(w http.ResponseWriter, status int, code, msg string, retryable b
 // Satu tempat untuk semua; saat slice mengimplementasikan suatu fitur, hapus rute-rutenya dari sini
 // dan daftarkan handler sungguhan. Endpoint GET /api/capabilities membaca map ini.
 var featureRoutes = map[string][]string{
-	"connect":    {"POST /api/shop/connect", "POST /api/shop/disconnect"},
-	"telegram":   {"POST /api/telegram/link", "GET /api/telegram/status"},
-	"approvals":  {"POST /api/cases/{id}/approvals", "POST /api/approvals/{id}/approve", "POST /api/approvals/{id}/cancel"},
-	"history":    {"GET /api/audit"},
-	"upload":     {"POST /api/uploads"},
-	"test_cases": {"POST /api/test-cases"},
+	"google_login": {"GET /auth/google/start"},
+	"connect":      {"POST /api/shop/connect", "POST /api/shop/disconnect"},
+	"telegram":     {"POST /api/telegram/link", "GET /api/telegram/status"},
+	"approvals":    {"POST /api/cases/{id}/approvals", "POST /api/approvals/{id}/approve", "POST /api/approvals/{id}/cancel"},
+	"history":      {"GET /api/audit"},
+	"upload":       {"POST /api/uploads"},
+	"test_cases":   {"POST /api/test-cases"},
 }
 
 // notImplemented: rute yang belum punya handler sungguhan.
 // Slice 4 mengimplementasikan approvals dan history; keduanya dihapus dari sini.
 var notImplemented = func() []string {
-	order := []string{"connect", "telegram", "upload"} // approvals dan history sudah ada
+	// google_login: hapus dari sini (satu baris) begitu OAuth Google sungguhan terdaftar di mux.
+	order := []string{"google_login", "connect", "telegram", "upload"} // approvals dan history sudah ada
 	seen := make(map[string]bool)
 	var routes []string
 	for _, k := range order {

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Bangun layar ReturJaga di design/screens/ (--in components-returjaga.figcraft).
+"""Bangun layar Clockwork di design/screens/ (--in components-clockwork.figcraft).
 Tahap v3 (prompt v3 §4): S1 Antrean, S3-viewport, S7 Masuk, S8a/S8b Hubungkan toko, M3 Menu akun.
 S2 dan S3 (penuh) ikut dibangun ulang karena memakai kerangka kasus yang sama dengan S3-viewport; ditinjau di tahap berikutnya.
 S4–S6, S7m, M1, M2 belum dibuat (menunggu persetujuan).
 Semua Button, StatusBadge, Countdown, AppHeader, CaseHero, CaseRow, InstallCard, EvidencePair, VerdictBar, OptionRow, FindingItem,
 ProcessSummary, ApprovalPanel v3, GoogleButton, MarketplaceCard, AccountMenu adalah INSTANCE komponen, bukan gambar ulang.
-Tata letak dan teks mengikuti design/references/returjaga-prototipe.html (kontainer 1376 px, isi 1312 px; antrean 1200 px).
+Tata letak dan teks mengikuti design/references/prototipe/index.html (kontainer 1376 px, isi 1312 px; antrean 1200 px).
 Jalankan:  python3 design/tools/gen_screens.py s1 s3v s7 s8a s8b m3     (tanpa argumen: semua yang ada)
 """
 import os, subprocess, sys
@@ -16,7 +16,7 @@ from comp import *
 import proses_data as PD
 from proses_ui import proses_list
 
-BASE = os.path.join(DESIGN, "components-returjaga.figcraft")
+BASE = os.path.join(DESIGN, "components-clockwork.figcraft")
 SCR = os.path.join(DESIGN, "screens")
 os.makedirs(SCR, exist_ok=True)
 PAGE_MAX = 1376   # lebar kontainer maksimal; padding 32 -> isi 1312 px (antrean: 1200 px)
@@ -281,7 +281,7 @@ def demo_gambar(name, icon_name, caption, ref):
 def s7():
     s = Screen("s7", "S7 Masuk", "s7-masuk")
     b = s.b
-    LEGAL = ("Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi ReturJaga. "
+    LEGAL = ("Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi Clockwork. "
              "Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.")
     kartu = F("Contoh", [
         F("Pasangan", [demo_gambar("Foto", "image", "Foto dari pembeli", False),
@@ -289,7 +289,7 @@ def s7():
                          pad=[SP["1"], SP["3"], SP["1"], SP["3"]], fill=C["n0"], stroke=C["n200"], radius=R["pill"], sh="hug", sv="hug"),
                        demo_gambar("Video", "video", "Video packing, detik 0:14", True)],
           layout="horizontal", gap=SP["3"], cross="center", w=512, h=180, sh="fill", sv="hug"),
-        F("Saran", [F("SaranTeks", [T("SaranLabel", "Saran ReturJaga", TEXT["xs"], W_REG, C["n600"]), T("SaranJudul", "Ajukan banding", TEXT["md"], W_SEMI, C["n900"])],
+        F("Saran", [F("SaranTeks", [T("SaranLabel", "Saran Clockwork", TEXT["xs"], W_REG, C["n600"]), T("SaranJudul", "Ajukan banding", TEXT["md"], W_SEMI, C["n900"])],
                       layout="vertical", gap=0), F("SlotAjukan", layout="horizontal", w=140, h=40, sh="hug", sv="hug")],
           layout="horizontal", main="spaceBetween", cross="center", pad=[SP["4"], 0, 0, 0], w=512, h=60, sh="fill", sv="hug", **side(top=1))],
         layout="vertical", gap=SP["4"], pad=SP["6"], fill=C["n0"], stroke=C["n200"], radius=R["md"], w=560, h=300, sh="fixed", sv="hug")
@@ -298,7 +298,7 @@ def s7():
         F("Tengah", [F("Judul", [T("H2a", "Pembeli bilang tutupnya tidak ada.", TEXT["2xl"], W_SEMI, C["n900"], wrap=True),
                                  T("H2b", "Video packing-mu bilang lain.", TEXT["2xl"], W_SEMI, C["n600"], wrap=True)], layout="vertical", gap=0, w=560, h=80, sh="fixed", sv="hug"),
                      kartu], layout="vertical", gap=SP["6"], w=560, h=420, sh="hug", sv="hug"),
-        T("Penutup", "ReturJaga menyiapkan jawaban retur dan buktinya. Tidak ada yang dikirim ke marketplace sebelum kamu menekan tombolnya.", TEXT["sm"], W_REG, C["n600"], w=520)],
+        T("Penutup", "Clockwork menyiapkan jawaban retur dan buktinya. Tidak ada yang dikirim ke marketplace sebelum kamu menekan tombolnya.", TEXT["sm"], W_REG, C["n600"], w=520)],
         layout="vertical", main="spaceBetween", pad=SP["12"], fill=C["n100"], w=754, h=900, sh="fixed", sv="fill")
     kolom = F("Kolom", [
         F("BrandWrap", [brand("BrandKanan")], layout="vertical", pad=[0, 0, SP["8"], 0], sh="fill", sv="hug", w=400, h=60),
@@ -337,7 +337,7 @@ def s8(connected):
         F("Atas", [brand("BrandAtas"), T("Langkah", "Langkah 2 dari 3", TEXT["sm"], W_REG, C["n600"])], layout="horizontal", main="spaceBetween", cross="center",
           pad=[0, 0, SP["12"], 0], w=600, h=76, sh="fill", sv="hug"),
         T("Judul", "Hubungkan tokomu", TEXT["2xl"], W_SEMI, C["n900"], wrap=True, align="center"),
-        F("KetWrap", [T("Ket", "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
+        F("KetWrap", [T("Ket", "Clockwork membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
                         TEXT["md"], W_REG, C["n600"], wrap=True, align="center")], layout="vertical", pad=[SP["2"], 0, SP["6"], 0], w=600, h=90, sh="fill", sv="hug"),
         slot("SlotKartu", 600, 360)],
         layout="vertical", pad=[SP["12"], SP["8"], SP["12"], SP["8"]], w=664, h=700, sh="fixed", sv="hug")   # kolom satu tugas: isi maksimal 600 px, di tengah (DESIGN.md #17)

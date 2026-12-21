@@ -1,40 +1,49 @@
-# Berkontribusi
+# Contributing
 
-Dua orang, satu repo. Aturan ini ada supaya riwayat git bisa dibaca dan `main` selalu bisa dijalankan.
+Two people, one repository. These rules keep the Git history readable and keep `main` runnable.
 
-## Sebelum commit
+## Setup
 
-```bash
-make lint    # go vet, gofmt, tokens.css sesuai tokens.json, app.css tanpa warna heks
-make test    # menyalakan Postgres lalu go test ./... (tes DB wajib jalan)
-make test-web # uji logika linimasa Proses dan bahasa seller (node --test web/test)
-make secrets # setelah git add: pindai rahasia di isi index
-```
+See [Development](DEVELOPMENT.md) for environment setup and tooling.
 
-Jangan commit `.env`, `var/`, atau berkas rahasia apa pun. `.env.example` tidak boleh berisi nilai rahasia. Jalankan `make secrets` (`scripts/secret-scan.sh`) setelah `git add` dan sebelum `git commit`. Skrip memindai isi index untuk kunci API (`AIza...`), token GitHub (`ghp_...`, `github_pat_...`), kunci privat (`BEGIN ... PRIVATE KEY`), token bot Telegram, nama berkas berbahaya (`.env`, `*.pem`, `id_rsa`), dan nilai asli rahasia dari `.env` (hanya nama variabelnya yang dicetak). Temuan di pemeriksaan 1-3 membuat skrip gagal (exit 1); pemeriksaan 4 hanya daftar penugasan literal untuk ditinjau. Berkas biner tidak dipindai.
+## Before submitting
 
-Untuk UI, ikuti `AGENTS.md` dan `design/DESIGN.md`. Semua warna, font, ukuran, dan radius berasal dari `design/tokens.json`; nilai baru ditambahkan di sana lalu `make tokens`.
+1. Run `make lint` to run `go vet`, check `gofmt`, and verify `tokens.css` against `tokens.json`.
+2. Run `make test` to start PostgreSQL and run `go test ./...`; database tests must run.
+3. Run `make test-web` to test Process timeline logic and seller language (`node --test web/test`).
+4. Stage the intended changes, then run `make secrets` to scan the Git index.
+5. Do not commit `.env`, `var/`, or any secrets. `.env.example` must not contain secret values.
+6. For UI changes, follow `AGENTS.md` and `design/DESIGN.md`. All colors, fonts, sizes, and radii come from `design/tokens.json`; add new values there, then run `make tokens`.
 
-## Pesan commit
+## Project design principles
 
-[Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), **bahasa Inggris**.
+- **Rules decide; the model observes.** Go rules calculate the options and amounts; the model observes evidence and writes explanations.
+- **Approval gates protect marketplace writes.** No marketplace write occurs without a verified, single-use approval token bound to the approved payload.
+- **Synthetic data only.** Demo shops, buyers, orders, and return cases are fictional; do not add real personal data.
+- **The web UI has no build step.** The frontend is vanilla JavaScript served from the Go application.
+- **Design tokens are the source of visual values.** Reuse `design/tokens.json` and its generated `web/css/tokens.css` instead of adding ad hoc values.
+- **Tests stay next to the code.** Go tests live with their packages, and web tests live under `web/test`.
+
+## Commit messages
+
+[Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), **in English**.
 
 ```
 type(scope): subject
 
-body (opsional)
+body (optional)
 
 Refs: ...
 ```
 
 - **type:** `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`.
-- **scope** (opsional): `app`, `mock`, `web`, `db`, `design`, `deploy`, `docs`, `api` (kontrak di `docs/API.md`).
-- **subject:** kalimat perintah (imperative), diawali huruf kecil, tanpa titik di akhir, maksimal 72 karakter.
-- **body** (bila perlu): bungkus di 72 karakter; jelaskan apa dan kenapa, bukan bagaimana. Tindak lanjut ditulis sebagai baris `Refs:`, bukan kalimat TODO.
-- **Satu perubahan logis per commit.** Tidak ada "update files", "wip", atau "misc".
-- Perubahan yang merusak kompatibilitas: tambahkan `!` setelah scope (`feat(app)!: ...`) dan jelaskan di body dengan `BREAKING CHANGE:`.
+- **scope** (optional): `app`, `mock`, `web`, `db`, `design`, `deploy`, `docs`, `api` (the contract in `docs/API.md`).
+- **subject:** imperative sentence, starts with a lowercase letter, no period at the end, maximum 72 characters.
+- **body** (when needed): wrap at 72 characters; explain what and why, not how. Put follow-up work on a `Refs:` line, not in a TODO sentence.
+- **One logical change per commit.** Do not use "update files", "wip", or "misc".
+- For breaking compatibility changes, add `!` after the scope (`feat(app)!: ...`) and explain it in the body with `BREAKING CHANGE:`.
 
-Contoh:
+Examples:
 
 ```
 feat(app): verify approval token before marketplace writes
@@ -43,10 +52,14 @@ docs: add per-session demo shop to roadmap
 test(db): cover concurrent token consumption
 ```
 
-## Alur cabang
+## Pull request process
 
-- `main` selalu bisa dijalankan dan lolos `make lint` dan `make test`. Tidak ada commit langsung ke `main` setelah riwayat awal.
-- Kerjakan di cabang `feat/<scope>-<deskripsi-singkat>` atau `fix/<scope>-<deskripsi-singkat>`, misalnya `feat/app-demo-shop-per-session` atau `fix/web-queue-checking-text`.
-- Buka pull request ke `main`. Pemilik repo yang menyetujui dan melakukan merge.
-- Merge dengan **squash**; judul PR menjadi pesan commit dan harus mengikuti aturan di atas.
-- Jangan force-push ke `main` dan jangan menulis ulang riwayat yang sudah di-push.
+- `main` must remain runnable and pass `make lint` and `make test`. Do not commit directly to `main` after the initial history.
+- Work on a branch named `feat/<scope>-<short-description>` or `fix/<scope>-<short-description>`, for example `feat/app-demo-shop-per-session` or `fix/web-queue-checking-text`.
+- Open a pull request to `main`. The repository owner reviews and merges it.
+- Merge with **squash**; the PR title becomes the commit message and must follow the rules above.
+- Do not force-push to `main` or rewrite history that has already been pushed.
+
+## License
+
+MIT — see [LICENSE](../LICENSE).

@@ -132,7 +132,7 @@
           {
            "type": "text",
            "name": "NamaBrand",
-           "text": "ReturJaga",
+           "text": "Clockwork",
            "props": {
             "fontFamily": "Plus Jakarta Sans",
             "fontSize": 20,
@@ -192,7 +192,7 @@
         {
          "type": "text",
          "name": "Ket",
-         "text": "ReturJaga membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
+         "text": "Clockwork membaca retur yang masuk ke tokomu dan menyiapkan jawabannya. Jawaban baru dikirim ke marketplace setelah kamu menyetujuinya.",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 16,

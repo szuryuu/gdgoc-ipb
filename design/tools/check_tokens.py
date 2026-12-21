@@ -53,7 +53,7 @@ def audit(path):
     bad = collections.defaultdict(list)
     seen = collections.defaultdict(set)
     nodes = {int(k): v for k, v in doc["nodes"].items()}
-    # aturan mono berlaku untuk halaman ReturJaga (halaman terakhir), bukan katalog dasar (LogEntry dkk.); katalog dasar diaudit penuh sendiri
+    # aturan mono berlaku untuk halaman Clockwork (halaman terakhir), bukan katalog dasar (LogEntry dkk.); katalog dasar diaudit penuh sendiri
     scope = None
     if os.path.basename(path) != "components.figcraft":
         scope, stack = set(), [doc["pages"][-1]]
@@ -75,7 +75,7 @@ def audit(path):
             if st["font_family"] not in FAMILIES: bad["font"].append((name, st["font_family"]))
             if st["font_size"] not in SIZES: bad["ukuran teks"].append((name, st["font_size"]))
             if st["font_style"] not in STYLES: bad["bobot"].append((name, st["font_style"]))
-            if st["font_family"] == MONO and scope is not None and i in scope:   # katalog dasar (scope None): LogEntry dkk. tidak kena aturan mono ReturJaga
+            if st["font_family"] == MONO and scope is not None and i in scope:   # katalog dasar (scope None): LogEntry dkk. tidak kena aturan mono Clockwork
                 ch = n.get("characters", "")
                 if st["font_size"] == TEXT["xs"]:
                     if not MONO_SMALL.search(ch): bad["mono 12 px di luar kode kecil"].append((name, ch[:30]))
@@ -310,7 +310,7 @@ if __name__ == "__main__":
             hits, codes = copy_check(js); total += len(hits) + len(codes)
             print(f"   kata terlarang: {len(hits)}" + (f" -> {hits[:8]}" if hits else ""))
             print(f"   kode kasus (R-0x) di luar baris info: {len(codes)}" + (f" -> {codes[:8]}" if codes else ""))
-        if os.path.basename(p) == "components-returjaga.figcraft":
+        if os.path.basename(p) == "components-clockwork.figcraft":
             cc = catalog_checks(p); total += sum(len(v) for v in cc.values())
             print("   katalog:", cc or "merah di header hanya UrgentAlert; Toko contoh netral; tidak ada logo digambar selain G Google resmi")
         if "/screens/" in p:

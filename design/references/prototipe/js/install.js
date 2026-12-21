@@ -5,7 +5,7 @@ let deferred = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
 addEventListener('appinstalled', () => { deferred = null; install.dismiss(); });
 
-const KEY = 'returjaga.install.dismissed';
+const KEY = 'clockwork.install.dismissed';
 const read = () => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
 
 export const install = {
@@ -21,7 +21,7 @@ export const install = {
       return r.outcome === 'accepted';
     }
     await modal({
-      title: 'Pasang ReturJaga di HP',
+      title: 'Pasang Clockwork di HP',
       body: `<ol class="howto">
         <li><b>Chrome di Android:</b> buka menu titik tiga, lalu pilih <b>Instal aplikasi</b>.</li>
         <li><b>Safari di iPhone:</b> ketuk tombol Bagikan, lalu pilih <b>Tambah ke Layar Utama</b>.</li>

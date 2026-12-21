@@ -12,7 +12,7 @@ trap 'rm -f "$COOKIE_JAR"' EXIT
 
 echo "→ Membuat toko demo awal..."
 STATUS=$(curl -s -o /dev/null -w "%{http_code}" -c "$COOKIE_JAR" -b "$COOKIE_JAR" \
-  -X POST -H "X-Requested-With: returjaga" "$APP/api/session/demo")
+  -X POST -H "X-Requested-With: clockwork" "$APP/api/session/demo")
 if [ "$STATUS" != "200" ]; then
   echo "✗ Gagal membuat sesi demo (HTTP $STATUS)." >&2
   exit 1

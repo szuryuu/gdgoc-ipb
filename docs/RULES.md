@@ -1,59 +1,59 @@
-# Aturan
+# Rules
 
-Tabel deterministik yang menghitung saran dan tiga pilihan per kasus (internal/app/rules).
-**Model hanya mengamati dan menulis penjelasan; angka dan saran di halaman ini dihitung kode, bukan LLM.**
-Setiap baris tabel punya test di `internal/app/rules/rules_test.go`.
+A deterministic table that computes a suggestion and three options for each case (`internal/app/rules`).
+**The model only observes and writes explanations; the numbers and suggestion on this page are computed by code, not the LLM.**
+Each table row has a test in `internal/app/rules/rules_test.go`.
 
-## Masukan
+## Inputs
 
-| Nama | Sumber | Nilai |
+| Name | Source | Value |
 | ---- | ------ | ----- |
-| `reason` | detail retur marketplace | `ITEM_DAMAGED`, `MISSING_ITEM`, `NONRECEIPT`, `DIFFERENT_COLOR`, `WRONG_SIZE`, atau kode lain |
-| `buyer` | temuan model, sisi `buyer` | kekuatan terkuat: `none`, `low`, `medium`, `high` (dari `clarity` temuan) |
-| `seller` | temuan model, sisi `seller` | kekuatan terkuat: `none`, `low`, `medium`, `high` |
-| `qty` | detail retur | jumlah barang (1 bila tidak ada) |
-| `price` | detail retur | harga barang dalam rupiah |
-| `confidence` | model, 0–1 | dicatat untuk penelusuran, **tidak dipakai** menghitung keputusan |
-| video pembeli | pengamatan video | barang/kondisi yang terlihat, awal video paket, dan nomor label bila terbaca lengkap |
+| `reason` | return detail from the marketplace | `ITEM_DAMAGED`, `MISSING_ITEM`, `NONRECEIPT`, `DIFFERENT_COLOR`, `WRONG_SIZE`, or another code |
+| `buyer` | model finding, `buyer` side | strongest strength: `none`, `low`, `medium`, `high` (from finding `clarity`) |
+| `seller` | model finding, `seller` side | strongest strength: `none`, `low`, `medium`, `high` |
+| `qty` | return detail | item quantity (1 when absent) |
+| `price` | return detail | item price in rupiah |
+| `confidence` | model, 0–1 | recorded for traceability, **not used** to compute the decision |
+| buyer video | video observation | visible item/condition, the start of the package video, and the label number when fully readable |
 
-Sebelum tabel: temuan kosong → pemeriksaan **gagal** (`check_failed`), tidak ada saran, tidak ada angka yang dikarang. Angka keyakinan model tidak pernah menjadi dasar keputusan Go.
+Before the table: empty findings → the check **fails** (`check_failed`), there is no suggestion, and no numbers are invented. The model confidence number is never the basis for a Go decision.
 
-## Tabel (baris pertama yang cocok menang)
+## Table (the first matching row wins)
 
-| # | Kondisi | Saran | Keyakinan saran |
+| # | Condition | Suggestion | Suggestion confidence |
 | - | ------- | ----- | --------------- |
-| R1 | `reason = ITEM_DAMAGED` dan `buyer ≥ high` | **Terima** — kerusakan kemungkinan di perjalanan/cacat produksi | `high` bila `seller ≥ high`, selain itu `low` |
-| R2 | `reason = MISSING_ITEM` dan `seller ≥ high` (video packing memperlihatkan barang lengkap) | **Banding** dengan paket bukti | `high` |
-| R3 | `reason = WRONG_SIZE` dan `seller ≥ high` (ukuran sesuai pesanan) | **Terima** | `high` |
-| R4 | `reason = WRONG_SIZE` | **Terima** — salah ukuran adalah pilihan pembeli, bukan cacat | `low` |
-| R5 | `reason = NONRECEIPT` dan `seller ≥ high` (bukti serah terima kurir) | **Banding** dengan bukti pelacakan | `high` |
-| R6 | `reason = NONRECEIPT` | **Refund sebagian 30%** — tanpa bukti serah terima banding lemah | `low` |
-| R7 | `reason = DIFFERENT_COLOR` dan `seller ≥ high` (foto katalog/pencahayaan) | **Refund sebagian 30%** — warna sulit dibuktikan dua pihak | `medium` |
-| R8 | `reason = DIFFERENT_COLOR` | **Refund sebagian 30%** | `low` |
-| R9 | `buyer ≥ high` dan `seller ≥ high` saling bertentangan | **Refund sebagian 30%** — bukti kedua pihak ambigu | `medium` |
-| R10 | `reason = MISSING_ITEM` dan `qty > 1` | **Refund sebagian seharga 1 unit** (`price / qty`) | `low` |
-| R11 | `reason = MISSING_ITEM` | **Refund sebagian 30%** | `low` |
-| R12 | `buyer ≥ high` (bukti pembeli kuat, tidak ada bantahan) | **Terima** | `low` |
-| R13 | selain di atas (tidak ada bukti kuat dari kedua pihak) | **Refund sebagian 30%** | `low` |
-| R14 | `reason = MISSING_ITEM`, video unboxing pembeli memperlihatkan barang yang diklaim hilang | **Banding** kandidat, tetap kuning sampai seller memeriksa frame dan memutuskan | `low` |
-| R15 | `reason = ITEM_DAMAGED`, video unboxing pembeli memperlihatkan barang rusak, dan video packing tidak ada | **Terima** (atau refund sebagian bila alasan/aturan lain lebih spesifik) | `low` |
+| R1 | `reason = ITEM_DAMAGED` and `buyer ≥ high` | **Accept** — damage likely occurred in transit / is a manufacturing defect | `high` when `seller ≥ high`, otherwise `low` |
+| R2 | `reason = MISSING_ITEM` and `seller ≥ high` (packing video shows the complete item) | **Dispute** with an evidence package | `high` |
+| R3 | `reason = WRONG_SIZE` and `seller ≥ high` (size matches the order) | **Accept** | `high` |
+| R4 | `reason = WRONG_SIZE` | **Accept** — wrong size is the buyer's choice, not a defect | `low` |
+| R5 | `reason = NONRECEIPT` and `seller ≥ high` (courier handover evidence) | **Dispute** with tracking evidence | `high` |
+| R6 | `reason = NONRECEIPT` | **Partial refund 30%** — a dispute is weak without handover evidence | `low` |
+| R7 | `reason = DIFFERENT_COLOR` and `seller ≥ high` (catalog photo/lighting) | **Partial refund 30%** — color is difficult for both sides to prove | `medium` |
+| R8 | `reason = DIFFERENT_COLOR` | **Partial refund 30%** | `low` |
+| R9 | `buyer ≥ high` and `seller ≥ high` contradict each other | **Partial refund 30%** — both sides' evidence is ambiguous | `medium` |
+| R10 | `reason = MISSING_ITEM` and `qty > 1` | **Partial refund for one unit** (`price / qty`) | `low` |
+| R11 | `reason = MISSING_ITEM` | **Partial refund 30%** | `low` |
+| R12 | `buyer ≥ high` (strong buyer evidence, no counter-evidence) | **Accept** | `low` |
+| R13 | all other cases (no strong evidence from either side) | **Partial refund 30%** | `low` |
+| R14 | `reason = MISSING_ITEM`, buyer unboxing video shows the item claimed to be missing | **Dispute** candidate; remains yellow until the seller checks the frame and decides | `low` |
+| R15 | `reason = ITEM_DAMAGED`, buyer unboxing video shows the item is damaged, and there is no packing video | **Accept** (or partial refund when another reason/rule is more specific) | `low` |
 
-### Aturan pengamatan video
+### Video observation rules
 
-- Video unboxing selalu bukti pembeli dan video packing selalu bukti seller; pemiliknya ditentukan server dari jenis unggahan, bukan oleh model.
-- R14 hanya memakai pengamatan video pembeli: barang yang terlihat lengkap membuat **banding kandidat** dengan keyakinan `low` (kuning), bukan keputusan otomatis.
-- R15 memakai video pembeli yang memperlihatkan kerusakan **serta** tidak adanya video packing; hasilnya `accept` dengan keyakinan `low`.
-- Bila video tidak mulai dari paket tertutup, tampilkan satu temuan netral: **“Periksa kondisi paket di detik X.”** Kondisi segel tidak pernah mengubah pilihan, kekuatan bukti, atau keyakinan.
-- Nomor label hanya dibandingkan bila terlihat lengkap. Nomor lengkap yang berbeda dari nomor pesanan adalah temuan netral untuk memeriksa frame; nomor yang hanya terlihat sebagian/tidak terbaca juga netral dan tidak dibandingkan sebagai ketidakcocokan.
-- Skema tidak memiliki status segel `utuh` atau `dibuka`, dan teks seller tidak menyimpulkan salah satunya. Keyakinan `low` berarti saran kuning "butuh penilaianmu" — termasuk semua kasus tanpa bukti seller (video packing).
+- The unboxing video is always buyer evidence and the packing video is always seller evidence; the server determines ownership from the upload type, not the model.
+- R14 uses only the buyer video observation: a complete visible item makes it a **dispute** candidate with `low` confidence (yellow), not an automatic decision.
+- R15 uses a buyer video that shows damage **and** the absence of a packing video; the result is `accept` with `low` confidence.
+- If the video does not start with a sealed package, show one neutral finding: **“Check the package condition at second X.”** Seal condition never changes the option, evidence strength, or confidence.
+- Compare the label number only when it is fully visible. A complete number that differs from the order number is a neutral finding for frame review; a partially visible/unreadable number is also neutral and is not compared as a mismatch.
+- The schema has no `intact` or `opened` seal status, and seller text does not infer either one. `low` confidence means a yellow suggestion that **needs your decision** — including every case without seller evidence (a packing video).
 
-## Hitungan (selalu oleh kode)
+## Calculations (always by code)
 
-| Pilihan | Rugi | Keterangan |
+| Option | Loss | Description |
 | ------- | ---- | ---------- |
-| Terima | `price` | nilai barang kembali dan ongkir retur tidak diketahui, jadi dihitung 0 |
-| Refund sebagian | nominal yang ditawarkan | R10: `price / qty`; lainnya 30% dari `price` |
-| Banding | `0` (kalau menang) | catatan pilihan menyebut `price` sebagai rugi kalau banding ditolak |
+| Accept | `price` | returned item value and return shipping cost are unknown, so both are calculated as 0 |
+| Partial refund | offered amount | R10: `price / qty`; otherwise 30% of `price` |
+| Dispute | `0` (if won) | the option note lists `price` as the loss if the dispute is rejected |
 
-Tiga pilihan selalu ditampilkan lengkap dengan ruginya; pilihan yang disarankan ditandai `recommended`.
-Aturan tidak pernah memaksa satu pilihan: seller yang memutuskan di gerbang G1.
+All three options are always displayed with their losses; the suggested option is marked `recommended`.
+The rules never force one option: the seller decides at approval gate G1.

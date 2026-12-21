@@ -57,7 +57,7 @@ function hero(c) {
 function installCard() {
   if (install.dismissed) return '';
   return `<div class="inst" id="inst"><span class="ic">${I('phone')}</span>
-    <div><b>Pasang ReturJaga di HP</b><small>Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.</small></div>
+    <div><b>Pasang Clockwork di HP</b><small>Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.</small></div>
     <div class="acts"><button class="btn pri" id="instGo">Pasang</button><button class="btn" id="instNo">Nanti</button></div></div>`;
 }
 

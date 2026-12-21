@@ -107,7 +107,7 @@ export async function route() {
 
   const view = r ? r.view : notFoundView;
   setLayout(r ? r.layout : (store.session ? 'app' : 'focus'));
-  document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · ReturJaga`;
+  document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · Clockwork`;
   updateHeader(path);
 
   const ctx = {

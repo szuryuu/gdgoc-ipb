@@ -47,7 +47,7 @@ func New(t testing.TB) *pgxpool.Pool {
 
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	name := "returjaga_test_" + hex.EncodeToString(b)
+	name := "clockwork_test_" + hex.EncodeToString(b)
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		admin.Close()
 		t.Fatalf("buat database uji: %v", err)

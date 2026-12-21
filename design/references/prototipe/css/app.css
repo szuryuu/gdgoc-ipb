@@ -1,4 +1,4 @@
-/* ReturJaga — token dari design/tokens.json. Warna GDG hanya untuk status:
+/* Clockwork — token dari design/tokens.json. Warna GDG hanya untuk status:
    biru = aksi/agen, kuning = menunggu manusia, hijau = disetujui, merah = ditolak/bahaya. */
 :root{color-scheme:light;
 --bg:#FAF8F3;--sunk:#F1EEE7;--surf:#FFFFFF;--line:#E2DED5;--n400:#A8A398;--muted:#6B675E;--n800:#34322D;--ink:#1C1B18;

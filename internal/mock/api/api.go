@@ -21,6 +21,7 @@ import (
 
 	"returjaga/internal/mock/sign"
 	"returjaga/internal/mock/state"
+	"returjaga/internal/platform"
 )
 
 type Config struct {
@@ -165,7 +166,7 @@ func New(c Config) http.Handler {
 		for i := range list {
 			imgs := make([]string, len(list[i].Image))
 			for j, p := range list[i].Image {
-				imgs[j] = base + p
+				imgs[j], _ = platform.ResolveMediaURL(base, p)
 			}
 			list[i].Image = imgs
 		}
@@ -209,10 +210,14 @@ func New(c Config) http.Handler {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
 			return
 		}
+		// Salinan baru, bukan menulis ke slice milik store: d.Image berbagi larik dengan
+		// state, jadi menulis di tempat akan menyambung base setiap panggilan.
 		base := baseURL(r)
-		for i := range d.Image {
-			d.Image[i] = base + d.Image[i]
+		imgs := make([]string, len(d.Image))
+		for i, p := range d.Image {
+			imgs[i], _ = platform.ResolveMediaURL(base, p)
 		}
+		d.Image = imgs
 		ok(w, d)
 	}))
 

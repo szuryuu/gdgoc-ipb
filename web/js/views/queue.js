@@ -1,14 +1,22 @@
-import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, mascot, toast } from '../ui.js';
+import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, toast } from '../ui.js';
 import { setCases, store } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
 
 const PROCESSING = ['checking', 'check_failed', 'waiting_buyer', 'appeal_in_progress'];
+const TAGLINE = 'cek dulu, baru jawab retur';
 const byDeadline = (a, b) => (Date.parse(a.deadline_at || '9999') - Date.parse(b.deadline_at || '9999'));
 
 const OUTCOME = {
   accepted: 'retur diterima', partial_refund: 'refund sebagian', appeal_won: 'banding dikabulkan',
   appeal_lost: 'banding ditolak', auto_accepted: 'disetujui otomatis'
+};
+
+// Titik status per baris: kuning = perlu keputusanmu, biru = sedang dicek, hijau = selesai, merah = gagal.
+const DOTS = {
+  checking: 'dot--checking', appeal_in_progress: 'dot--checking',
+  needs_decision: 'dot--decide', waiting_buyer: 'dot--decide',
+  check_failed: 'dot--fail', done: 'dot--done'
 };
 
 function clockSub(c, t) {
@@ -20,39 +28,38 @@ function clockSub(c, t) {
   return t.level === 'kritis' ? 'lewat ini, refund otomatis' : 'sisa waktu respons';
 }
 
-function clock(c, cls = '') {
+// Kolom tenggat: sisa waktu + catatan kecil. data-deadline dipakai ticker di main.js.
+function due(c) {
   const t = timeLeft(c.deadline_at);
   const live = t && ['needs_decision', 'checking', 'check_failed'].includes(c.status);
-  return `<div class="clk ${cls} ${live ? 'lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>
-    <span class="v">${live ? esc(t.short) : '—'}</span><small>${esc(clockSub(c, live ? t : null))}</small></div>`;
+  const lvl = live && t.level === 'kritis' ? 'due--late' : live && t.level === 'dekat' ? 'due--soon' : 'due--ok';
+  return `<span class="due ${lvl}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>
+    <strong class="v">${live ? esc(t.short) : '—'}</strong><small>${esc(clockSub(c, live ? t : null))}</small></span>`;
 }
 
-// Kolom terakhir mengikuti pola kolom lain: label kecil di atas, isi di bawah.
-// Di kelompok "Perlu keputusanmu" statusnya sudah jelas dari judul kelompok, jadi yang ditampilkan sarannya.
-function lastCol(c) {
-  if (c.status === 'needs_decision' && c.suggestion) return `<div><div class="s">Saran</div><div class="sv">${esc(c.suggestion.label)}</div></div>`;
-  const st = STATUS[c.status] || [c.status, ''];
-  return `<div><div class="s">Status</div><div class="sv st"><span class="dot ${st[1]}" aria-hidden="true"></span>${esc(st[0])}</div></div>`;
+// Foto tidak ada → .thumb--empty sejak awal; gagal dimuat → diganti saat event error (bindThumbFallback).
+function thumb(c) {
+  return c.thumb
+    ? `<img class="thumb" src="${esc(c.thumb)}" alt="">`
+    : '<span class="thumb thumb--empty" aria-hidden="true"></span>';
 }
 
 function row(c) {
+  const st = STATUS[c.status] || [c.status, ''];
   return `<a class="row" href="#/kasus/${esc(c.id)}">
-    <div class="th">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ''}</div>
-    ${clock(c, 'sm')}
-    <div><div class="s mono">${esc(c.id)}</div><div class="t">${esc(c.reason)}</div></div>
-    <div class="hide"><div class="s">Barang</div>${esc(c.item.name)}</div>
-    <div class="hide num"><div class="s">Nilai</div><div class="v">${rp(c.item.price)}</div></div>
-    ${lastCol(c)}</a>`;
+    ${thumb(c)}
+    ${due(c)}
+    <span class="case"><code>${esc(c.id)}</code><b>${esc(c.reason)}</b></span>
+    <span class="item">${esc(c.item.name)}</span>
+    <span class="value">${rp(c.item.price)}</span>
+    <span class="status"><span class="dot ${DOTS[c.status] || 'dot--checking'}" aria-hidden="true"></span>${esc(st[0])}</span>
+  </a>`;
 }
 
-function hero(c) {
-  return `<div class="grp">Paling mendesak</div>
-  <a class="hero" href="#/kasus/${esc(c.id)}">
-    <div class="th">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ''}</div>
-    <div><span class="mono muted">${esc(c.id)}</span><h3>${esc(c.title)}</h3>
-      <div class="muted sm">${esc(c.item.name)}, ${rp(c.item.price)}</div>
-      ${c.suggestion ? `<div class="rec">Saran: <b>${esc(c.suggestion.label)}</b>. ${esc(c.suggestion.reason)}.</div>` : ''}</div>
-    <div class="hero-side">${clock(c)}<span class="btn pri">Buka kasus</span></div></a>`;
+// Pita kraft + satu lakban hitam-kuning (tanpa animasi; isi sama dengan contoh).
+function band() {
+  const pair = `<span class="b">${PRODUCT_NAME}</span><span class="l">${TAGLINE}</span>`;
+  return `<div class="band" aria-hidden="true"><div class="band__tape"><div class="band__text">${pair.repeat(5)}</div></div></div>`;
 }
 
 function installCard() {
@@ -77,9 +84,12 @@ export async function render(ctx, app) {
   if (!ctx.isCurrent()) return;
   ctx.netOk();
   setCases(cases);
+  app.classList.add('qpage');
+  ctx.onCleanup(() => app.classList.remove('qpage'));
 
   if (!cases.length) {
-    app.innerHTML = `<div class="qmax"><div class="qhead"><h1>Antrean retur</h1></div>
+    app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1>
+      <p>Belum ada retur. Retur baru dari marketplace akan muncul di sini.</p></div>
       ${stateBlock({
         icon: 'inbox', title: 'Belum ada retur',
         text: 'Retur baru akan muncul di sini begitu pembeli mengajukannya, dan kamu juga dapat notifikasi di Telegram. Sambil menunggu, unggah video packing supaya buktinya siap kalau nanti dibutuhkan.',
@@ -91,28 +101,40 @@ export async function render(ctx, app) {
   const need = cases.filter(c => c.status === 'needs_decision').sort(byDeadline);
   const proc = cases.filter(c => PROCESSING.includes(c.status)).sort(byDeadline);
   const done = cases.filter(c => c.status === 'done');
-  const checking = cases.filter(c => c.status === 'checking').length;
-  const urgent = need.filter(c => { const t = timeLeft(c.deadline_at); return t && t.level === 'kritis'; }).length;
 
-  let h = `<div class="qmax"><div class="qhead"><h1>Antrean retur</h1><p>${need.length
-    ? `${need.length} retur menunggu keputusanmu${urgent ? `, ${urgent} di antaranya tinggal kurang dari 2 jam` : ''}.`
-    : 'Tidak ada retur yang menunggu keputusanmu.'}</p></div>`;
+  // Satu sumber hitungan: kelompok yang sama (proc) dipakai ringkasan dan judul section "Sedang dicek".
+  const summary = need.length
+    ? `${need.length} retur perlu keputusanmu.`
+    : proc.length
+      ? `Belum ada yang perlu kamu putuskan. ${proc.length} retur sedang dicek.<span class="intro__more"> Kamu akan diberi tahu saat ada yang butuh keputusanmu.</span>`
+      : 'Semua retur sudah kamu jawab.';
 
-  if (need.length) {
-    h += hero(need[0]);
-    const rest = need.slice(1);
-    if (rest.length) h += `<div class="grp">Perlu keputusanmu (${rest.length})</div><div class="rows">${rest.map(row).join('')}</div>`;
-  } else if (checking) {
-    // Belum ada yang perlu diputuskan, tapi bukan berarti beres: sebagian masih diperiksa.
-    h += `<div class="mascot-box">${mascot('left', 176)}</div><div class="calm wait">${I('timer')}<div><b>Belum ada yang perlu kamu putuskan.</b> <span>${checking} retur sedang dicek.</span></div></div>`;
-  } else {
-    h += `<div class="mascot-box">${mascot('left', 176)}</div><div class="calm">${I('check')}<div><b>Semua retur sudah kamu jawab.</b><span>Retur baru akan muncul di sini dan dikirim ke Telegram-mu.</span></div></div>`;
-  }
-  if (proc.length) h += `<div class="grp">Sedang diproses (${proc.length})</div><div class="rows">${proc.map(row).join('')}</div>`;
-  if (done.length) h += `<div class="grp">Selesai (${done.length})</div><div class="rows">${done.map(row).join('')}</div>`;
-  app.innerHTML = h + installCard() + '</div>';
+  const groups = [];
+  if (need.length) groups.push(['Perlu keputusanmu', need]);
+  if (proc.length) groups.push(['Sedang dicek', proc]);
+  if (done.length) groups.push(['Selesai', done]);
+  const cards = groups.map(([title, list], i) => `<section class="queue-card${i === 0 ? ' queue-card--lead' : ''}" aria-labelledby="qc-${i}">
+    <h2 id="qc-${i}">${title} <span class="count">${list.length}</span></h2>
+    ${list.map(row).join('')}</section>`).join('');
+
+  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p></div>${cards}${installCard()}</div>`;
+  bindThumbFallback(app);
   bindInstall();
   watchChecking(ctx, app);
+}
+
+// Foto gagal dimuat (event error) → ganti dengan placeholder, bukan ikon gambar rusak.
+function bindThumbFallback(app) {
+  app.querySelectorAll('img.thumb').forEach(img => {
+    const fallback = () => {
+      const ph = document.createElement('span');
+      ph.className = 'thumb thumb--empty';
+      ph.setAttribute('aria-hidden', 'true');
+      img.replaceWith(ph);
+    };
+    if (img.complete && img.naturalWidth === 0) return fallback();
+    img.addEventListener('error', fallback, { once: true });
+  });
 }
 
 // Antrean ikut terbarui langsung: satu aliran SSE ke kasus checking paling dekat tenggatnya.

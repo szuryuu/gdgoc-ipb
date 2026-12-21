@@ -37,7 +37,7 @@ export function mountHeader() {
   $('#popOut').addEventListener('click', async () => {
     close();
     const ok = await modal({
-      title: 'Keluar dari ReturJaga?',
+      title: 'Keluar dari Clockwork?',
       body: '<p>Retur yang sedang diproses tetap berjalan di marketplace. Notifikasi Telegram tetap dikirim selama tokomu terhubung.</p>',
       actions: [{ label: 'Batal', value: false }, { label: 'Keluar', kind: 'pri', value: true }]
     });

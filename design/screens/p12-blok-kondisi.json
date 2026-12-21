@@ -1034,7 +1034,7 @@
    "properties": {
     "State": "KoneksiPutus",
     "Judul": "Koneksi terputus",
-    "Teks": "ReturJaga tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.",
+    "Teks": "Clockwork tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.",
     "TampilKode": true,
     "Kode": "Kode: network"
    }
@@ -1257,7 +1257,7 @@
    "properties": {
     "State": "KoneksiPutus",
     "Judul": "Koneksi terputus",
-    "Teks": "ReturJaga tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.",
+    "Teks": "Clockwork tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi.",
     "TampilKode": true,
     "Kode": "Kode: network"
    }
@@ -1970,7 +1970,7 @@
    "properties": {
     "State": "TidakDitemukan",
     "Judul": "Halaman tidak ditemukan",
-    "Teks": "Alamat ini tidak ada di ReturJaga. Mungkin tautannya salah ketik atau halamannya sudah dipindah.",
+    "Teks": "Alamat ini tidak ada di Clockwork. Mungkin tautannya salah ketik atau halamannya sudah dipindah.",
     "TampilKode": true,
     "Kode": "#/halaman-yang-tidak-ada"
    }
@@ -2249,7 +2249,7 @@
    "properties": {
     "State": "TidakDitemukan",
     "Judul": "Halaman tidak ditemukan",
-    "Teks": "Alamat ini tidak ada di ReturJaga. Mungkin tautannya salah ketik atau halamannya sudah dipindah.",
+    "Teks": "Alamat ini tidak ada di Clockwork. Mungkin tautannya salah ketik atau halamannya sudah dipindah.",
     "TampilKode": true,
     "Kode": "#/halaman-yang-tidak-ada"
    }

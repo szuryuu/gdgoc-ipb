@@ -6,7 +6,7 @@
  {
   "command": "page.add",
   "params": {
-   "name": "Komponen ReturJaga"
+   "name": "Komponen Clockwork"
   }
  },
  {
@@ -36,7 +36,7 @@
   "params": {
    "type": "text",
    "name": "Title",
-   "text": "Komponen ReturJaga",
+   "text": "Komponen Clockwork",
    "props": {
     "fontFamily": "Plus Jakarta Sans",
     "fontSize": 24,
@@ -760,7 +760,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -1203,7 +1203,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -1662,7 +1662,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -2105,7 +2105,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -2564,7 +2564,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -3007,7 +3007,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -3466,7 +3466,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -3946,7 +3946,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -4442,7 +4442,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -4922,7 +4922,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -5418,7 +5418,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -5898,7 +5898,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -6394,7 +6394,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -6849,7 +6849,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -7320,7 +7320,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -7775,7 +7775,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -8246,7 +8246,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -8701,7 +8701,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -9172,7 +9172,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -9664,7 +9664,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -10172,7 +10172,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -10664,7 +10664,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -11172,7 +11172,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -11664,7 +11664,7 @@
         {
          "type": "text",
          "name": "NamaBrand",
-         "text": "ReturJaga",
+         "text": "Clockwork",
          "props": {
           "fontFamily": "Plus Jakarta Sans",
           "fontSize": 20,
@@ -27162,7 +27162,7 @@
       {
        "type": "text",
        "name": "Label",
-       "text": "Saran ReturJaga",
+       "text": "Saran Clockwork",
        "props": {
         "fontFamily": "Plus Jakarta Sans",
         "fontSize": 14,
@@ -27360,7 +27360,7 @@
    "name": "Label",
    "type": "text",
    "layer": 1717,
-   "default": "Saran ReturJaga"
+   "default": "Saran Clockwork"
   }
  },
  {
@@ -27498,7 +27498,7 @@
     "Label": "Sedang dicek",
     "Judul": "Saran belum ada",
     "TampilFakta": false,
-    "Isi": "ReturJaga sedang mencocokkan foto pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai."
+    "Isi": "Clockwork sedang mencocokkan foto pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai."
    }
   }
  },
@@ -35762,7 +35762,7 @@
   "params": {
    "type": "text",
    "name": "SectionCaption",
-   "text": "1 komponen · dua kolom · kiri \"Yang bisa dilakukan ReturJaga\": check hijau + teks neutral.900 · kanan \"Yang tidak bisa\": x + teks neutral.600",
+   "text": "1 komponen · dua kolom · kiri \"Yang bisa dilakukan Clockwork\": check hijau + teks neutral.900 · kanan \"Yang tidak bisa\": x + teks neutral.600",
    "props": {
     "fontFamily": "Plus Jakarta Sans",
     "fontSize": 12,
@@ -35810,7 +35810,7 @@
       {
        "type": "text",
        "name": "BisaJudul",
-       "text": "Yang bisa dilakukan ReturJaga",
+       "text": "Yang bisa dilakukan Clockwork",
        "props": {
         "fontFamily": "Plus Jakarta Sans",
         "fontSize": 14,
@@ -37497,7 +37497,7 @@
       {
        "type": "text",
        "name": "Judul",
-       "text": "Pasang ReturJaga di HP",
+       "text": "Pasang Clockwork di HP",
        "props": {
         "fontFamily": "Plus Jakarta Sans",
         "fontSize": 16,
@@ -37625,7 +37625,7 @@
       {
        "type": "text",
        "name": "Judul",
-       "text": "Pasang ReturJaga di HP",
+       "text": "Pasang Clockwork di HP",
        "props": {
         "fontFamily": "Plus Jakarta Sans",
         "fontSize": 16,
@@ -37743,7 +37743,7 @@
    "id": 2419,
    "name": "Judul",
    "type": "text",
-   "default": "Pasang ReturJaga di HP"
+   "default": "Pasang Clockwork di HP"
   }
  },
  {
@@ -40665,7 +40665,7 @@
     {
      "type": "text",
      "name": "Judul",
-     "text": "Keluar dari ReturJaga?",
+     "text": "Keluar dari Clockwork?",
      "props": {
       "fontFamily": "Plus Jakarta Sans",
       "fontSize": 20,
@@ -40749,7 +40749,7 @@
     {
      "type": "text",
      "name": "Isi",
-     "text": "ReturJaga berhenti membaca retur baru dan tidak bisa mengirim jawaban apa pun. Retur yang sedang diproses tetap berjalan di marketplace, tapi batas waktunya tidak lagi dipantau.",
+     "text": "Clockwork berhenti membaca retur baru dan tidak bisa mengirim jawaban apa pun. Retur yang sedang diproses tetap berjalan di marketplace, tapi batas waktunya tidak lagi dipantau.",
      "props": {
       "fontFamily": "Plus Jakarta Sans",
       "fontSize": 14,
@@ -40826,7 +40826,7 @@
    "id": 2563,
    "name": "Judul",
    "type": "text",
-   "default": "Keluar dari ReturJaga?"
+   "default": "Keluar dari Clockwork?"
   }
  },
  {
@@ -45804,7 +45804,7 @@
     {
      "type": "text",
      "name": "Teks",
-     "text": "Video belum tersimpan. ReturJaga tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi. Tidak ada yang berubah di marketplace.",
+     "text": "Video belum tersimpan. Clockwork tidak bisa menghubungi server. Periksa internetmu, lalu coba lagi. Tidak ada yang berubah di marketplace.",
      "props": {
       "fontFamily": "Plus Jakarta Sans",
       "fontSize": 14,
@@ -46000,7 +46000,7 @@
       {
        "type": "text",
        "name": "Langkah1",
-       "text": "1. Buka bot @ReturJagaBot di Telegram.",
+       "text": "1. Buka bot @ClockworkBot di Telegram.",
        "props": {
         "fontFamily": "Plus Jakarta Sans",
         "fontSize": 14,

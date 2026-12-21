@@ -1,4 +1,4 @@
-// Command app adalah layanan aplikasi ReturJaga (:8080).
+// Command app adalah layanan aplikasi Clockwork (:8080).
 package main
 
 import (

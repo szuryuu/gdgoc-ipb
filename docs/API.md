@@ -1,19 +1,19 @@
-# Kontrak API aplikasi ReturJaga
+# Clockwork application API contract
 
-Kontrak antara antarmuka (`web/`) dan layanan aplikasi (`app/`). Antarmuka **tidak pernah** memanggil marketplace langsung.
+Contract between the UI (`web/`) and the application service (`app/`). The UI **never** calls the marketplace directly.
 
-- Semua respons JSON memakai `snake_case`.
-- Semua waktu dalam ISO 8601 UTC (`2026-12-12T08:30:00Z`). Antarmuka yang menghitung sisa waktu.
-- Semua nominal dalam rupiah, bilangan bulat.
-- Autentikasi lewat cookie sesi (`HttpOnly`, `SameSite=Lax`). Semua permintaan yang mengubah data (`POST`, `PUT`, `PATCH`, `DELETE`) ke `/api/` wajib mengirim header `X-Requested-With: returjaga`; tanpa itu server menjawab `403 forbidden`. `GET` tidak butuh header ini.
+- All JSON responses use `snake_case`.
+- All times use ISO 8601 UTC (`2026-12-12T08:30:00Z`). The UI calculates remaining time.
+- All amounts are in rupiah, as integers.
+- Authentication uses a session cookie (`HttpOnly`, `SameSite=Lax`). Every request that changes data (`POST`, `PUT`, `PATCH`, `DELETE`) to `/api/` must send the `X-Requested-With: clockwork` header; without it the server returns `403 forbidden`. `GET` does not need this header.
 
-`web/js/api-fixture.js` mengembalikan bentuk data yang **sama persis** dengan dokumen ini. Kalau backend mengubah bentuk data, ubah dokumen ini dan fixture-nya di commit yang sama.
+`web/js/api-fixture.js` returns data with the **exact same** shape as this document. If the backend changes the shape, update this document and its fixture in the same commit.
 
 ---
 
-## Error
+## Errors
 
-Setiap respons gagal (4xx/5xx) memakai bentuk ini:
+Every failed response (4xx/5xx) uses this shape:
 
 ```json
 {
@@ -25,32 +25,32 @@ Setiap respons gagal (4xx/5xx) memakai bentuk ini:
 }
 ```
 
-| HTTP | `code`               | Arti                                                        | Yang dilakukan antarmuka                                          |
+| HTTP | `code`               | Meaning                                                        | What the UI does                                          |
 | ---- | -------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------- |
-| 401  | `unauthenticated`    | Sesi habis atau belum masuk                                 | Modal "Sesi berakhir", lalu ke halaman masuk                      |
-| 403  | `forbidden`          | POST/PUT/PATCH/DELETE ke `/api/` tanpa `X-Requested-With`   | Toast galat umum (seharusnya tidak pernah terjadi dari antarmuka) |
-| 403  | `shop_not_connected` | Toko belum dihubungkan                                      | Ke halaman hubungkan toko                                         |
-| 404  | `not_found`          | Kasus atau persetujuan tidak ada                            | Halaman "Kasus tidak ditemukan"                                   |
-| 409  | `approval_expired`   | Token persetujuan lewat 30 menit                            | Panel: "Persetujuan kedaluwarsa", tombol "Siapkan ulang"          |
-| 409  | `case_changed`       | Kasus berubah sejak saran dibuat (`revision` beda)          | Panel: "Kasusnya berubah", tombol "Muat ulang kasus"              |
-| 409  | `approval_used`      | Token sudah dipakai                                         | Muat ulang kasus                                                  |
-| 413  | `file_too_large`     | Video > 100 MB                                              | Pesan di form unggah                                              |
-| 415  | `unsupported_media`  | Bukan MP4/MOV                                               | Pesan di form unggah                                              |
-| 422  | `invalid_input`      | Input salah, `field` menyebut kolomnya                      | Pesan di kolom terkait                                            |
-| 429  | `rate_limited`       | Terlalu sering                                              | Toast, coba lagi                                                  |
-| 502  | `marketplace_error`  | Marketplace menolak atau tidak menjawab                     | Panel: "Belum terkirim", tombol "Coba lagi" bila `retryable`      |
-| 500  | `server_error`       | Error lain                                                  | Halaman "Gagal memuat" dengan tombol "Coba lagi"                  |
-| 501  | `not_implemented`    | Rute belum dibuat (selama pengembangan)                     | Blok "Bagian ini belum tersedia." (tanpa "Coba lagi")             |
+| 401  | `unauthenticated`    | Session expired or not signed in                                 | Modal "Sesi berakhir" (Session ended), then go to the sign-in page                      |
+| 403  | `forbidden`          | POST/PUT/PATCH/DELETE to `/api/` without `X-Requested-With`   | General error toast (should never happen from the UI) |
+| 403  | `shop_not_connected` | Shop is not connected                                      | Go to the shop-connection page                                         |
+| 404  | `not_found`          | Case or approval does not exist                            | "Kasus tidak ditemukan" (Case not found) page                                   |
+| 409  | `approval_expired`   | Approval token passed 30 minutes                            | Panel: "Persetujuan kedaluwarsa" (Approval expired), "Siapkan ulang" (Prepare again) button          |
+| 409  | `case_changed`       | Case changed since the suggestion was created (`revision` differs)          | Panel: "Kasusnya berubah" (The case changed), "Muat ulang kasus" (Reload case) button              |
+| 409  | `approval_used`      | Token has already been used                                         | Reload the case                                                  |
+| 413  | `file_too_large`     | Video > 100 MB                                              | Message in the upload form                                              |
+| 415  | `unsupported_media`  | Not MP4/MOV                                               | Message in the upload form                                              |
+| 422  | `invalid_input`      | Invalid input; `field` names the column                      | Message in the relevant field                                            |
+| 429  | `rate_limited`       | Too frequent                                              | Toast, try again                                                  |
+| 502  | `marketplace_error`  | Marketplace rejected or did not respond                     | Panel: "Belum terkirim" (Not sent), "Coba lagi" (Try again) button when `retryable`      |
+| 500  | `server_error`       | Other error                                                  | "Gagal memuat" (Failed to load) page with a "Coba lagi" (Try again) button                  |
+| 501  | `not_implemented`    | Route has not been created (during development)                     | "Bagian ini belum tersedia." (This part is not available.) block (without "Coba lagi" (Try again))             |
 
-Kegagalan jaringan (fetch gagal) dipetakan antarmuka menjadi `code: "network"`.
+A network failure (fetch failure) is mapped by the UI to `code: "network"`.
 
 ---
 
-## Kapabilitas
+## Capabilities
 
 ### `GET /api/capabilities`
 
-Daftar fitur yang sudah aktif di server. Tidak butuh sesi.
+List of features active on the server. No session required.
 
 ```json
 {
@@ -63,15 +63,15 @@ Daftar fitur yang sudah aktif di server. Tidak butuh sesi.
 }
 ```
 
-Nilai `true` berarti semua rute fitur itu sudah ada handler sungguhan. `false` berarti belum.
-Antarmuka memakai respons ini untuk menonaktifkan item navigasi dan mencegah akses ke rute yang belum siap.
-Di mode fixture, semua fitur `true`.
-Saat slice mengimplementasikan suatu fitur, perbarui `featureRoutes` di `internal/app/httpapi/httpapi.go` —
-nilai di endpoint ini akan otomatis berubah menjadi `true`.
+A `true` value means all routes for that feature have a real handler. `false` means they do not yet.
+The UI uses this response to disable navigation items and prevent access to routes that are not ready.
+In fixture mode, all features are `true`.
+When a slice implements a feature, update `featureRoutes` in `internal/app/httpapi/httpapi.go` —
+the value at this endpoint will then automatically change to `true`.
 
 ---
 
-## Sesi dan akun
+## Sessions and accounts
 
 ### `GET /api/session`
 
@@ -94,19 +94,19 @@ nilai di endpoint ini akan otomatis berubah menjadi `true`.
 }
 ```
 
-`401 unauthenticated` kalau belum masuk.
+`401 unauthenticated` when not signed in.
 
 ### `POST /api/session/demo`
 
-Masuk sebagai toko contoh tanpa akun. Respons sama dengan `GET /api/session`, dengan `shop.demo = true`.
+Sign in as a demo shop without an account. Response is the same as `GET /api/session`, with `shop.demo = true`.
 
 ### `GET /auth/google/start`
 
-Navigasi browser biasa (bukan fetch). Setelah Google selesai, server mengarahkan ke:
+Normal browser navigation (not fetch). After Google finishes, the server redirects to:
 
-- berhasil, toko belum terhubung: `/#/hubungkan`
-- berhasil, toko sudah terhubung: `/#/antrean`
-- gagal: `/#/masuk?error=<code>` dengan `code` salah satu dari `access_denied` (dibatalkan pengguna), `account_not_allowed`, `server_error`
+- success, shop not connected: `/#/hubungkan`
+- success, shop connected: `/#/antrean`
+- failure: `/#/masuk?error=<code>` where `code` is one of `access_denied` (cancelled by the user), `account_not_allowed`, `server_error`
 
 ### `POST /api/session/logout`
 
@@ -114,15 +114,15 @@ Navigasi browser biasa (bukan fetch). Setelah Google selesai, server mengarahkan
 
 ---
 
-## Toko
+## Shops
 
 ### `POST /api/shop/connect`
 
 ```json
-{ "authorize_url": "https://mock.returjaga.test/authorize?..." }
+{ "authorize_url": "https://mock.clockwork.test/authorize?..." }
 ```
 
-Antarmuka mengarahkan browser ke `authorize_url`. Setelah selesai, server mengarahkan ke `/#/hubungkan?status=<status>`: `ok`, `denied` (seller menolak izin), atau `expired` (halaman izin kedaluwarsa).
+The UI sends the browser to `authorize_url`. When finished, the server redirects to `/#/hubungkan?status=<status>`: `ok`, `denied` (seller denied permission), or `expired` (the authorization page expired).
 
 ### `POST /api/shop/disconnect`
 
@@ -136,7 +136,7 @@ Antarmuka mengarahkan browser ke `authorize_url`. Setelah selesai, server mengar
 
 ```json
 {
-  "deep_link": "https://t.me/ReturJagaBot?start=K7Q2M9",
+  "deep_link": "https://t.me/ClockworkBot?start=K7Q2M9",
   "code": "K7Q2M9",
   "expires_at": "2026-12-12T08:45:00Z"
 }
@@ -148,11 +148,11 @@ Antarmuka mengarahkan browser ke `authorize_url`. Setelah selesai, server mengar
 { "connected": false }
 ```
 
-Antarmuka memanggil ini tiap 3 detik selama halaman Telegram terbuka.
+The UI calls this every 3 seconds while the Telegram page is open.
 
 ---
 
-## Kasus
+## Cases
 
 ### `GET /api/cases`
 
@@ -182,27 +182,27 @@ Antarmuka memanggil ini tiap 3 detik selama halaman Telegram terbuka.
 }
 ```
 
-| `status`             | Label di antarmuka       |
+| `status`             | UI label       |
 | -------------------- | ------------------------ |
-| `checking`           | Sedang dicek             |
-| `check_failed`       | Pemeriksaan gagal        |
-| `needs_decision`     | Perlu keputusanmu        |
-| `waiting_buyer`      | Menunggu balasan pembeli |
-| `appeal_in_progress` | Banding diproses         |
-| `done`               | Selesai                  |
+| `checking`           | "Sedang dicek" (Being checked)             |
+| `check_failed`       | "Pemeriksaan gagal" (Check failed)        |
+| `needs_decision`     | "Perlu keputusanmu" (Needs your decision)        |
+| `waiting_buyer`      | "Menunggu balasan pembeli" (Waiting for the buyer's reply) |
+| `appeal_in_progress` | "Banding diproses" (Dispute in progress)         |
+| `done`               | "Selesai" (Done)                  |
 
-`thumb` adalah string URL atau `null`. `null` berarti marketplace tidak punya gambar untuk retur itu; antarmuka menampilkan kotak placeholder. Kalau ada, isinya URL milik aplikasi (`/api/cases/{id}/thumb`), bukan URL marketplace, karena browser tidak boleh memanggil marketplace langsung. Begitu juga `evidence.*.media` (`/api/cases/{id}/media/{nama}`).
+`thumb` is a URL string or `null`. `null` means the marketplace has no image for that return request; the UI shows a placeholder box. When present, it is an application URL (`/api/cases/{id}/thumb`), not a marketplace URL, because the browser must not call the marketplace directly. The same applies to `evidence.*.media` (`/api/cases/{id}/media/{nama}`).
 
-`outcome` (hanya untuk `done`): `null` atau `{ "type": "accepted" | "partial_refund" | "appeal_won" | "appeal_lost" | "auto_accepted", "amount": 89000, "at": "..." }`.
+`outcome` (only for `done`): `null` or `{ "type": "accepted" | "partial_refund" | "appeal_won" | "appeal_lost" | "auto_accepted", "amount": 89000, "at": "..." }`.
 
-Hasil banding dari marketplace (`appeal_won`/`appeal_lost`) ditulis oleh sinkronisasi kasus setelah
-mock menetapkan hasilnya (lihat `POST /api/cases/{id}/dev-dispute-result`).
+The marketplace dispute result (`appeal_won`/`appeal_lost`) is written by case synchronization after
+the mock sets the result (see `POST /api/cases/{id}/dev-dispute-result`).
 
-`suggestion.option`: `accept`, `partial`, `dispute`, atau `accept_offer` (setelah pembeli meminta nominal lain). `null` kalau belum ada saran.
+`suggestion.option`: `accept`, `partial`, `dispute`, or `accept_offer` (after the buyer requests a different amount). `null` when there is no suggestion yet.
 
 ### `GET /api/cases/{id}`
 
-CaseSummary ditambah:
+CaseSummary plus:
 
 ```json
 {
@@ -297,45 +297,43 @@ CaseSummary ditambah:
 }
 ```
 
-Catatan:
+Notes:
 
-- Selama kasus belum dianalisis (analisis kosong, `status = checking` atau belum pernah diperiksa): `comparison` dan `verdict` bernilai `null`, `suggestion` `null`, `options`/`findings`/`steps` kosong, dan `evidence` memuat foto pertama pembeli dari daftar bukti marketplace (label "Foto dari pembeli", `sub` "Belum dicocokkan") dengan `evidence.seller` `null`. Tidak ada data yang dikarang.
-- `evidence.seller` bernilai `null` kalau tidak ada video packing untuk pesanan itu. Antarmuka menampilkan kondisi "Tidak ada video packing".
-- `verdict.confidence`: `high`, `medium`, `low`. Kalau `low`, antarmuka menampilkan peringatan "Keyakinan rendah".
-- `verdict` bernilai `null` selama `status = checking` atau `check_failed`.
-- `check_error` (teks) hanya ada saat `status = check_failed`, berisi alasan pemeriksaan berhenti. Langkah yang gagal ditandai `steps[].status = "failed"`.
-- `findings[].side`: `seller` (menguatkan posisi seller), `buyer`, `neutral`. `clarity`: `high` (jelas), `medium` (cukup jelas), `low` (kurang jelas). Temuan video boleh menyertakan `at` (`m:ss`) dan `video` (`buyer` atau `seller`); antarmuka menjadikannya tautan seek ke media yang sesuai.
-- `offer` setelah tawaran dikirim: `{ "amount": 19200, "sent_at": "...", "counter": null }`, dengan `status = waiting_buyer`. Kalau pembeli meminta nominal lain, server mengisi `"counter": { "amount": 25600, "at": "..." }`, mengubah `status` kembali ke `needs_decision`, memperbarui `deadline_at`, dan mengisi `suggestion.option = "accept_offer"`.
-- `appeal` untuk `appeal_in_progress`: `{ "submitted_at": "...", "files": 3, "expected_at": "..." }`.
-- `options[].key` untuk gerbang G3 tidak ada di sini. G3 muncul dari `offer.counter`.
+- While a case has not been analyzed (analysis is empty, `status = checking`, or it has never been checked): `comparison` and `verdict` are `null`, `suggestion` is `null`, `options`/`findings`/`steps` are empty, and `evidence` contains the first buyer photo from the marketplace evidence list (label "Foto dari pembeli" (Photo from the buyer), `sub` "Belum dicocokkan" (Not matched yet)) with `evidence.seller` set to `null`. No data is invented.
+- `evidence.seller` is `null` when there is no packing video for the order. The UI shows the "Tidak ada video packing" (No packing video) state.
+- `verdict.confidence`: `high`, `medium`, `low`. When `low`, the UI shows the "Keyakinan rendah" (Low confidence) warning.
+- `verdict` is `null` while `status = checking` or `check_failed`.
+- `check_error` (text) exists only when `status = check_failed`, and contains the reason the check stopped. The failed step is marked `steps[].status = "failed"`.
+- `findings[].side`: `seller` (supports the seller's position), `buyer`, `neutral`. `clarity`: `high` (clear), `medium` (fairly clear), `low` (unclear). Video findings may include `at` (`m:ss`) and `video` (`buyer` or `seller`); the UI makes it a seek link to the relevant media.
+- `offer` after an offer is sent: `{ "amount": 19200, "sent_at": "...", "counter": null }`, with `status = waiting_buyer`. When the buyer requests a different amount, the server fills `"counter": { "amount": 25600, "at": "..." }`, changes `status` back to `needs_decision`, updates `deadline_at`, and sets `suggestion.option = "accept_offer"`.
+- `appeal` for `appeal_in_progress`: `{ "submitted_at": "...", "files": 3, "expected_at": "..." }`.
+- `options[].key` for approval gate G3 does not appear here. G3 comes from `offer.counter`.
 
 ### `GET /api/cases/{id}/thumb`
 
-Gambar kecil kasus. Server mengambilnya dari marketplace lalu meneruskannya; butuh sesi. **Sudah tersedia (slice 1).**
+Case thumbnail. The server retrieves it from the marketplace and forwards it; a session is required. **Available (slice 1).**
 
-- `200` dengan `Content-Type: image/*`. Responsnya dikunci (`X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`) karena SVG dari luar bisa memuat skrip.
-- `404 not_found`: kasus tidak ada, atau `thumb` bernilai `null`.
-- `502 marketplace_error`: gambar tidak bisa diambil dari marketplace.
+- `200` with `Content-Type: image/*`. The response is locked (`X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`) because an external SVG could load scripts.
+- `404 not_found`: case does not exist, or `thumb` is `null`.
+- `502 marketplace_error`: the image could not be retrieved from the marketplace.
 
 ### `GET /api/cases/{id}/media/{nama}`
 
-Berkas bukti untuk `evidence.*.media` pada CaseDetail. Server mengambilnya dari marketplace lalu meneruskannya; butuh sesi.
+Evidence file for `evidence.*.media` in CaseDetail. The server retrieves it from the marketplace and forwards it; a session is required.
 
-- `200` dengan `Content-Type` dari daftar yang diizinkan (`.jpg`/`.jpeg`, `.png`, `.webp`, `.svg`, `.mp4`, `.mov`) — diputuskan dari nama berkas, bukan diteruskan dari marketplace. Header: `Cache-Control: private`, `X-Content-Type-Options: nosniff`, dan `Content-Security-Policy: sandbox` (SVG dari luar bisa memuat skrip). Video mendukung `Range`: rentang sah mendapat `206` dan `Content-Range`; rentang tidak sah mendapat `416`.
-- `{nama}` hanya boleh nama berkas yang tercatat di daftar bukti kasus itu; `../`, path absolut, dan URL ditolak. Aplikasi tidak pernah mengikuti URL yang dikirim klien.
-- Batas ukuran 100 MB: `413 file_too_large`. Jenis di luar daftar: `415 unsupported_media`.
-- `404 not_found`: kasus tidak ada (termasuk kasus toko lain) atau `{nama}` bukan bukti kasus itu.
-- `502 marketplace_error`: berkas tidak bisa diambil dari marketplace.
+- `200` with `Content-Type` from the allowed list (`.jpg`/`.jpeg`, `.png`, `.webp`, `.svg`, `.mp4`, `.mov`) — determined from the file name, not forwarded from the marketplace. Headers: `Cache-Control: private`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: sandbox` (an external SVG could load scripts). Video supports `Range`: valid ranges get `206` and `Content-Range`; invalid ranges get `416`.
+- `{nama}` may only be a file name recorded in that case's evidence list; `../`, absolute paths, and URLs are rejected. The application never follows a URL sent by the client.
+- Size limit 100 MB: `413 file_too_large`. Unsupported type: `415 unsupported_media`.
+- `404 not_found`: case does not exist (including another shop's case), or `{nama}` is not evidence for that case.
+- `502 marketplace_error`: the file could not be retrieved from the marketplace.
 
 ### `GET /api/cases/{id}/frames/{nama}`
 
-Frame JPEG turunan dari video bukti, untuk `evidence.frames[].media`. Butuh sesi pemilik kasus; nama dibatasi seperti media bukti dan server hanya membaca folder frame kasus itu. Respons `200` (atau `206` untuk `Range`) memakai `Content-Type: image/jpeg`, `Cache-Control: private`, dan `X-Content-Type-Options: nosniff`.
+JPEG frame derived from an evidence video, for `evidence.frames[].media`. The case-owner session is required; the name is restricted like evidence media and the server reads only that case's frame folder. A `200` response (or `206` for `Range`) uses `Content-Type: image/jpeg`, `Cache-Control: private`, and `X-Content-Type-Options: nosniff`.
 
 ### `GET /api/cases/{id}/events` (Server-Sent Events)
 
-Dipakai selama `status = checking`. Server membuka aliran, mengirim semua catatan trace yang sudah
-tersimpan (snapshot dari database), lalu tiap langkah baru lewat event `trace`. Begitu pemeriksaan
-selesai, aliran ditutup dengan `done` atau `failed`.
+Used while `status = checking`. The server opens a stream, sends all stored trace records (a database snapshot), then sends each new step through a `trace` event. When the check finishes, the stream closes with `done` or `failed`.
 
 ```
 event: trace
@@ -351,41 +349,39 @@ event: failed
 data: {"index": 4, "message": "Bukti tidak bisa diperiksa. Coba periksa ulang nanti."}
 ```
 
-Isi `data` pada `trace` adalah satu catatan trace (lihat "trace kasus" di bawah).
+The `data` content of `trace` is one trace record (see "case trace" below).
 
-### `POST /api/test-cases` (hanya `DEMO_MODE=true`)
+### `POST /api/test-cases` (only `DEMO_MODE=true`)
 
-`multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (wajib), `packing_video` (opsional), dan sampai tiga `buyer_photos`. Video hanya MP4/MOV, semua berkas maksimal 100 MB, dan server memeriksa isi berkas (bukan hanya ekstensi). Video unboxing selalu diperlakukan sebagai bukti pembeli, sedangkan `packing_video` sebagai bukti seller. Respons `201`: `{ "case_id": "R-09" }`. Kasus dibuat `checking` dan langsung masuk antrean analisis.
+`multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (required), `packing_video` (optional), and up to three `buyer_photos`. Videos must be MP4/MOV, all files are limited to 100 MB, and the server checks file contents (not only the extension). An unboxing video is always treated as buyer evidence, while `packing_video` is seller evidence. Response `201`: `{ "case_id": "R-09" }`. The case is created as `checking` and immediately enters the analysis queue.
 
 ### `POST /api/cases/{id}/recheck`
 
-`202`. Kasus kembali ke `checking` dan masuk antrean analisis lagi. Endpoint pengembang: hanya aktif
-untuk toko demo (sesi demo); permintaan lain menjawab `501 not_implemented`. Wajib `X-Requested-With`
-(berlaku untuk semua POST).
+`202`. The case returns to `checking` and enters the analysis queue again. Developer endpoint: active only for a demo shop (demo session); other requests return `501 not_implemented`. `X-Requested-With` is required (for all POST requests).
 
 ### `GET /api/cases/{id}/proof`
 
-Paket bukti banding (PDF) untuk kasus ini. Butuh sesi pemilik kasus; `404 not_found` kalau paket belum dibuat.
+Dispute evidence package (PDF) for this case. The case-owner session is required; `404 not_found` if the package has not been created.
 
-- `200` dengan `Content-Type: application/pdf`, `Content-Disposition: inline`, `Cache-Control: private`,
-  `X-Content-Type-Options: nosniff`, dan `Content-Security-Policy: default-src 'none'; sandbox`.
-- Isi: ringkasan kasus (barang, nomor pesanan, klaim pembeli), daftar temuan yang dikonfirmasi seller
-  (kalimat + frame + detik + sumber video: pembeli atau seller), alasan banding dalam kalimat biasa,
-  kode persetujuan 8 karakter, serta tanggal dan waktu. Hanya temuan yang dikonfirmasi yang masuk.
-  Ukuran ≤ 5 MB; semua gambar di-encode ulang ke JPEG.
+- `200` with `Content-Type: application/pdf`, `Content-Disposition: inline`, `Cache-Control: private`,
+  `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: default-src 'none'; sandbox`.
+- Contents: case summary (item, order number, buyer claim), seller-confirmed findings list
+  (sentence + frame + second + video source: buyer or seller), dispute reason in plain language,
+  8-character approval code, and date and time. Only confirmed findings are included.
+  Size ≤ 5 MB; all images are re-encoded as JPEG.
 
-### `POST /api/cases/{id}/dev-dispute-result` (hanya toko demo)
+### `POST /api/cases/{id}/dev-dispute-result` (demo shop only)
 
-Body: `{ "result": "won" | "lost" }`. Menetapkan hasil banding di marketplace tiruan, lalu menyinkronkan
-kasus: status menjadi `Selesai` dengan `outcome.type` = `appeal_won` (dana tetap milik seller, `amount` 0)
-atau `appeal_lost` (`amount` = nominal refund), dan riwayat kasus mencatat hasilnya. Bila banding belum
-ada di marketplace, menjawab `409 dispute_not_started` dengan pesan yang menjelaskan bahwa banding belum
-diajukan; penolakan marketplace lain pada rentang 4xx diteruskan sebagai 4xx. Permintaan selain toko demo
-menjawab `501 not_implemented`.
+Body: `{ "result": "won" | "lost" }`. Sets the dispute result in the mock marketplace, then syncs
+the case: status becomes "Selesai" (Done) with `outcome.type` = `appeal_won` (funds remain with the seller, `amount` 0)
+or `appeal_lost` (`amount` = refund amount), and the case history records the result. If no dispute exists
+yet in the marketplace, it returns `409 dispute_not_started` with a message explaining that the dispute has not
+been submitted; another marketplace's rejection in the 4xx range is passed through as 4xx. Requests from a non-demo shop
+return `501 not_implemented`.
 
 ---
 
-## Persetujuan
+## Approvals
 
 ### `POST /api/cases/{id}/approvals`
 
@@ -395,14 +391,14 @@ Body:
 { "option": "accept" | "partial" | "dispute" | "accept_offer", "amount": 26700, "revision": 3, "frames": [{ "at": "0:14", "source": "seller" }] }
 ```
 
-`amount` hanya untuk `partial` (wajib, 1 sampai harga barang dikurangi 1) dan `accept_offer` (harus sama dengan `offer.counter.amount`).
+`amount` is only for `partial` (required, 1 through item price minus 1) and `accept_offer` (must equal `offer.counter.amount`).
 
-`frames` hanya untuk `dispute` dan **wajib**: daftar frame bukti yang sudah diperiksa seller. Server memeriksa
-bahwa daftarnya tidak kosong dan setiap frame (`at` + `source`) adalah frame dari temuan kasus itu
-(terdaftar di `evidence.frames` dan dikutip `findings`); selain itu `422 invalid_input` dengan
-`field: "frames"`. Konfirmasi ditegakkan di server, bukan hanya di UI.
+`frames` is only for `dispute` and is **required**: a list of evidence frames the seller has checked. The server verifies
+that the list is not empty and that each frame (`at` + `source`) is a frame from a finding in that case
+(listed in `evidence.frames` and cited by `findings`); otherwise it returns `422 invalid_input` with
+`field: "frames"`. Confirmation is enforced on the server, not only in the UI.
 
-Respons **ApprovalRequest**:
+**ApprovalRequest** response:
 
 ```json
 {
@@ -434,41 +430,41 @@ Respons **ApprovalRequest**:
 }
 ```
 
-| `option`       | Gerbang | Panggilan                                 |
+| `option`       | Gate | Calls                                 |
 | -------------- | ------- | ----------------------------------------- |
 | `accept`       | G1      | `returns.confirm`                         |
 | `partial`      | G1      | `returns.offer`                           |
 | `dispute`      | G2      | `returns.dispute`, `returns.upload_proof` |
 | `accept_offer` | G3      | `returns.accept_offer`                    |
 
-Antarmuka menampilkan `calls` sebagai satu kalimat bahasa seller per panggilan (mis. "Terima retur. Dana Rp89.000 dikembalikan ke pembeli."), bukan sebagai nama method. `amount` berisi nominal yang dikirim; untuk `accept` boleh `null` dan antarmuka memakai nilai barang, untuk `dispute` selalu `null`. `proof_url` (hanya `dispute`) adalah tautan paket bukti PDF. Isi `calls` dan `payload_hash` tidak berubah oleh tampilan ini.
+The UI shows `calls` as one seller-language sentence per call (for example, "Terima retur. Dana Rp89.000 dikembalikan ke pembeli." (Accept the return. Rp89,000 is returned to the buyer.)), not as method names. `amount` contains the amount sent; for `accept` it may be `null` and the UI uses the item value, while for `dispute` it is always `null`. `proof_url` (only for `dispute`) is the evidence-package PDF link. The contents of `calls` and `payload_hash` are not changed by this display.
 
-Untuk `dispute`, `payload_hash` mengikat alasan banding (`returns.dispute` args), daftar frame yang
-dikonfirmasi, dan `pdf_sha256` pada args `returns.upload_proof` — yaitu hash SHA-256 isi PDF (semua
-bagian kecuali kode persetujuan, yang dikosongkan saat menghitung hash supaya kode persetujuan bisa
-memuat 8 karakter pertama `payload_hash` tanpa ketergantungan melingkar). PDF dibangun deterministik:
-berkas final berbeda dari yang di-hash hanya pada 8 karakter kode persetujuan, dan saat approve PDF
-dibangun ulang dari isi persetujuan (berkas di disk tidak bisa ditukar).
+For `dispute`, `payload_hash` binds the dispute reason (`returns.dispute` args), the
+confirmed frame list, and `pdf_sha256` in the `returns.upload_proof` args — the SHA-256 hash of the PDF contents (all
+parts except the approval code, which is blanked while calculating the hash so the approval code can contain the first
+8 characters of `payload_hash` without circular dependence). The PDF is built deterministically:
+the final file differs from the hashed file only by the 8-character approval code, and during approval the PDF
+is rebuilt from the approval contents (the file on disk cannot be swapped).
 
 ### `POST /api/approvals/{id}/approve`
 
-Body: `{ "payload_hash": "<64 hex>" }`. `payload_hash` adalah SHA-256 penuh (64 karakter hex) dari isi aksi yang dikanonikkan. Antarmuka hanya **menampilkan** 8 karakter pertama, tapi selalu mengirim nilai penuh. Server menerbitkan token, adapter memverifikasi, lalu memanggil marketplace.
+Body: `{ "payload_hash": "<64 hex>" }`. `payload_hash` is the full SHA-256 (64 hexadecimal characters) of the canonicalized action contents. The UI only **shows** the first 8 characters, but always sends the full value. The server issues a token, the adapter verifies it, then calls the marketplace.
 
-Berhasil:
+Success:
 
 ```json
 { "status": "sent", "message": "Banding terkirim bersama buktinya.", "case": CaseDetail }
 ```
 
-Gagal: `409 approval_expired`, `409 case_changed`, `409 approval_used`, `502 marketplace_error`.
+Failure: `409 approval_expired`, `409 case_changed`, `409 approval_used`, `502 marketplace_error`.
 
 ### `POST /api/approvals/{id}/cancel`
 
-`204`. Dicatat di riwayat sebagai "Dibatalkan".
+`204`. Recorded in history as "Dibatalkan" (Cancelled).
 
 ---
 
-## Riwayat keputusan
+## Decision history
 
 ### `GET /api/audit`
 
@@ -495,11 +491,11 @@ Gagal: `409 approval_expired`, `409 case_changed`, `409 approval_used`, `502 mar
 
 ---
 
-## Unggah video packing
+## Packing video upload
 
 ### `POST /api/uploads` (multipart)
 
-Kolom: `order_sn` (teks), `file` (MP4 atau MOV, maksimal 100 MB).
+Fields: `order_sn` (text), `file` (MP4 or MOV, maximum 100 MB).
 
 ```json
 {
@@ -510,16 +506,16 @@ Kolom: `order_sn` (teks), `file` (MP4 atau MOV, maksimal 100 MB).
 }
 ```
 
-`matched = false` artinya nomor pesanan belum ada di data toko. Video tetap disimpan dan akan dicocokkan saat pesanan muncul.
+`matched = false` means the order number is not yet in the shop data. The video is still stored and will be matched when the order appears.
 
 ---
 
-## Trace kasus
+## Case trace
 
-`GET /api/cases/{id}/trace` mengembalikan semua catatan trace kasus. Satu catatan = satu langkah:
-panggilan tool, analisis model, atau keputusan manusia. Tahap 1 sampai 3 diisi agen pemeriksa
-(slice 3a); tahap 4 sampai 6 masih diisi dari data kasus dan Riwayat keputusan seperti sebelumnya
-(slice 4 mengisinya dari server).
+`GET /api/cases/{id}/trace` returns all case trace records. One record = one step:
+a tool call, model analysis, or human decision. Stages 1 through 3 are filled by the checking agent
+(slice 3a); stages 4 through 6 are still filled from case data and decision history as before
+(slice 4 fills them from the server).
 
 ```json
 {
@@ -544,50 +540,50 @@ panggilan tool, analisis model, atau keputusan manusia. Tahap 1 sampai 3 diisi a
 }
 ```
 
-| Kolom | Arti |
+| Column | Meaning |
 | ----- | ---- |
-| `round` | Putaran, mulai 1. Naik saat pembeli membalas tawaran dengan nominal lain: tahap 4 sampai 6 muncul lagi (G3) dengan `round` 2. Putaran lama tidak pernah diubah atau dihapus. |
-| `stage` | 1 Ambil data retur, 2 Periksa bukti, 3 Hitung pilihan, 4 Keputusanmu, 5 Kirim ke marketplace, 6 Tunggu hasil. Putaran 2 dan seterusnya hanya berisi tahap 4 sampai 6. |
-| `step` | Urutan langkah di dalam tahap, mulai 1. |
-| `attempt` | Percobaan ke-n untuk langkah yang sama (kirim ulang setelah gagal, "Siapkan ulang" setelah kedaluwarsa), mulai 1. Status tahap dihitung dari percobaan terakhir; percobaan lama tetap tampil. |
-| `kind` | `read` (baca), `analyze` (analisis), `write` (aksi tulis ke marketplace), `decision` (keputusan seller di gerbang G1/G2/G3), `wait` (menunggu pembeli atau marketplace). |
-| `status` | `queued`, `running`, `waiting` (menunggu seller), `done`, `failed`, `skipped`, `expired`, `cancelled`, `changed` (kasus berubah). |
-| `started_at`, `finished_at` | ISO 8601 UTC atau `null`. |
-| `label` | Kalimat untuk seller. Tidak memuat nama tool, `return_sn`, atau kode hash. |
-| `tool` | Nama tool atau method, atau `null` untuk `decision` dan `wait`. Hanya tampil di detail teknis. |
-| `params_ringkas` | Parameter penting dalam satu baris teks, atau `null`. |
-| `result_ringkas` | Ringkasan hasil dalam satu atau dua kalimat, atau `null`. |
-| `payload_hash` | SHA-256 penuh (64 hex) isi aksi yang disetujui, hanya untuk `write`. Antarmuka menampilkan 8 karakter pertama. |
+| `round` | Round, starting at 1. Increases when the buyer responds to an offer with a different amount: stages 4 through 6 appear again (G3) with `round` 2. Old rounds are never changed or deleted. |
+| `stage` | 1 Retrieve return data, 2 Check evidence, 3 Calculate options, 4 Your decision, 5 Send to marketplace, 6 Wait for result. Round 2 and later contain only stages 4 through 6. |
+| `step` | Step order within a stage, starting at 1. |
+| `attempt` | The nth attempt for the same step (retry after failure, "Siapkan ulang" (Prepare again) after expiration), starting at 1. Stage status is calculated from the latest attempt; old attempts remain visible. |
+| `kind` | `read` (read), `analyze` (analysis), `write` (write action to the marketplace), `decision` (seller decision at approval gate G1/G2/G3), `wait` (waiting for buyer or marketplace). |
+| `status` | `queued`, `running`, `waiting` (waiting for seller), `done`, `failed`, `skipped`, `expired`, `cancelled`, `changed` (case changed). |
+| `started_at`, `finished_at` | ISO 8601 UTC or `null`. |
+| `label` | Sentence for the seller. Does not contain a tool name, `return_sn`, or hash code. |
+| `tool` | Tool or method name, or `null` for `decision` and `wait`. Only shown in technical details. |
+| `params_ringkas` | Important parameters in one text line, or `null`. |
+| `result_ringkas` | Result summary in one or two sentences, or `null`. |
+| `payload_hash` | Full SHA-256 (64 hex) of the approved action contents, only for `write`. The UI shows the first 8 characters. |
 
-Kolom opsional: `gate` (`G1`, `G2`, `G3`, untuk `decision`), `confidence` (`high`, `medium`, `low`, untuk langkah yang mencatat temuan), `status_text` (kata status pengganti, mis. "Ditolak" untuk banding yang ditolak), `catatan` (catatan pendek untuk ringkasan tahap, mis. "tidak ada video packing").
+Optional columns: `gate` (`G1`, `G2`, `G3`, for `decision`), `confidence` (`high`, `medium`, `low`, for a step that records a finding), `status_text` (replacement status word, for example "Ditolak" (Rejected) for a rejected dispute), `catatan` (short note for the stage summary, for example "tidak ada video packing" (no packing video)).
 
-Tahap tidak disimpan: antarmuka mengelompokkan catatan per `round` dan `stage`. Tahap tanpa catatan tampil "Belum dimulai". Status tahap: ada `failed` jadi Gagal; ada `waiting` jadi Menunggu kamu; ada `running` jadi Berjalan; ada `expired`, `changed`, atau `cancelled` jadi status itu (netral); semua `done` atau `skipped` jadi Selesai (semua `skipped` jadi Dilewati); semua `queued` atau kosong jadi Belum dimulai.
+Stages are not stored: the UI groups records by `round` and `stage`. A stage with no records shows "Belum dimulai" (Not started). Stage status: any `failed` makes it Failed; any `waiting` makes it "Menunggu kamu" (Waiting for you); any `running` makes it Running; any `expired`, `changed`, or `cancelled` makes it that neutral status; all `done` or `skipped` makes it Selesai (Done) (all `skipped` makes it Dilewati (Skipped)); all `queued` or empty makes it "Belum dimulai" (Not started).
 
-Selama tahap 4 menunggu, aksi tulis yang akan dikirim (tahap 5) boleh dikirim server sebagai `queued` dengan `payload_hash` dari persetujuan yang sedang terbuka; antarmuka menggantikannya dengan isi panel persetujuan yang aktif.
+While stage 4 is waiting, the write action to be sent (stage 5) may be sent by the server as `queued` with the `payload_hash` of the open approval; the UI replaces it with the contents of the active approval panel.
 
-### Kolom tambahan catatan analyze (slice 3a)
+### Additional fields for analyze records (slice 3a)
 
-Langkah `analyze` yang merupakan panggilan model membawa dua kolom tambahan: `input_tokens` dan
-`output_tokens` (dari usage metadata model). Hanya muncul di detail teknis; tidak ditampilkan ke seller.
+An `analyze` step that is a model call has two additional fields: `input_tokens` and
+`output_tokens` (from the model usage metadata). They appear only in technical details; they are not shown to the seller.
 
 ### SSE
 
-`GET /api/cases/{id}/events` mengirim satu catatan trace per event `trace` (bentuk di atas); antarmuka
-mengganti catatan dengan `round`, `stage`, `step`, `attempt` yang sama, atau menambahkannya kalau belum ada.
-Server juga mengirim ulang semua catatan tersimpan sebagai snapshot saat aliran dibuka, jadi antarmuka yang
-tersambung belakangan (atau setelah app di-restart) tidak kehilangan langkah.
+`GET /api/cases/{id}/events` sends one case trace record per `trace` event (the shape above); the UI
+replaces a record with the same `round`, `stage`, `step`, and `attempt`, or adds it when it does not exist.
+The server also resends all stored records as a snapshot when the stream opens, so a UI
+connected later (or after the app restarts) does not lose steps.
 
 ```
 event: trace
 data: {"round": 1, "stage": 2, "step": 2, "attempt": 1, "kind": "read", "status": "running", "started_at": "2026-12-12T08:44:06Z", "finished_at": null, "label": "Cari video packing", "tool": "evidence.open_packing_video", "params_ringkas": null, "result_ringkas": null, "payload_hash": null}
 ```
 
-### Kuota model dan cache (slice 3a)
+### Model quota and cache (slice 3a)
 
-- Kalau kuota model penuh (429/RESOURCE_EXHAUSTED), kasus TETAP berstatus `checking` dan mendapat
-  langkah netral "Pemeriksaan tertunda, dicoba lagi otomatis"; pemeriksaan dijadwalkan ulang otomatis.
-  Tidak pernah ada pesan error mentah ke seller.
-- Kasus dengan isi identik (detail retur + bukti + versi aturan/prompt + model) memakai hasil cache
-  bersama, tanpa panggilan model lagi — termasuk antar toko.
-- `ANALYZE_ONLY=R-01,R-03` (env): hanya kasus yang disebut dianalisis; kasus lain tetap `checking`
-  dengan langkah netral "Belum dijadwalkan". Kosong = semua kasus.
+- When the model quota is full (429/RESOURCE_EXHAUSTED), the case REMAINS `checking` and gets
+a neutral step "Pemeriksaan tertunda, dicoba lagi otomatis" (Check delayed; it will retry automatically); the check is rescheduled automatically.
+  Raw error messages are never shown to the seller.
+- Cases with identical contents (return details + evidence + rules/prompt version + model) use a shared cache result,
+  without another model call — including across shops.
+- `ANALYZE_ONLY=R-01,R-03` (env): only the named cases are analyzed; other cases remain `checking`
+  with the neutral step "Belum dijadwalkan" (Not scheduled yet). Empty = all cases.

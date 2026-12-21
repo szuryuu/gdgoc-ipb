@@ -4,6 +4,7 @@ package httpapi_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,191 @@ func (f *scriptedModel) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.n
+}
+
+// gateModel menahan panggilan model pertama sampai release ditutup, supaya tes bisa
+// membatalkan request di tengah analisis yang benar-benar sedang berjalan.
+type gateModel struct {
+	*scriptedModel
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (m *gateModel) Generate(ctx context.Context, prompt string, contents []*genai.Content, cfg *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+	m.once.Do(func() { close(m.started) })
+	<-m.release
+	return m.scriptedModel.Generate(ctx, prompt, contents, cfg)
+}
+
+// Membatalkan request (pindah halaman/menutup tab) di tengah analisis tidak boleh menghentikan
+// pemeriksaan: pekerja analisis memakai context sendiri, dan pembatalan klien bukan error di log.
+func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
+	pool := testdb.New(t)
+	m := mockServer(t, nil)
+	// Mock lambat: request baca yang dibatalkan benar-benar berhenti di tengah sinkron.
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(150 * time.Millisecond)
+		m.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(slow.Close)
+
+	fm := &scriptedModel{script: func(n int) string {
+		if n == 1 {
+			b, _ := json.Marshal(map[string]any{"findings": []map[string]any{
+				{"side": "buyer", "text": "Foto hanya memperlihatkan botol", "source": "foto pembeli bottle.svg", "clarity": "medium"},
+			}, "confidence": 0.8})
+			return string(b)
+		}
+		b, _ := json.Marshal(map[string]string{"option": "partial", "text": "Bukti pembeli belum cukup kuat dan tidak ada video packing. Menawarkan refund sebagian paling cepat selesai."})
+		return string(b)
+	}}
+	gm := &gateModel{scriptedModel: fm, started: make(chan struct{}), release: make(chan struct{})}
+
+	var logBuf bytes.Buffer
+	apiLog := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	hub := events.NewHub()
+	queue := agent.NewQueue(&agent.Analyzer{
+		Pool:      pool,
+		Model:     gm,
+		ModelName: "gemini-uji",
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(slow.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+		OrdersFor: func(shopID string) orders.Client {
+			return orders.NewMockClient(slow.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID})
+		},
+		Hub:         hub,
+		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		CallTimeout: 5 * time.Second,
+		BackoffBase: time.Millisecond,
+		Sleep:       func(time.Duration) {},
+		AnalyzeOnly: map[string]bool{},
+	})
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS,
+		Pool:   pool,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(slow.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+		MarketplaceBaseURL: m.URL,
+		MarketplaceShopID:  "2000001",
+		WebAPIMode:         "http",
+		SessionSecret:      "rahasia-uji",
+		Log:                apiLog,
+		Analyzer:           queue,
+		Events:             hub,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	// Masuk toko demo dan sinkron tanpa pembatalan: kasus masuk antrean analisis.
+	demoReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/session/demo", nil)
+	demoReq.Header.Set("X-Requested-With", "clockwork")
+	resp, err := http.DefaultClient.Do(demoReq)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("login demo: %v %v", err, resp.StatusCode)
+	}
+	cookies := resp.Cookies()
+	syncReq, _ := http.NewRequest("GET", srv.URL+"/api/cases", nil)
+	for _, c := range cookies {
+		syncReq.AddCookie(c)
+	}
+	if r, err := http.DefaultClient.Do(syncReq); err != nil || r.StatusCode != 200 {
+		t.Fatalf("sinkron: %v %v", err, r.StatusCode)
+	}
+
+	// Pekerja analisis berjalan dengan context sendiri (di produksi: context server), bukan context request.
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	defer cancelWorker()
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); queue.RunOne(workerCtx) }()
+
+	// Tunggu analisis benar-benar berjalan (panggilan model pertama sedang ditahan).
+	select {
+	case <-gm.started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("analisis tidak mulai")
+	}
+
+	// Tutup tab di tengah analisis: batalkan aliran SSE kasus.
+	streamCtx, cancelStream := context.WithCancel(context.Background())
+	streamReq, _ := http.NewRequestWithContext(streamCtx, "GET", srv.URL+"/api/cases/R-01/events", nil)
+	for _, c := range cookies {
+		streamReq.AddCookie(c)
+	}
+	stream, err := http.DefaultClient.Do(streamReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.Body.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("aliran SSE tidak terbuka: %v", err)
+	}
+	cancelStream()
+	_ = stream.Body.Close()
+
+	// Batalkan juga request baca antrean di tengah sinkron (mock lambat menahan handler).
+	reqCtx, cancelReq := context.WithCancel(context.Background())
+	cancReq, _ := http.NewRequestWithContext(reqCtx, "GET", srv.URL+"/api/cases", nil)
+	for _, c := range cookies {
+		cancReq.AddCookie(c)
+	}
+	errc := make(chan error, 1)
+	go func() {
+		_, err := http.DefaultClient.Do(cancReq)
+		errc <- err
+	}()
+	time.Sleep(50 * time.Millisecond) // di tengah sinkron yang butuh 150 ms
+	cancelReq()
+	if err := <-errc; !errors.Is(err, context.Canceled) {
+		t.Fatalf("request baca: %v, want context.Canceled", err)
+	}
+
+	// Lepaskan model: analisis harus tetap selesai walau request sudah dibatalkan.
+	close(gm.release)
+	select {
+	case <-workerDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("analisis tidak selesai setelah request dibatalkan")
+	}
+	c, err := store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: shopIDFromCookies(t, srv, cookies), ID: "R-01"})
+	if err != nil || c.Status != "needs_decision" {
+		t.Fatalf("kasus R-01: %v status=%q, want needs_decision", err, c.Status)
+	}
+
+	// Pembatalan klien bukan error: tidak boleh ada ERROR "baca kasus", hanya debug.
+	logs := logBuf.String()
+	if strings.Contains(logs, `level=ERROR msg="baca kasus"`) {
+		t.Errorf("context.Canceled dicatat sebagai error:\n%s", logs)
+	}
+	if !strings.Contains(logs, `level=DEBUG msg="baca kasus"`) || !strings.Contains(logs, `err="context canceled"`) {
+		t.Errorf("pembatalan klien harus turun ke debug:\n%s", logs)
+	}
+}
+
+func shopIDFromCookies(t *testing.T, srv *httptest.Server, cookies []*http.Cookie) string {
+	t.Helper()
+	req, _ := http.NewRequest("GET", srv.URL+"/api/session", nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("ambil sesi: %v %v", err, resp.StatusCode)
+	}
+	defer resp.Body.Close()
+	var body struct {
+		Shop struct {
+			ID string `json:"id"`
+		} `json:"shop"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body.Shop.ID
 }
 
 func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
@@ -105,7 +291,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 
 	// Masuk sebagai toko demo, lalu sinkron (kasus masuk antrean analisis).
 	demoReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/session/demo", nil)
-	demoReq.Header.Set("X-Requested-With", "returjaga")
+	demoReq.Header.Set("X-Requested-With", "clockwork")
 	resp, err := http.DefaultClient.Do(demoReq)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("login demo: %v %v", err, resp.StatusCode)
@@ -229,7 +415,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 
 	// Recheck untuk toko demo (dengan pemeriksa): 202 dan kasus kembali ke checking + masuk antrean.
 	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/api/cases/R-01/recheck", nil)
-	req.Header.Set("X-Requested-With", "returjaga")
+	req.Header.Set("X-Requested-With", "clockwork")
 	for _, ck := range cookies {
 		req.AddCookie(ck)
 	}

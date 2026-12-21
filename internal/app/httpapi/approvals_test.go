@@ -77,7 +77,7 @@ func (e *env) doJSON(method, path string, cookies []*http.Cookie, body any) *htt
 		_ = json.NewEncoder(&buf).Encode(body)
 	}
 	req := httptest.NewRequest(method, path, &buf)
-	req.Header.Set("X-Requested-With", "returjaga")
+	req.Header.Set("X-Requested-With", "clockwork")
 	req.Header.Set("Content-Type", "application/json")
 	for _, c := range cookies {
 		req.AddCookie(c)

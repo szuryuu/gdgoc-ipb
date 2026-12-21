@@ -147,7 +147,7 @@
             {
              "type": "text",
              "name": "NamaBrand",
-             "text": "ReturJaga",
+             "text": "Clockwork",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 20,
@@ -373,7 +373,7 @@
             {
              "type": "text",
              "name": "LegalTeks",
-             "text": "Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi ReturJaga. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.",
+             "text": "Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi Clockwork. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 12,
@@ -614,7 +614,7 @@
             {
              "type": "text",
              "name": "NamaBrand",
-             "text": "ReturJaga",
+             "text": "Clockwork",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 20,
@@ -840,7 +840,7 @@
             {
              "type": "text",
              "name": "LegalTeks",
-             "text": "Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi ReturJaga. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.",
+             "text": "Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi Clockwork. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 12,
@@ -1081,7 +1081,7 @@
             {
              "type": "text",
              "name": "NamaBrand",
-             "text": "ReturJaga",
+             "text": "Clockwork",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 20,
@@ -1325,7 +1325,7 @@
             {
              "type": "text",
              "name": "LegalTeks",
-             "text": "Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi ReturJaga. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.",
+             "text": "Dengan masuk, kamu menyetujui Ketentuan layanan dan Kebijakan privasi Clockwork. Dari akun Google-mu, kami hanya membaca nama, email, dan foto profil.",
              "props": {
               "fontFamily": "Plus Jakarta Sans",
               "fontSize": 12,

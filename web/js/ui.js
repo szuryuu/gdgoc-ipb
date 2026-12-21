@@ -67,8 +67,9 @@ const ICONS = {
 };
 export const I = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 
-export const MARK = '<span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span>';
-export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" aria-label="${PRODUCT_NAME}, ke antrean retur">${MARK}<b>${PRODUCT_NAME}</b></a>`;
+// Logo jam (wordmark), sama persis dengan web/icon.svg dan example/antrean-example.html.
+export const CLOCK = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1C1B18"/><circle cx="16" cy="16" r="9" fill="none" stroke="#FFFFFF" stroke-width="2.2"/><path d="M16 10v6l4 2.5" fill="none" stroke="#FBBC04" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" aria-label="${PRODUCT_NAME}, ke antrean retur">${CLOCK}<b>${PRODUCT_NAME}</b></a>`;
 
 // Maskot dekoratif (web/assets/mascot/). name: "left" | "right"; size = lebar & tinggi tampil dalam px.
 export const mascot = (name, size, eager = false) =>

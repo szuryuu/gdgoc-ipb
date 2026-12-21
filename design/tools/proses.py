@@ -1,8 +1,8 @@
-"""proses — komponen linimasa "Proses" di halaman kasus (v5), dipanggil dari gen_returjaga.py.
+"""proses — komponen linimasa "Proses" di halaman kasus (v5), dipanggil dari gen_clockwork.py.
 ProcessStage (kepala tahap, 7 status, badan = slot "Langkah"), ProcessStep (jenis x status, detail teknis tertutup/terbuka),
 ProcessRound (judul putaran), ProcessFold (kepala bagian yang bisa dilipat di HP).
 Semua nilai dari tokens.json lewat dsl.py. Data contoh sintetis, konteks Indonesia.
-Jalankan sendiri untuk lembar uji cepat (butuh components-returjaga.figcraft):  python3 design/tools/proses.py"""
+Jalankan sendiri untuk lembar uji cepat (butuh components-clockwork.figcraft):  python3 design/tools/proses.py"""
 import os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dsl import *
@@ -148,7 +148,7 @@ def build_process(env):
 
 if __name__ == "__main__":
     from fcb import Builder
-    BASE = os.path.join(DESIGN, "components-returjaga.figcraft")
+    BASE = os.path.join(DESIGN, "components-clockwork.figcraft")
     out = os.path.join(DESIGN, "_scratch", "proses-test")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     b = Builder(BASE, os.path.join(DESIGN, ".build", "pt"))

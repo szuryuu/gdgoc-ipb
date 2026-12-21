@@ -176,7 +176,7 @@ export const fixtureApi = {
   async telegramLink() {
     await guard();
     const ttl = on('telegram-kedaluwarsa') ? 8000 : 15 * 60000;
-    return { deep_link: 'https://t.me/ReturJagaBot?start=K7Q2M9', code: 'K7Q2M9', expires_at: new Date(Date.now() + ttl).toISOString() };
+    return { deep_link: 'https://t.me/ClockworkBot?start=K7Q2M9', code: 'K7Q2M9', expires_at: new Date(Date.now() + ttl).toISOString() };
   },
   async telegramStatus() { await guard(); return { connected: tgConnected }; },
 

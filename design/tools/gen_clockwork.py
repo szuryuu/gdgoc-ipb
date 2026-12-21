@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Bangun design/components-returjaga.json  (--in components.figcraft -> components-returjaga.figcraft + .png).
-Komponen ReturJaga v2 (prompt v2 §4): EvidencePair v2, VerdictBar, OptionRow, FindingItem v2, ProcessSummary,
+"""Bangun design/components-clockwork.json  (--in components.figcraft -> components-clockwork.figcraft + .png).
+Komponen Clockwork v2 (prompt v2 §4): EvidencePair v2, VerdictBar, OptionRow, FindingItem v2, ProcessSummary,
 TimelineRow, CaseHero, CaseRow v2, ApprovalPanel v3. Tetap dari v1: SimulationBanner, Countdown (diubah: bukan mono,
 tabular-nums, keterangan baru). OptionCard dan StepItem di layar kasus sudah tidak dipakai.
 Prompt v3 §3: AppHeader v2, UrgentAlert, AccountMenu, GoogleButton, MarketplaceCard, PermissionList, InstallCard
 (baru); CaseHero dan ApprovalPanel v3 diperbarui teksnya; CaseRow: badge "Banding diproses" biru; FindingItem: ikon netral.
 Dibangun dari komponen dasar (Button, StatusBadge) dan token. Data contoh sintetis, konteks Indonesia.
-Jalankan setelah gen_components.py:  python3 design/tools/gen_returjaga.py
+Jalankan setelah gen_components.py:  python3 design/tools/gen_clockwork.py
 """
 import os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,17 +16,17 @@ from comp import *
 from kondisi import *
 
 BASE = os.path.join(DESIGN, "components.figcraft")
-OUT = os.path.join(DESIGN, "components-returjaga.json")
+OUT = os.path.join(DESIGN, "components-clockwork.json")
 b = Builder(BASE, os.path.join(DESIGN, ".build", "gr"))
 base = b.components()
 BTN, BADGE = base["Button"], base["StatusBadge"]
 env = Env(b, 0, BTN, BADGE)
 
-b.do("page.add", {"name": "Komponen ReturJaga"})
+b.do("page.add", {"name": "Komponen Clockwork"})
 b.do("page.setBackground", {"color": C["n50"]})
 SHEET_W = 1600
 bg = b.create(F("Background", w=SHEET_W, h=9000, sh="fixed", sv="fixed", fill=C["n50"], x=0, y=0))["id"]
-b.create(T("Title", "Komponen ReturJaga", TEXT["xl"], W_SEMI, C["n900"], x=64, y=48))
+b.create(T("Title", "Komponen Clockwork", TEXT["xl"], W_SEMI, C["n900"], x=64, y=48))
 b.create(T("Sub", "Dibangun dari tokens.json dan komponen dasar (Button, StatusBadge). Data contoh sintetis. Placeholder bukti = kotak netral + ikon Lucide (belum ada foto).",
            TEXT["sm"], W_REG, C["n600"], x=64, y=84))
 y = 136
@@ -360,7 +360,7 @@ def fact(i, val, lab):
     return F(f"Fakta{i}", [T(f"Fakta{i}Nilai", val, TEXT["lg"], W_SEMI, C["n0"], tnum=True), T(f"Fakta{i}Label", lab, TEXT["xs"], W_REG, C["n200"])],
              layout="vertical", gap=0, sh="hug", sv="hug")
 vb_spec = F("VerdictBar", [
-    F("Kepala", [T("Label", "Saran ReturJaga", TEXT["sm"], W_REG, C["n200"]), T("Judul", "Ajukan banding", TEXT["xl"], W_SEMI, C["n0"], wrap=True)],
+    F("Kepala", [T("Label", "Saran Clockwork", TEXT["sm"], W_REG, C["n200"]), T("Judul", "Ajukan banding", TEXT["xl"], W_SEMI, C["n0"], wrap=True)],
       layout="vertical", gap=SP["1"], sh="fill", sv="hug"),
     T("Isi", "Di video packing detik 0:14 tutupnya jelas ikut masuk kardus. Foto pembeli tidak menunjukkan isi paket waktu dibuka, jadi peluang banding kamu bagus.",
       TEXT["sm"], W_REG, C["n0"], wrap=True),
@@ -369,7 +369,7 @@ vb_spec = F("VerdictBar", [
     layout="vertical", gap=SP["2"], pad=SP["6"], fill=C["n900"], radius=R["md"], w=522, h=220, sh="fixed", sv="hug", kind="component")
 vb_id, vm = make_component(b, vb_spec, 64, y)
 for pname, layer, default in [
-        ("Label", "Label", "Saran ReturJaga"), ("Judul", "Judul", "Ajukan banding"),
+        ("Label", "Label", "Saran Clockwork"), ("Judul", "Judul", "Ajukan banding"),
         ("Isi", "Isi", "Di video packing detik 0:14 tutupnya jelas ikut masuk kardus. Foto pembeli tidak menunjukkan isi paket waktu dibuka, jadi peluang banding kamu bagus."),
         ("Fakta1Nilai", "Fakta1Nilai", "Kuat"), ("Fakta1Label", "Fakta1Label", "bukti kamu"),
         ("Fakta2Nilai", "Fakta2Nilai", "Rp0"), ("Fakta2Label", "Fakta2Label", "rugi kalau menang"),
@@ -378,7 +378,7 @@ for pname, layer, default in [
 for pname, layer in [("TampilFakta", "Fakta"), ("TampilFakta3", "Fakta3")]:
     b.do("component.addProperty", {"id": vb_id, "name": pname, "type": "boolean", "layer": one(vm, layer), "default": True})
 contoh(vb_id, 64 + 522 + 32, y, {"Label": "Sedang dicek", "Judul": "Saran belum ada", "TampilFakta": False,
-       "Isi": "ReturJaga sedang mencocokkan foto pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai."},
+       "Isi": "Clockwork sedang mencocokkan foto pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai."},
        "Contoh: saran belum ada (S6), fakta disembunyikan")
 advance(vb_id)
 
@@ -477,7 +477,7 @@ b.do("component.addProperty", {"id": gb_id, "name": "Label", "type": "text", "la
 advance(gb_id)
 
 # ================= PermissionList =================
-section("PermissionList", "1 komponen · dua kolom · kiri \"Yang bisa dilakukan ReturJaga\": check hijau + teks neutral.900 · kanan \"Yang tidak bisa\": x + teks neutral.600")
+section("PermissionList", "1 komponen · dua kolom · kiri \"Yang bisa dilakukan Clockwork\": check hijau + teks neutral.900 · kanan \"Yang tidak bisa\": x + teks neutral.600")
 def perm_item(icon_name, icon_col, text, text_col):
     return F("Item", [icon(icon_name, icon_col), T("ItemTeks", text, TEXT["sm"], W_REG, text_col, wrap=True)], layout="horizontal", gap=SP["3"], cross="min", w=280, h=22, sh="fill", sv="hug")
 def perm_col(name, title, items, icon_name, icon_col, text_col):
@@ -485,7 +485,7 @@ def perm_col(name, title, items, icon_name, icon_col, text_col):
                     F(name + "Daftar", [perm_item(icon_name, icon_col, t, text_col) for t in items], layout="vertical", gap=SP["3"], w=280, h=120, sh="fill", sv="hug")],
              layout="vertical", gap=SP["3"], w=280, h=160, sh="fill", sv="hug", minWidth=280)
 perm_spec = F("PermissionList", [
-    perm_col("Bisa", "Yang bisa dilakukan ReturJaga", ["Melihat daftar dan detail retur", "Mengirim jawaban retur, hanya setelah kamu menekan setuju",
+    perm_col("Bisa", "Yang bisa dilakukan Clockwork", ["Melihat daftar dan detail retur", "Mengirim jawaban retur, hanya setelah kamu menekan setuju",
                                                        "Mengunggah bukti saat kamu mengajukan banding"], "check", C["tol_green"], C["n900"]),
     perm_col("Tidak", "Yang tidak bisa", ["Mengubah harga, stok, atau produk", "Menarik atau memindahkan saldo", "Membalas chat pembeli"], "x", C["n600"], C["n600"])],
     layout="horizontal", gap=SP["6"], crossGap=SP["6"], wrap=True, pad=SP["6"], cross="min", w=656, h=200, sh="fixed", sv="hug", kind="component")
@@ -539,7 +539,7 @@ advance(mk_set)
 # ================= InstallCard =================
 section("InstallCard", "State · Default · Instruksi (baris tambahan cara pasang) · neutral.100 tanpa garis · tombol 40 px: \"Pasang\" biru, \"Nanti\" netral · hanya di bawah antrean")
 def install(state):
-    isi = [T("Judul", "Pasang ReturJaga di HP", TEXT["md"], W_SEMI, C["n900"], wrap=True),
+    isi = [T("Judul", "Pasang Clockwork di HP", TEXT["md"], W_SEMI, C["n900"], wrap=True),
            T("Keterangan", "Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.", TEXT["sm"], W_REG, C["n600"], wrap=True)]
     if state == "Instruksi":
         isi.append(F("CaraWrap", [T("Cara", "Di Chrome Android: menu titik tiga, lalu Instal aplikasi. Di iPhone: tombol Bagikan, lalu Tambah ke Layar Utama.",
@@ -550,7 +550,7 @@ def install(state):
         F("Aksi", layout="horizontal", gap=SP["2"], cross="center", w=200, h=40, sh="hug", sv="hug")],
         layout="horizontal", gap=SP["4"], cross="center", pad=[SP["4"], SP["6"], SP["4"], SP["6"]], fill=C["n100"], radius=R["md"], w=1200, h=80, sh="fixed", sv="hug", kind="component")
 inst_set, _, inst_maps = make_set(b, "InstallCard", "State", [("Default", install("Default")), ("Instruksi", install("Instruksi"))], 64, y,
-                                  text_props={"Judul": ("Pasang ReturJaga di HP", "Judul"), "Keterangan": ("Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.", "Keterangan")},
+                                  text_props={"Judul": ("Pasang Clockwork di HP", "Judul"), "Keterangan": ("Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.", "Keterangan")},
                                   gap=24, direction="vertical")
 for m in inst_maps:
     for state, label in [("Primary", "Pasang"), ("Neutral", "Nanti")]:
@@ -573,8 +573,8 @@ from proses import build_process
 build_process(env)
 b.do("node.set", {"ids": [bg2], "height": env.y + 8})
 b.do("select.none", {})
-n = b.finish(OUT, os.path.join(DESIGN, "components-returjaga.figcraft"))
+n = b.finish(OUT, os.path.join(DESIGN, "components-clockwork.figcraft"))
 b.cleanup()
-print(f"components-returjaga.json: {n} langkah, verifikasi run penuh OK")
-subprocess.run(["figcraft-cli", "render", os.path.join(DESIGN, "components-returjaga.figcraft"), "-o",
-                os.path.join(DESIGN, "components-returjaga.png"), "--page", "Komponen ReturJaga", "--scale", "1"], check=True)
+print(f"components-clockwork.json: {n} langkah, verifikasi run penuh OK")
+subprocess.run(["figcraft-cli", "render", os.path.join(DESIGN, "components-clockwork.figcraft"), "-o",
+                os.path.join(DESIGN, "components-clockwork.png"), "--page", "Komponen Clockwork", "--scale", "1"], check=True)
