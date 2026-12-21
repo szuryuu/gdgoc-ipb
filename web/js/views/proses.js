@@ -6,7 +6,6 @@ import { GATE_NAME } from '../plain.js';
 
 const KIND_ICON = { read: 'eye', analyze: 'search', write: 'send', decision: 'user', wait: 'timer' };
 const KIND_LABEL = { read: 'Baca', analyze: 'Analisis', write: 'Tulis', decision: 'Keputusan', wait: 'Tunggu' };
-const MARK_ICON = { done: 'check', running: 'loader', waiting: 'user', failed: 'circleAlert', skipped: 'minus', expired: 'timer', cancelled: 'x', changed: 'info' };
 const CONF = { high: 'tinggi', medium: 'sedang', low: 'rendah' };
 
 const stepKey = s => `r${s.round || 1}s${s.stage}p${s.step}a${s.attempt || 1}`;
@@ -28,7 +27,6 @@ function stepHTML(s, detailOpen, tabs) {
   const tone = low ? 'yel' : TONE[s.status] || 'neutral';
   const word = low ? 'Keyakinan rendah' : s.status_text || STEP_WORD[s.status] || s.status;
   const when = s.status === 'waiting' || s.status === 'queued' ? '' : fmtClock(s.finished_at || s.started_at, true);   // menunggu: belum ada waktu kejadian
-  const rows = techRows(s);
   return `<li class="step t-${tone}${s.status === 'queued' ? ' queued' : ''}" data-step="${k}">
     <button type="button" class="sp-btn" aria-expanded="${detailOpen}" aria-controls="spd-${k}" data-k="${k}">
       <span class="sp-ic" title="${esc(KIND_LABEL[s.kind] || '')}">${I(KIND_ICON[s.kind] || 'search')}</span>
@@ -36,27 +34,34 @@ function stepHTML(s, detailOpen, tabs) {
       <span class="sp-meta"><b class="w-${tone}">${esc(word)}</b>${when ? `<time>${esc(when)}</time>` : ''}</span>
       ${I('down', 'chev')}
     </button>
-    <div class="tech" id="spd-${k}" ${detailOpen ? '' : 'hidden'}>${rows.length
-      ? `<dl>${rows.map(([a, v]) => `<dt>${esc(a)}</dt><dd>${v}</dd>`).join('')}</dl>` : '<p class="s">Tidak ada detail teknis untuk langkah ini.</p>'}</div>
   </li>`;
 }
 
-function stageHTML(st, isOpen, detail) {
+function stepDetailHTML(s, detailOpen) {
+  const k = stepKey(s), rows = techRows(s);
+  return `<div class="tech step-detail" id="spd-${k}" ${detailOpen ? '' : 'hidden'}>${rows.length
+    ? `<dl>${rows.map(([a, v]) => `<dt>${esc(a)}</dt><dd>${v}</dd>`).join('')}</dl>` : '<p class="s">Tidak ada detail teknis untuk langkah ini.</p>'}</div>`;
+}
+
+function stageHTML(st, isOpen) {
   const tone = TONE[st.status] || 'neutral';
-  const mark = st.status === 'pending' ? '<span class="pmk empty" aria-hidden="true"></span>' : `<span class="pmk t-${tone}" aria-hidden="true">${I(MARK_ICON[st.status] || 'minus')}</span>`;
   const sum = [st.summary].filter(Boolean).join('');
-  const body = st.steps.length
-    ? `<ol class="steps">${st.steps.map(s => stepHTML(s, !!detail[stepKey(s)])).join('')}</ol>`
-    : '<p class="st-empty">Belum ada langkah.</p>';
-  return `<li class="stage t-${tone}${st.status === 'pending' ? ' pend' : ''}" id="st-${st.key}" data-stage="${st.key}">
+  return `<li class="stage st-${tone}${st.status === 'pending' ? ' pend' : ''}" id="st-${st.key}" data-stage="${st.key}">
     <button type="button" class="st-btn" aria-expanded="${isOpen}" aria-controls="stb-${st.key}" data-k="${st.key}">
-      ${mark}
+      <span class="step__dot" aria-hidden="true"></span>
       <span class="st-t"><span class="st-title">${st.no}. ${esc(st.label)}</span>
         <span class="st-sum"><b class="w-${tone}">${esc(st.word)}</b>${sum ? ` · ${esc(sum)}` : ''}${st.lowConfidence ? ' <span class="tag-yel">Keyakinan rendah</span>' : ''}</span></span>
       ${I('down', 'chev')}
     </button>
-    <div class="st-body" id="stb-${st.key}" ${isOpen ? '' : 'hidden'}>${body}</div>
   </li>`;
+}
+
+// Isi tahap di luar grid titik (lebar penuh di bawahnya); buka/tutup lewat aria-controls.
+function stageBody(st, isOpen, detail) {
+  const body = st.steps.length
+    ? `<ul class="steps">${st.steps.map(s => stepHTML(s, !!detail[stepKey(s)])).join('')}</ul>`
+    : '<p class="st-empty">Belum ada langkah.</p>';
+  return `<div class="st-body" id="stb-${st.key}" ${isOpen ? '' : 'hidden'}>${body}</div>`;
 }
 
 // "3 dari 6 tahap selesai, sekarang di Keputusanmu": ringkasan putaran terakhir untuk kepala bagian yang bisa dilipat di HP.
@@ -80,12 +85,14 @@ export function createProses(mount) {
     const active = document.activeElement && mount.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     const rounds = view();
     const list = rounds.map(rd => `<li class="round">${rd.title ? `<div class="round-h">${esc(rd.title)}</div>` : ''}
-      <ol class="stages">${rd.stages.map(st => stageHTML(st, open[st.key] ?? st.open, detail)).join('')}</ol></li>`).join('');
-    mount.innerHTML = `<section class="proses${folded ? ' folded' : ''}" aria-label="Proses">
+      <ul class="stages">${rd.stages.map(st => stageHTML(st, open[st.key] ?? st.open)).join('')}</ul>
+      <div class="st-bodies">${rd.stages.map(st => stageBody(st, open[st.key] ?? st.open, detail)).join('')}</div></li>`).join('');
+    const details = rounds.flatMap(rd => rd.stages.flatMap(st => st.steps.map(s => stepDetailHTML(s, !!detail[stepKey(s)])))).join('');
+    mount.innerHTML = `<section class="card proses${folded ? ' folded' : ''}" aria-label="Proses">
       <h3 class="sec proses-h">Proses</h3>
       <button type="button" class="fold" aria-expanded="${!folded}" aria-controls="prosesBody">
         <span class="fold-t"><b>Proses</b><span>${esc(foldSummary(rounds))}</span></span>${I('down', 'chev')}</button>
-      <div class="proses-body" id="prosesBody"><div class="stages-card"><ol class="rounds">${list}</ol></div></div></section>`;
+      <div class="proses-body" id="prosesBody"><div class="stages-card"><ul class="rounds">${list}</ul>${details}</div></div></section>`;
     if (active) { const el = mount.querySelector(`[data-k="${CSS.escape(active)}"]`); if (el) el.focus(); }
   }
 
