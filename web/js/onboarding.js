@@ -45,7 +45,7 @@ const byDeadline = (a, b) => Date.parse(a.deadline_at || '9999') - Date.parse(b.
 const MOBILE = () => matchMedia('(max-width:640px)').matches;
 const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
 // Antrean selesai dirender (bukan kerangka memuat atau halaman lain yang memakai .qmax, mis. kondisi).
-const queueReady = () => !!$('#app .hero, #app .rows, #app .calm, #app .state');
+const queueReady = () => !!$('#app .queue-card, #app .state');
 
 // ---- langkah ----
 // before: navigasi dan menunggu halaman (false = lewati langkah). target: elemen yang disorot;
@@ -66,12 +66,9 @@ const STEPS = [
     body: 'Retur diurutkan dari batas waktu terdekat. Jawab sebelum waktunya habis, karena retur yang tidak dijawab otomatis disetujui.',
     target: () => {
       const app = $('#app');
-      const hero = $('.hero', app);
-      const grp = $$('.grp', app).find(g => g.textContent.includes('Perlu keputusanmu'));
-      const rows = grp && grp.nextElementSibling && grp.nextElementSibling.classList.contains('rows') ? grp.nextElementSibling : null;
-      const els = [hero, rows].filter(Boolean);
-      if (els.length) return els;
-      return $$('#app .calm, #app .state').filter(el => el.isConnected).slice(0, 1);
+      const card = $('.queue-card--lead', app) || $('.queue-card', app);
+      if (card) return [card];
+      return $$('#app .state').filter(el => el.isConnected).slice(0, 1);
     }
   },
   {

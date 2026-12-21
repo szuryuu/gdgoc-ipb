@@ -50,6 +50,7 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-pill: 999px;
+  --surface-kraft: #C9A877;
 
   /* nama pendek untuk app.css */
   --bg: var(--color-neutral-50);
