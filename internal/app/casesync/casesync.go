@@ -1,4 +1,4 @@
-// Package casesync menyalin retur dari marketplace ke tabel cases (PRD FR-03: polling cadangan; webhook menyusul).
+// Package casesync menyalin retur dari marketplace ke tabel cases (polling; webhook menyusul).
 package casesync
 
 import (

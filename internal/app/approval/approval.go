@@ -1,4 +1,4 @@
-// Package approval menegakkan persetujuan seller (PRD §9.4): payload_hash, token sekali pakai, dan verifikasinya.
+// Package approval menegakkan persetujuan seller: payload_hash, token sekali pakai, dan verifikasinya.
 //
 // Alurnya: persetujuan dibuat berstatus pending (tabel approvals) dengan payload_hash. Saat seller menyetujui,
 // Store.Issue menerbitkan token acak (hanya hash-nya yang disimpan). Adapter marketplace memanggil

@@ -1,6 +1,6 @@
 // Handler gerbang G2: paket bukti banding (PDF) dan pengirimannya ke marketplace.
 //
-// Prinsip keamanan G2 (PRD §9.4):
+// Prinsip keamanan G2:
 //   - Seller wajib mengonfirmasi frame bukti yang dikutip; daftar frame yang dikonfirmasi wajib ada
 //     dan diperiksa server sebagai bagian dari frame temuan kasus (bukan hanya dicek UI).
 //   - payload_hash mengikat alasan banding, daftar frame yang dikonfirmasi, dan hash isi PDF

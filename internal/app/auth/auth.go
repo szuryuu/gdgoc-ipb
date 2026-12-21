@@ -27,7 +27,7 @@ import (
 const (
 	CookieName     = "rj_session"
 	DemoShopPrefix = "shop_demo_"
-	// SessionTTL: keputusan sementara, belum ada kebijakan dari PRD.
+	// SessionTTL: keputusan sementara, belum ada kebijakan baku.
 	SessionTTL = 24 * time.Hour
 )
 

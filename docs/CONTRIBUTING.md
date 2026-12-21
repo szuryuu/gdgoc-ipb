@@ -1,6 +1,6 @@
 # Contributing
 
-Two people, one repository. These rules keep the Git history readable and keep `main` runnable.
+These rules keep the Git history readable and keep `main` runnable.
 
 ## Setup
 

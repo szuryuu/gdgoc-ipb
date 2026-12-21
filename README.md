@@ -1,26 +1,30 @@
 # Clockwork
 
 Clockwork helps marketplace sellers check return evidence before they answer a return request.
-Check the evidence before you answer a return.
-Tech League 2026 Software Development, GDG on Campus IPB University, theme "Agentic Era: Human-AI Collaboration in the Digital Economy". Team Air Kampus Enjoyer.
-Live demo: TODO (added after deploy)
+
+**Check the evidence before you answer a return.**
 
 ---
 
 ## Features
 
-- **Evidence check**
-  Clockwork compares buyer photos/videos with the seller's packing video, including timestamps and frames. The working evidence-analysis feature uses synthetic demo data.
-- **Rules decide, the model observes**
-  Go rules compute accept, partial-refund, and dispute options with their rupiah costs; Gemini observes evidence and writes explanations but never decides. Accept returns and partial refunds are working.
-- **Human approval gates**
-  G1 and G2 require seller approval. Each marketplace write uses a verified, single-use token bound to the approved payload hash.
-- **Dispute evidence PDF**
-  The working G2 flow prepares a deterministic evidence package PDF, sends the dispute and evidence to the mock marketplace, and records decision history.
-- **Agent timeline (SSE)**
-  The app streams case-analysis steps through Server-Sent Events and keeps the trace in the case timeline. Return synchronization and the demo shop flow are working.
-- **Shop connection and counter-offers (coming soon)**
-  Shop connection, Telegram notifications, packing-video upload, and G3 counter-offers are coming soon.
+**Evidence check**  
+Clockwork compares buyer photos/videos with the seller's packing video, including timestamps and frames. The working evidence-analysis feature uses synthetic demo data.
+
+**Rules decide, the model observes**  
+Go rules compute accept, partial-refund, and dispute options with their rupiah costs; Gemini observes evidence and writes explanations but never decides. Accept returns and partial refunds are working.
+
+**Human approval gates**  
+G1 and G2 require seller approval. Each marketplace write uses a verified, single-use token bound to the approved payload hash.
+
+**Dispute evidence PDF**  
+The working G2 flow prepares a deterministic evidence package PDF, sends the dispute and evidence to the mock marketplace, and records decision history.
+
+**Agent timeline (SSE)**  
+The app streams case-analysis steps through Server-Sent Events and keeps the trace in the case timeline. Return synchronization and the demo shop flow are working.
+
+**Shop connection and counter-offers (coming soon)**  
+Shop connection, Telegram notifications, packing-video upload, and G3 counter-offers are coming soon.
 
 ---
 
@@ -147,9 +151,7 @@ WEB_API_MODE
 - [API contract](docs/API.md)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Development](docs/DEVELOPMENT.md)
-- [Demo](docs/DEMO.md)
 - [Mock marketplace API](docs/MOCK_API.md)
-- [Product requirements](docs/PRD.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Rules](docs/RULES.md)
 

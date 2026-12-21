@@ -1,4 +1,4 @@
-// Package returns adalah adapter ke Returns API marketplace (PRD §9.2, §10.2).
+// Package returns adalah adapter ke Returns API marketplace.
 // Ganti mock dengan marketplace asli cukup lewat MARKETPLACE_BASE_URL dan kredensial.
 package returns
 
@@ -84,10 +84,11 @@ type EvidenceBody struct {
 	Size int64
 }
 
-// Client mengikuti tabel tool returns.* di PRD §9.2.
+// Client menyediakan tool returns.* untuk model agen (get_return_list, get_return_detail,
+// confirm, offer, dispute, upload_proof, accept_offer).
 //
 // Method tulis (Confirm, Offer, Dispute, UploadProof, AcceptOffer) memverifikasi Grant ke tabel approvals lewat
-// approval.Verifier SEBELUM apa pun dikirim (PRD §9.4): token tidak ada/salah, hash atau isi panggilan beda,
+// approval.Verifier SEBELUM apa pun dikirim: token tidak ada/salah, hash atau isi panggilan beda,
 // kedaluwarsa, atau sudah dipakai berarti ditolak. Penolakan terjadi di sini, bukan di prompt.
 type Client interface {
 	GetReturnList(ctx context.Context, p ListParams) ([]Return, error)

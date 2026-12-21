@@ -39,7 +39,7 @@ secrets: ## pindai rahasia di isi index git; jalankan setelah git add, sebelum c
 gemini-usage: env ## panggilan dan token model hari ini, plus perkiraan biaya
 	./scripts/gemini-usage.sh
 
-facts: ## hasilkan docs/FACTS.md untuk proposal lomba
+facts: ## hasilkan docs/FACTS.md untuk project facts
 	python3 scripts/generate-facts.py
 
 sqlc:
@@ -59,9 +59,9 @@ reset-demo: env
 	docker compose down -v
 	docker compose up -d --build --wait
 
-# demo-warm: buat satu toko demo dan isi cache analisis (jalankan sebelum demo juri).
+# demo-warm: buat satu toko demo dan isi cache analisis sebelum demo atau review.
 # Membutuhkan app + mock + postgres sudah berjalan (docker compose up).
-demo-warm: env ## isi cache analisis lewat satu toko demo (jalankan sebelum demo juri)
+demo-warm: env ## isi cache analisis lewat satu toko demo untuk demo atau review
 	ANALYZE_ONLY= docker compose up -d --wait
 	./scripts/demo-warm.sh
 

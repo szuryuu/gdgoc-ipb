@@ -1,4 +1,4 @@
-// Package orders adalah adapter ke Order API marketplace (tool orders.get_order_detail, PRD §9.2).
+// Package orders adalah adapter ke Order API marketplace (tool orders.get_order_detail).
 // Hanya membaca, jadi tidak butuh persetujuan.
 package orders
 

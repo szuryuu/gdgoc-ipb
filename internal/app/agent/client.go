@@ -1,6 +1,6 @@
 // Package agent berisi state machine agen pemeriksa retur dan klien Gemini (SDK google.golang.org/genai).
 //
-// Pembagian peran (PRD §9.1): model mengamati lewat tool baca dan menulis penjelasan, aturan Go
+// Pembagian peran: model mengamati lewat tool baca dan menulis penjelasan, aturan Go
 // (internal/app/rules) memutuskan, seller menyetujui di gerbang. Model tidak pernah diberi tool tulis.
 package agent
 
@@ -114,7 +114,7 @@ func quotaDelay(attempt int, base time.Duration) time.Duration {
 // MaxQuotaRetries: banyaknya percobaan ulang untuk 429 sebelum kasus dijadwalkan ulang (maksimal 3).
 const MaxQuotaRetries = 3
 
-// maxRounds membatasi putaran tool model per kasus (PRD: paling banyak 8).
+// maxRounds membatasi putaran tool model per kasus (paling banyak 8).
 const maxRounds = 8
 
 // modelCallTimeout membatasi satu panggilan model.
