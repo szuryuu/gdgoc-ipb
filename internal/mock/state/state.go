@@ -16,6 +16,9 @@ import (
 
 var ErrAlreadyDone = errors.New("retur sudah selesai atau ditawarkan")
 
+// ErrDeadlinePassed means the marketplace auto-accepted the return before the seller action.
+var ErrDeadlinePassed = errors.New("batas waktu respons retur sudah lewat")
+
 // ErrNoDispute: bukti banding hanya bisa diunggah setelah banding diajukan.
 var ErrNoDispute = errors.New("banding belum diajukan")
 
@@ -82,6 +85,7 @@ type Order struct {
 type confirmedReturn struct {
 	idempotencyKey string
 	at             int64 // Unix timestamp
+	auto           bool
 }
 
 // offeredReturn adalah catatan tawaran refund sebagian (idempotency per return_sn).
@@ -115,14 +119,16 @@ type proofRecord struct {
 }
 
 type Store struct {
-	mu        sync.Mutex
-	returns   []Return
-	orders    map[string]Order
-	evidence  map[string][]Evidence
-	confirmed map[string]confirmedReturn // return_sn → record
-	offered   map[string]offeredReturn   // return_sn → record
-	disputed  map[string]disputedReturn  // return_sn → record
-	proofs    map[string]proofRecord     // return_sn → record
+	mu                sync.Mutex
+	returns           []Return
+	orders            map[string]Order
+	evidence          map[string][]Evidence
+	confirmed         map[string]confirmedReturn // return_sn → record
+	offered           map[string]offeredReturn   // return_sn → record
+	disputed          map[string]disputedReturn  // return_sn → record
+	proofs            map[string]proofRecord     // return_sn → record
+	now               func() time.Time
+	persistAutoAccept func(returnSN string, at int64) error
 }
 
 type seedCase struct {
@@ -158,6 +164,7 @@ func Load(data []byte, now time.Time) (*Store, error) {
 	at := func(min int) int64 { return now.Add(time.Duration(min) * time.Minute).Unix() }
 	s := &Store{
 		orders:    map[string]Order{},
+		now:       func() time.Time { return now },
 		evidence:  map[string][]Evidence{},
 		confirmed: map[string]confirmedReturn{},
 		offered:   map[string]offeredReturn{},
@@ -219,6 +226,10 @@ func Load(data []byte, now time.Time) (*Store, error) {
 func (s *Store) ConfirmTx(sn, idempotencyKey string, commit func() error) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.autoAcceptOverdueLocked()
+	if r, ok := s.confirmed[sn]; ok && r.auto {
+		return false, ErrDeadlinePassed
+	}
 	if r, ok := s.confirmed[sn]; ok {
 		if r.idempotencyKey == idempotencyKey {
 			return false, nil // sudah dilakukan, idempotent
@@ -233,7 +244,7 @@ func (s *Store) ConfirmTx(sn, idempotencyKey string, commit func() error) (bool,
 			return false, err // DB gagal → memori tidak berubah
 		}
 	}
-	s.confirmed[sn] = confirmedReturn{idempotencyKey: idempotencyKey, at: time.Now().Unix()}
+	s.confirmed[sn] = confirmedReturn{idempotencyKey: idempotencyKey, at: s.nowUnix()}
 	s.updateReturnStatus(sn, "ACCEPTED") // pemetaan ke appStatus 'done' di casesync.go
 	return true, nil
 }
@@ -248,6 +259,10 @@ func (s *Store) Confirm(sn, idempotencyKey string) (bool, error) {
 func (s *Store) OfferTx(sn string, amount int64, idempotencyKey string, commit func() error) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.autoAcceptOverdueLocked()
+	if r, ok := s.confirmed[sn]; ok && r.auto {
+		return false, ErrDeadlinePassed
+	}
 	if r, ok := s.offered[sn]; ok {
 		if r.idempotencyKey == idempotencyKey {
 			return false, nil // idempotent
@@ -262,7 +277,7 @@ func (s *Store) OfferTx(sn string, amount int64, idempotencyKey string, commit f
 			return false, err // DB gagal → memori tidak berubah
 		}
 	}
-	s.offered[sn] = offeredReturn{idempotencyKey: idempotencyKey, amount: amount, at: time.Now().Unix()}
+	s.offered[sn] = offeredReturn{idempotencyKey: idempotencyKey, amount: amount, at: s.nowUnix()}
 	// Status REQUESTED dipertahankan: pembeli belum membalas tawaran.
 	// Aplikasi sudah mengatur status 'waiting_buyer' di DB, dan sync REQUESTED menjaga statusnya.
 	return true, nil
@@ -278,6 +293,10 @@ func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, err
 func (s *Store) DisputeTx(sn, reason, idempotencyKey string, commit func() error) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.autoAcceptOverdueLocked()
+	if r, ok := s.confirmed[sn]; ok && r.auto {
+		return false, ErrDeadlinePassed
+	}
 	if r, ok := s.disputed[sn]; ok {
 		if r.idempotencyKey == idempotencyKey {
 			return false, nil // idempotent
@@ -295,7 +314,7 @@ func (s *Store) DisputeTx(sn, reason, idempotencyKey string, commit func() error
 			return false, err // DB gagal → memori tidak berubah
 		}
 	}
-	s.disputed[sn] = disputedReturn{idempotencyKey: idempotencyKey, reason: reason, at: time.Now().Unix()}
+	s.disputed[sn] = disputedReturn{idempotencyKey: idempotencyKey, reason: reason, at: s.nowUnix()}
 	s.updateReturnStatus(sn, "SELLER_DISPUTE")
 	return true, nil
 }
@@ -320,7 +339,7 @@ func (s *Store) UploadProofTx(sn, idempotencyKey string, files []ProofFile, comm
 			return false, err
 		}
 	}
-	s.proofs[sn] = proofRecord{idempotencyKey: idempotencyKey, files: append([]ProofFile(nil), files...), at: time.Now().Unix()}
+	s.proofs[sn] = proofRecord{idempotencyKey: idempotencyKey, files: append([]ProofFile(nil), files...), at: s.nowUnix()}
 	return true, nil
 }
 
@@ -334,6 +353,7 @@ func (s *Store) UploadProof(sn, idempotencyKey string, files []ProofFile) (bool,
 func (s *Store) SetDisputeResultTx(sn, result string, commit func() error) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.autoAcceptOverdueLocked()
 	d, ok := s.disputed[sn]
 	if !ok {
 		return false, ErrNoDispute
@@ -349,7 +369,7 @@ func (s *Store) SetDisputeResultTx(sn, result string, commit func() error) (bool
 			return false, err
 		}
 	}
-	d.result, d.resultAt = result, time.Now().Unix()
+	d.result, d.resultAt = result, s.nowUnix()
 	s.disputed[sn] = d
 	for i := range s.returns {
 		if s.returns[i].ReturnSN == sn {
@@ -386,9 +406,45 @@ func (s *Store) updateReturnStatus(sn, status string) {
 	for i := range s.returns {
 		if s.returns[i].ReturnSN == sn {
 			s.returns[i].Status = status
-			s.returns[i].UpdateTime = time.Now().Unix()
+			s.returns[i].UpdateTime = s.nowUnix()
 			break
 		}
+	}
+}
+
+func (s *Store) nowUnix() int64 {
+	if s.now != nil {
+		return s.now().Unix()
+	}
+	return time.Now().Unix()
+}
+
+// autoAcceptOverdueLocked makes marketplace state durable before reads or seller actions.
+// Caller must hold s.mu.
+func (s *Store) autoAcceptOverdueLocked() {
+	now := s.nowUnix()
+	for i := range s.returns {
+		r := &s.returns[i]
+		if r.Status != "REQUESTED" || r.DueDate == 0 || now < r.DueDate {
+			continue
+		}
+		if _, ok := s.confirmed[r.ReturnSN]; ok {
+			continue
+		}
+		if _, ok := s.offered[r.ReturnSN]; ok {
+			continue
+		}
+		if _, ok := s.disputed[r.ReturnSN]; ok {
+			continue
+		}
+		if s.persistAutoAccept != nil {
+			if err := s.persistAutoAccept(r.ReturnSN, r.DueDate); err != nil {
+				continue
+			}
+		}
+		s.confirmed[r.ReturnSN] = confirmedReturn{idempotencyKey: "auto-" + r.ReturnSN, at: r.DueDate, auto: true}
+		r.Status = "AUTO_ACCEPTED"
+		r.UpdateTime = r.DueDate
 	}
 }
 
@@ -399,6 +455,7 @@ func (s *Store) Returns(page, size int) (list []Return, more bool) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.autoAcceptOverdueLocked()
 	start := page * size
 	if start >= len(s.returns) {
 		return []Return{}, false
@@ -427,6 +484,7 @@ func (s *Store) Detail(sn string) (ReturnDetail, bool) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.autoAcceptOverdueLocked()
 	for _, r := range s.returns {
 		if r.ReturnSN == sn {
 			return ReturnDetail{Return: r, Evidence: s.evidence[sn]}, true

@@ -269,6 +269,10 @@ func New(c Config) http.Handler {
 			return
 		}
 		_, err := c.confirm(shopID, body.ReturnSN, body.IdempotencyKey)
+		if errors.Is(err, state.ErrDeadlinePassed) {
+			fail(w, http.StatusConflict, "deadline_passed", "batas waktu respons sudah lewat")
+			return
+		}
 		if errors.Is(err, state.ErrAlreadyDone) {
 			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
 			return
@@ -298,6 +302,10 @@ func New(c Config) http.Handler {
 			return
 		}
 		_, err := c.offer(shopID, body.ReturnSN, body.Amount, body.IdempotencyKey)
+		if errors.Is(err, state.ErrDeadlinePassed) {
+			fail(w, http.StatusConflict, "deadline_passed", "batas waktu respons sudah lewat")
+			return
+		}
 		if errors.Is(err, state.ErrAlreadyDone) {
 			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
 			return
@@ -322,6 +330,10 @@ func New(c Config) http.Handler {
 			return
 		}
 		_, err := c.dispute(shopID, body.ReturnSN, body.Reason, body.IdempotencyKey)
+		if errors.Is(err, state.ErrDeadlinePassed) {
+			fail(w, http.StatusConflict, "deadline_passed", "batas waktu respons sudah lewat")
+			return
+		}
 		if errors.Is(err, state.ErrAlreadyDone) {
 			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
 			return

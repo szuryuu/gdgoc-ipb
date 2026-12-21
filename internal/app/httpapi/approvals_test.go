@@ -215,6 +215,25 @@ func TestCreateAndApproveAccept(t *testing.T) {
 	}
 }
 
+func TestApprovalRejectsPassedDeadlineBeforeMarketplace(t *testing.T) {
+	e := newApprovalEnv(t)
+	cookies := e.login(t)
+	caseID := caseIDFromList(t, e, cookies)
+	apr := createApproval(t, e, cookies, caseID, "accept", nil)
+	_, err := e.pool.Exec(t.Context(), `UPDATE cases SET deadline_at = now() - interval '1 minute' WHERE id = $1`, caseID)
+	if err != nil {
+		t.Fatal("set deadline:", err)
+	}
+	rec := approveAction(t, e, cookies, apr["id"].(string), apr["payload_hash"].(string))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["error"].(map[string]any)["code"] != "deadline_passed" {
+		t.Fatalf("error = %v, want deadline_passed", body["error"])
+	}
+}
+
 // TestCreateAndApproveOffer: G1 tawarkan refund sebagian end-to-end.
 func TestCreateAndApproveOffer(t *testing.T) {
 	e := newApprovalEnv(t)

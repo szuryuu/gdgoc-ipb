@@ -280,6 +280,21 @@ func TestSyncKeepsAnalysisAndFollowsMarketplaceTransitions(t *testing.T) {
 	}
 }
 
+func TestSyncMapsAutoAccepted(t *testing.T) {
+	ctx := context.Background()
+	pool, _, s := setup(t, ret("111", "AUTO_ACCEPTED"))
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	got := rows(t, pool)["R-01"]
+	var out struct {
+		Type string `json:"type"`
+	}
+	if got.Status != "done" || json.Unmarshal(got.Outcome, &out) != nil || out.Type != "auto_accepted" {
+		t.Fatalf("AUTO_ACCEPTED mapping: status=%q outcome=%s", got.Status, got.Outcome)
+	}
+}
+
 func TestSyncPaginates(t *testing.T) {
 	ctx := context.Background()
 	var list []returns.Return

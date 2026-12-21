@@ -4,6 +4,7 @@ package state_test
 // Tidak boleh mengimpor internal/app/... (aturan batas mock).
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -169,6 +170,31 @@ func TestOfferTxDBFailureDoesNotMutateMemory(t *testing.T) {
 	newEntry, err := s.Confirm(sn, "confirm-after-failed-offer")
 	if !newEntry || err != nil {
 		t.Errorf("Confirm setelah Offer gagal: new=%v err=%v", newEntry, err)
+	}
+}
+
+func TestAutoAcceptPastDueDateRejectsSellerActions(t *testing.T) {
+	data := bytes.Replace(seedData(t), []byte(`"due_in_min": 95`), []byte(`"due_in_min": -1`), 1)
+	s, err := state.Load(data, time.Unix(1_800_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sn = "2612110172"
+	detail, found := s.Detail(sn)
+	if !found {
+		t.Fatal("retur tenggat tidak ditemukan")
+	}
+	if detail.Status != "AUTO_ACCEPTED" {
+		t.Fatalf("status = %q, want AUTO_ACCEPTED", detail.Status)
+	}
+	if _, err := s.Confirm(sn, "seller-confirm"); !errors.Is(err, state.ErrDeadlinePassed) {
+		t.Fatalf("confirm error = %v, want ErrDeadlinePassed", err)
+	}
+	if _, err := s.Offer(sn, 1000, "seller-offer"); !errors.Is(err, state.ErrDeadlinePassed) {
+		t.Fatalf("offer error = %v, want ErrDeadlinePassed", err)
+	}
+	if _, err := s.Dispute(sn, "alasan", "seller-dispute"); !errors.Is(err, state.ErrDeadlinePassed) {
+		t.Fatalf("dispute error = %v, want ErrDeadlinePassed", err)
 	}
 }
 

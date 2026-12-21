@@ -32,6 +32,7 @@ Every failed response (4xx/5xx) uses this shape:
 | 403  | `shop_not_connected` | Shop is not connected                                      | Go to the shop-connection page                                         |
 | 404  | `not_found`          | Case or approval does not exist                            | "Kasus tidak ditemukan" (Case not found) page                                   |
 | 409  | `approval_expired`   | Approval token passed 30 minutes                            | Panel: "Persetujuan kedaluwarsa" (Approval expired), "Siapkan ulang" (Prepare again) button          |
+| 409  | `deadline_passed`    | Return response deadline passed                             | Hide approval actions until the next marketplace sync                                 |
 | 409  | `case_changed`       | Case changed since the suggestion was created (`revision` differs)          | Panel: "Kasusnya berubah" (The case changed), "Muat ulang kasus" (Reload case) button              |
 | 409  | `approval_used`      | Token has already been used                                         | Reload the case                                                  |
 | 413  | `file_too_large`     | Video > 100 MB                                              | Message in the upload form                                              |

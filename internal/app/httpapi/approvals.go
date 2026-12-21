@@ -31,6 +31,7 @@ import (
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/events"
 	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/rules"
 	"returjaga/internal/app/store"
 )
 
@@ -114,6 +115,10 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 		return
 	}
 
+	if c.DeadlineAt != nil && !s.nowUTC().Before(*c.DeadlineAt) {
+		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.", false)
+		return
+	}
 	if c.Status != "needs_decision" {
 		writeError(w, http.StatusConflict, "case_changed", "Kasus tidak lagi membutuhkan keputusan.", false)
 		return
@@ -133,7 +138,7 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 	var amount *int64
 	if req.Option == "partial" {
 		if req.Amount == nil || *req.Amount < 1 || *req.Amount >= c.ItemPrice {
-			msg := fmt.Sprintf("Nominal harus antara Rp1 dan Rp%d.", c.ItemPrice-1)
+			msg := fmt.Sprintf("Nominal harus antara Rp1 dan %s.", rules.FormatRupiah(c.ItemPrice-1))
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 				"error": map[string]any{"code": "invalid_input", "message": msg, "retryable": false, "field": "amount"},
 			})
@@ -161,7 +166,7 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 			Endpoint: "returns.offer",
 			Args:     map[string]any{"return_sn": c.ReturnSn, "amount": *amount},
 		}}
-		title = fmt.Sprintf("Tawarkan refund Rp%s untuk retur %s?", formatRp(*amount), c.ItemName)
+		title = fmt.Sprintf("Tawarkan refund %s untuk retur %s?", rules.FormatRupiah(*amount), c.ItemName)
 		effect = "Pembeli akan menerima atau menolak tawaran ini."
 		irreversible = false
 	}
@@ -209,19 +214,6 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 		ExpiresAt: expiresAt.Format(time.RFC3339),
 	}
 	writeJSON(w, http.StatusOK, resp)
-}
-
-// formatRp memformat angka rupiah dengan pemisah ribuan (sederhana, tanpa locale library).
-func formatRp(n int64) string {
-	s := fmt.Sprintf("%d", n)
-	out := make([]byte, 0, len(s)+len(s)/3)
-	for i, c := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			out = append(out, '.')
-		}
-		out = append(out, byte(c))
-	}
-	return string(out)
 }
 
 func labelForOption(option string) string {
@@ -312,6 +304,10 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 	}
 	if err != nil {
 		s.serverError(w, "baca kasus", err)
+		return
+	}
+	if c.DeadlineAt != nil && !now.Before(*c.DeadlineAt) {
+		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.", false)
 		return
 	}
 	if c.Revision != apr.CaseRevision {
@@ -556,7 +552,7 @@ func buildHistoryEntry(now time.Time, option string, amount int64) map[string]an
 		text = "Kamu menerima retur."
 		tool = "returns.confirm"
 	case "partial":
-		text = fmt.Sprintf("Kamu menawarkan refund Rp%s.", formatRp(amount))
+		text = fmt.Sprintf("Kamu menawarkan refund %s.", rules.FormatRupiah(amount))
 		tool = "returns.offer"
 	case "dispute":
 		text = "Kamu mengajukan banding."

@@ -59,7 +59,7 @@ export function createDock(ctx, hooks) {
     } catch (e) {
       if (ctx.handleError(e)) return hide();
       st.error = e;
-      st.phase = e.code === 'invalid_input' ? 'invalid' : 'prep-error';
+      st.phase = e.code === 'deadline_passed' ? 'deadline' : e.code === 'invalid_input' ? 'invalid' : 'prep-error';
       hooks.onApproval && hooks.onApproval(null);
     }
     draw();
@@ -78,7 +78,8 @@ export function createDock(ctx, hooks) {
     } catch (e) {
       if (ctx.handleError(e)) return hide();
       st.error = e;
-      st.phase = e.code === 'approval_expired' ? 'expired'
+      st.phase = e.code === 'deadline_passed' ? 'deadline'
+        : e.code === 'approval_expired' ? 'expired'
         : e.code === 'case_changed' || e.code === 'approval_used' ? 'changed' : 'send-error';
       draw();
       hooks.onApproval && hooks.onApproval(null);
@@ -175,6 +176,11 @@ export function createDock(ctx, hooks) {
       body = `<p class="gtext">${esc(t.text)} Tidak ada yang berubah di marketplace, dan percobaan ini tercatat di riwayat keputusan.</p>`;
       side = `<div class="k">Yang akan dikirim ulang</div>${a ? plan(a, fallbackAmount()) : ''}`;
       acts = `<button class="btn pri" id="gRetry">Coba lagi</button><button class="btn no" id="gNo">Batal</button>`;
+    } else if (p === 'deadline') {
+      tone = 'gate muted';
+      h = `${I('timer')}<span id="gTitle" role="alert">Waktu habis</span>`;
+      body = `<p class="gtext">Batas waktu respons sudah lewat. Retur ini akan disetujui otomatis oleh marketplace. Muat ulang untuk melihat hasil terbaru.</p>`;
+      acts = `<button class="btn pri" id="gReload">Muat ulang kasus</button>`;
     } else if (p === 'expired') {
       tone = 'gate muted';
       h = `${I('timer')}<span id="gTitle" role="alert">Persetujuan kedaluwarsa</span>`;
