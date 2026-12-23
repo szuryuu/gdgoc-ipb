@@ -28,6 +28,7 @@ export function mountHeader() {
         <div class="pop" id="pop" role="menu" hidden>
           <div class="who"><b id="popName"></b><small id="popMail"></small></div>
           <a href="#/hubungkan" role="menuitem">${I('store')}Toko terhubung<span class="sub" id="popShop"></span></a>
+          <a href="#/harga" role="menuitem">Lihat harga</a>
           <a href="#/telegram" id="popTgItem" role="menuitem">${I('send')}Notifikasi Telegram<span class="sub" id="popTg"></span></a>
           <a href="#/uji-kasus" id="popTestCase" role="menuitem" hidden>${I('upload')}Buat kasus uji</a>
           <button type="button" id="popGuide" role="menuitem">${I('eye')}Lihat panduan</button>

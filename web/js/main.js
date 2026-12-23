@@ -12,6 +12,7 @@ import * as connectView from './views/connect.js';
 import * as telegramView from './views/telegram.js';
 import * as notFoundView from './views/notfound.js';
 import * as conditionsView from './views/conditions.js';
+import * as pricingView from './views/pricing.js';
 import { PRODUCT_NAME } from './brand.js';
 import { autoStartIfNeeded } from './onboarding.js';
 
@@ -24,6 +25,7 @@ const ROUTES = [
   { re: /^\/uji-kasus$/, view: testCaseView, layout: 'app', title: 'Buat kasus uji', capability: 'test_cases' },
   { re: /^\/riwayat$/, view: historyView, layout: 'app', title: 'Riwayat keputusan', capability: 'history' },
   { re: /^\/masuk$/, view: loginView, layout: 'auth', title: 'Masuk', public: true },
+  { re: /^\/harga$/, view: pricingView, layout: 'app', title: 'Harga', public: true },
   { re: /^\/hubungkan$/, view: connectView, layout: 'focus', title: 'Hubungkan toko', allowUnconnected: true },
   { re: /^\/telegram$/, view: telegramView, layout: 'focus', title: 'Notifikasi Telegram', capability: 'telegram' },
   { re: /^\/kondisi$/, view: conditionsView, layout: 'app', title: 'Daftar kondisi antarmuka', public: true, fixtureOnly: true }
