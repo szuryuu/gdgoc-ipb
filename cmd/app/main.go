@@ -112,6 +112,7 @@ func main() {
 		TrustedProxies:     cfg.TrustedProxies,
 		MediaDir:           cfg.MediaDir,
 		DemoMode:           cfg.DemoMode,
+		DemoUploadDailyCap: cfg.DemoUploadDailyCap,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)

@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strings"
+	"time"
 
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/returns"
@@ -16,11 +17,26 @@ import (
 
 const maxUploadBytes = 100 << 20
 
+const demoUploadLimitMessage = "Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok."
+
 // createTestCase is intentionally demo-only. It validates the browser upload, registers the return
 // with the signed marketplace mock, then obtains the case through the normal casesync read path.
 func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 	if !s.DemoMode || !sess.Shop.Demo || s.ReturnsFor == nil {
 		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak dikenal.", false)
+		return
+	}
+	now := time.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	allowed, err := store.TryClaimDemoUpload(r.Context(), s.Pool, sess.Shop.ID, now, s.DemoUploadDailyCap)
+	if err != nil {
+		s.serverError(w, "hitung batas unggah demo", err)
+		return
+	}
+	if !allowed {
+		writeError(w, http.StatusTooManyRequests, "demo_upload_limit", demoUploadLimitMessage, false)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes*5)
