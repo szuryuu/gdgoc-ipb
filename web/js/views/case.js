@@ -313,8 +313,8 @@ export async function render(ctx, app) {
     });
     if (dev) {
       const won = $('#devWon'), lost = $('#devLost');
-      if (won) won.addEventListener('click', () => { dev.appealResult(c.id, true); load(true); refreshList(); });
-      if (lost) lost.addEventListener('click', () => { dev.appealResult(c.id, false); load(true); refreshList(); });
+      if (won) won.addEventListener('click', () => { dev.appealResult(c.id, true); reloadCaseAndList(); });
+      if (lost) lost.addEventListener('click', () => { dev.appealResult(c.id, false); reloadCaseAndList(); });
     }
 
     // panel bawah
@@ -327,7 +327,7 @@ export async function render(ctx, app) {
       dock.bar('wait', 'Menunggu balasan pembeli.', `Tawaran ${rp(c.offer.amount)} sudah dikirim pada ${fmtDate(c.offer.sent_at)}.`,
         dev ? '<button class="btn" id="devCounter">Simulasi: pembeli minta nominal lain</button>' : '');
       const dc = $('#devCounter');
-      if (dc) dc.addEventListener('click', () => { dev.buyerCounter(c.id); load(true); refreshList(); });
+      if (dc) dc.addEventListener('click', () => { dev.buyerCounter(c.id); reloadCaseAndList(); });
     } else {
       dock.hide();
     }
@@ -338,11 +338,16 @@ export async function render(ctx, app) {
     if (c.status === 'checking') {
       unwatch = ctx.api.watchCase(c.id, {
         trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); },
-        done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); load(true); refreshList(); },
-        failed: f => { c.check_error = f.message; load(true); refreshList(); },
+        done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); reloadCaseAndList(); },
+        failed: f => { c.check_error = f.message; reloadCaseAndList(); },
         error: () => toast('Pembaruan otomatis terputus. Muat ulang halaman untuk melihat hasil terbaru.', 'err')
       });
     }
+  }
+
+  function reloadCaseAndList() {
+    load(true);
+    refreshList();
   }
 
   async function refreshList() {
