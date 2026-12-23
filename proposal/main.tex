@@ -1,0 +1,79 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[a4paper,left=4cm,right=3cm,top=3cm,bottom=3cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Termes}
+\setmonofont{TeX Gyre Cursor}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{bookmark}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{placeins}
+\usepackage{float}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.15}
+\setlist[itemize]{leftmargin=1.25cm,itemsep=2pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.25cm,itemsep=2pt,topsep=2pt}
+\titleformat{\section}[block]{\bfseries\fontsize{14}{17}\selectfont}{}{0pt}{}
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+\titleformat{\subsection}[block]{\bfseries\fontsize{12}{15}\selectfont}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{12pt}{4pt}
+\captionsetup{font={stretch=1.0},skip=4pt}
+\captionsetup[figure]{name=Gambar}
+\captionsetup[table]{name=Tabel}
+\lstset{
+  basicstyle=\ttfamily\fontsize{10}{12}\selectfont,
+  columns=fullflexible,
+  frame=single,
+  breaklines=true,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+\pagestyle{empty}
+
+\newcommand{\proposalSection}[2]{%
+  \FloatBarrier
+  \section*{#2}%
+  \phantomsection\pdfbookmark[1]{#2}{#1}%
+}
+\newcommand{\proposalSubsection}[1]{\subsection*{#1}}
+\newcommand{\sectionLabel}[1]{\phantomsection\pdfbookmark[2]{#1}{#1}}
+\newcommand{\tool}[1]{{\ttfamily\fontsize{10}{12}\selectfont #1}}
+
+\input{meta.tex}
+\input{generated/facts.tex}
+
+\begin{document}
+\pagenumbering{arabic}
+\phantomsection\pdfbookmark[0]{Isi Proposal}{body-start}
+
+\input{sections/a-latar-belakang.tex}
+\input{sections/b-solusi.tex}
+\input{sections/c-rancangan-teknis.tex}
+\input{sections/d-rencana-pengerjaan.tex}
+\input{sections/f-dampak.tex}
+\input{sections/g-kesimpulan.tex}
+
+\clearpage
+\pagenumbering{Roman}
+\phantomsection\pdfbookmark[0]{Daftar Pustaka}{references-start}
+\input{sections/pustaka.tex}
+
+\clearpage
+\pagenumbering{Alph}
+\phantomsection\pdfbookmark[0]{Lampiran}{appendix-start}
+\input{sections/lampiran.tex}
+
+\end{document}

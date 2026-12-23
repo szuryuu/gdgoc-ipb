@@ -1,0 +1,81 @@
+\proposalSection{c-start}{3. Rancangan Teknis}
+
+\produk{} terdiri dari dua layanan Go dan satu basis data, dengan satu jalur aksi tulis yang dijaga token persetujuan.
+
+\proposalSubsection{3.1 Diagram arsitektur sistem}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/architecture.png}
+\caption{Arsitektur \produk: aplikasi Go, marketplace tiruan, dan gerbang persetujuan G1.}
+\end{figure}
+
+Aksi tulis ke marketplace hanya bisa lewat adapter, dan adapter menolak panggilan tanpa token persetujuan yang cocok.
+
+Aplikasi Go. Antarmuka, agen, persetujuan, dan sinkronisasi retur.
+
+Marketplace tiruan Go terpisah. Menyediakan API retur bertanda tangan HMAC dan data kasus sintetis.
+
+Adapter \texttt{ReturnsClient}. Implementasi saat ini memakai marketplace tiruan; adapter resmi Shopee adalah rencana integrasi setelah akses developer tersedia.
+
+\clearpage
+\proposalSubsection{3.2 Alur kerja pengguna dan agen}
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.58\textheight,keepaspectratio]{figures/workflow.png}
+\caption{Alur yang berjalan: agen menyiapkan saran, lalu seller mengambil keputusan pada gerbang G1.}
+\end{figure}
+
+Agen mengerjakan pemeriksaan sampai saran siap. Setiap aksi yang mengubah status retur berhenti di gerbang G1 sampai seller memutuskan. Banding dan tawaran balik merupakan pengembangan berikutnya, bukan fitur yang dinyatakan sudah berjalan.
+
+\proposalSubsection{3.3 Spesifikasi integrasi AI}
+
+Model dan framework. Agen memakai Gemini API dengan function calling, input gambar, dan output terstruktur. Orkestrasi memakai pekerja Go; state dan jejak audit disimpan ke PostgreSQL agar pemeriksaan dapat ditelusuri. Model pengembangan adalah \texttt{\factGeminiModelDev}; model demo adalah \texttt{\factGeminiModelDemo}.
+
+Pembagian kerja di dalam agen. Keputusan tidak diambil langsung oleh model.
+
+Model melihat dan mencatat. Vision mengisi kolom terstruktur: kondisi barang saat packing, kardus dan barang saat dibuka, detik sumber, dan keyakinan per kolom.
+
+Aturan menyimpulkan. Kode Go menerapkan tabel aturan, sehingga saran konsisten dan bisa diuji.
+
+Model menjelaskan. Setiap kalimat untuk seller merujuk detik video sebagai buktinya.
+
+Tool yang dipanggil agen saat ini adalah tool baca berikut.
+
+\begin{table}[htbp]
+\centering
+\caption{Tool baca yang tersedia untuk agen}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.45\textwidth} >{\raggedright\arraybackslash}X}
+\toprule
+Tool & Fungsi \\
+\midrule
+\tool{returns.get\_return\_detail} & Detail retur: alasan pembeli, barang, nominal refund, status, dan tenggat. \\
+\tool{orders.get\_order\_detail} & Detail pesanan asal: barang, jumlah, harga, ongkir, dan waktu kirim. \\
+\tool{evidence.list\_buyer\_evidence} & Daftar berkas bukti yang dilampirkan pembeli. \\
+\tool{evidence.open\_buyer\_evidence} & Membuka satu gambar bukti pembeli sebagai media model. \\
+\tool{evidence.open\_packing\_video} & Melaporkan ketersediaan video packing; pembukaan potongan video belum tersedia. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Penegakan persetujuan. Persetujuan seller menerbitkan token yang terikat ke hash isi aksi (jenis, nomor retur, nominal, bukti), berlaku \factApprovalTokenTtlMinutes{} menit, dan sekali pakai. Adapter menolak panggilan tulis tanpa token yang cocok, sehingga pengamannya ada di kode, bukan di prompt. Teks dan gambar pembeli diperlakukan sebagai data untuk mencegah prompt injection.
+
+\proposalSubsection{3.4 Tech stack}
+
+\begin{table}[htbp]
+\centering
+\caption{Tech stack implementasi saat ini}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.25\textwidth} >{\raggedright\arraybackslash}X}
+\toprule
+Lapisan & Teknologi utama \\
+\midrule
+Antarmuka & HTML, CSS, dan JavaScript modul tanpa framework; manifest aplikasi web. \\
+Backend dan agen & Go \factGoVersion; \texttt{net/http}, \texttt{log/slog}, dan SDK \texttt{google.golang.org/genai} \factGenAIVersion. \\
+Basis data & PostgreSQL \factPostgresVersion; \texttt{pgx} \factPgxVersion, \texttt{goose} \factGooseVersion, dan \texttt{sqlc} \factSqlcVersion. \\
+Marketplace & Layanan marketplace tiruan Go dengan API retur dan tanda tangan HMAC-SHA256. \\
+Model AI & Gemini API; model pengembangan \texttt{\factGeminiModelDev} dan model demo \texttt{\factGeminiModelDemo}. \\
+Deploy & Docker Compose: aplikasi, marketplace tiruan, dan PostgreSQL. \\
+\bottomrule
+\end{tabularx}
+\end{table}

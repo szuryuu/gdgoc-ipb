@@ -1,0 +1,9 @@
+build/
+dist/
+generated/*.tex
+!generated/README.md
+figures/screens/*.png
+__pycache__/
+*.aux
+*.log
+*.out

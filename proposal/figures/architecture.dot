@@ -1,0 +1,21 @@
+digraph architecture {
+  graph [rankdir=TB, bgcolor="transparent", pad="0.06", nodesep="0.34", ranksep="0.42", fontname="Arial"];
+  node [shape=box, style="rounded,filled", color="#334155", fillcolor="#F8FAFC", fontname="Arial", fontsize=12, margin="0.15,0.09"];
+  edge [color="#64748B", fontname="Arial", fontsize=9, arrowsize=0.65];
+
+  seller [label="Seller", fillcolor="#E0F2FE"];
+  web [label="Antarmuka web\nHTML, CSS, JavaScript", fillcolor="#E0F2FE"];
+  app [label="Aplikasi Go\nHTTP API, SSE, dan pekerja agen", fillcolor="#DCFCE7"];
+  approval [label="Gerbang G1\ntoken persetujuan sekali pakai", fillcolor="#FEF3C7"];
+  mock [label="Marketplace tiruan\nAPI retur + HMAC", fillcolor="#F3E8FF"];
+  db [label="PostgreSQL\nkasus, keputusan, audit"];
+  gemini [label="Gemini API\nfunction calling + vision"];
+
+  seller -> web -> app;
+  app -> approval [label="aksi tertahan"];
+  approval -> mock [label="aksi tulis yang disetujui"];
+  mock -> app [label="sinkronisasi", constraint=false];
+  app -> db [label="simpan"];
+  app -> gemini [label="analisis"];
+  {rank=same; db; gemini;}
+}
