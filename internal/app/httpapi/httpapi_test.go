@@ -254,9 +254,23 @@ func TestWebUnknownPaths(t *testing.T) {
 		return rec
 	}
 
-	page := do("/alamat-yang-tidak-ada")
-	if page.Code != http.StatusNotFound || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") || !strings.Contains(page.Body.String(), `<meta name="clockwork-api" content="http">`) {
-		t.Fatalf("unknown page: status=%d content-type=%q body=%q", page.Code, page.Header().Get("Content-Type"), page.Body.String())
+	for _, path := range []string{"/kasus/R-01", "/a/b/c"} {
+		page := do(path)
+		if page.Code != http.StatusNotFound || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") || !strings.Contains(page.Body.String(), `<meta name="clockwork-api" content="http">`) {
+			t.Fatalf("unknown page %s: status=%d content-type=%q body=%q", path, page.Code, page.Header().Get("Content-Type"), page.Body.String())
+		}
+	}
+
+	index := do("/").Body.String()
+	assetRef := regexp.MustCompile(`(?:src|href)="([^"]+)"`)
+	for _, match := range assetRef.FindAllStringSubmatch(index, -1) {
+		ref := match[1]
+		if strings.HasPrefix(ref, "#") {
+			continue
+		}
+		if !strings.HasPrefix(ref, "/") {
+			t.Errorf("asset URL %q harus dimulai dengan /", ref)
+		}
 	}
 
 	errorShape(t, do("/api/alamat-yang-tidak-ada"), http.StatusNotFound, "not_found")

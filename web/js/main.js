@@ -107,7 +107,9 @@ export async function route() {
   const { path, query } = parseHash();
   if (!path || path === '/') return go('/antrean', true);
 
-  let r = ROUTES.find(x => x.re.test(path));
+  // Client routes live in the hash; a direct server path is the not-found address even if it resembles a client route.
+  const directPath = !location.hash && location.pathname !== '/';
+  let r = directPath ? null : ROUTES.find(x => x.re.test(path));
   if (r && r.fixtureOnly && api.mode !== 'fixture') r = null;
   const params = r ? (path.match(r.re) || []).slice(1) : [];
 
@@ -214,7 +216,7 @@ async function boot() {
   setInterval(tick, 30000);
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && api.mode !== 'fixture') {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* pemasangan tetap opsional */ });
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* pemasangan tetap opsional */ });
   }
 }
 
