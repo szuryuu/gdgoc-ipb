@@ -318,8 +318,6 @@ func normalizeLabel(s string) string {
 	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
 }
 
-func sameLabel(a, b string) bool { return normalizeLabel(a) == normalizeLabel(b) }
-
 // suggestionFromDecision menyusun suggestion CaseSummary dari keputusan dan kalimat pertama penjelasan.
 func suggestionFromDecision(dec rules.Decision, verdictText string) json.RawMessage {
 	reason := verdictText
