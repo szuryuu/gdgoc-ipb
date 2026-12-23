@@ -178,6 +178,14 @@ func (s *server) recheckCase(w http.ResponseWriter, r *http.Request, sess auth.S
 		s.serverError(w, "baca kasus", err)
 		return
 	}
+	if c.Status == "not_checked" {
+		if err := s.Analyzer.EnqueueCase(r.Context(), sess.Shop.ID, id); err != nil {
+			s.serverError(w, "mulai pemeriksaan kasus", err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	if c.Status == "checking" {
 		w.WriteHeader(http.StatusAccepted)
 		return

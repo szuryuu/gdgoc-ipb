@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const view = readFileSync(new URL('../js/views/case.js', import.meta.url), 'utf8');
+
+test('case view keeps recommendations behind a successful analysis', () => {
+  assert.match(view, /c\.status === 'not_checked'/);
+  assert.match(view, /id="startCheck"/);
+  assert.match(view, /c\.status === 'checking' && !c\.quota_blocked/);
+  assert.match(view, /pollTimer = setInterval\(\(\) => load\(true\), 2500\)/);
+});

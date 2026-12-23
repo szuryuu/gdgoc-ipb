@@ -15,6 +15,11 @@ const RESULT = {
 
 // Detik frame ("0:14" -> 14) untuk posisi penanda lakban.
 const deadlinePassed = c => !!(c.deadline_at && timeLeft(c.deadline_at)?.over);
+const CHECK_STEP_LABEL = {
+  received: 'Bukti diterima', uploading: 'Menyiapkan bukti', matching: 'Mencocokkan bukti', calculating: 'Menghitung pilihan',
+  queued: 'Menunggu antrean', done: 'Pemeriksaan selesai', failed: 'Pemeriksaan berhenti'
+};
+const checkStepText = c => CHECK_STEP_LABEL[c.check_step] || (c.check_state === 'queued' ? CHECK_STEP_LABEL.queued : 'Menyiapkan pemeriksaan');
 
 const frameSec = t => {
   const p = String(t || '').split(':').map(Number);
@@ -91,7 +96,9 @@ function desk(c) {
     // analisis belum ada: perbandingan tidak ditampilkan sebelum datanya ada
     const text = c.status === 'checking'
       ? 'Bukti pembeli akan tampil di sini begitu datanya terambil dari marketplace.'
-      : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
+      : c.status === 'not_checked'
+        ? 'Bukti akan tampil di sini setelah kamu memulai pemeriksaan.'
+        : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
     return stateBlock({ icon: 'eye', title: 'Bukti sedang dicek', text });
   }
   const vs = c.comparison && c.comparison.label
@@ -148,8 +155,8 @@ function mergeStep(steps, st) {
 export async function render(ctx, app) {
   app.classList.add('cpage');
   const id = ctx.params[0].toUpperCase();
-  let dock = null, unwatch = null, deadlineTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
-  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); clearTimeout(deadlineTimer); });
+  let dock = null, unwatch = null, deadlineTimer = null, pollTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
+  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); clearTimeout(deadlineTimer); clearInterval(pollTimer); });
 
   async function loadTrace(c) {
     try { steps = (await ctx.api.getTrace(c.id, c)).steps; traceError = null; }
@@ -225,15 +232,20 @@ export async function render(ctx, app) {
     let left = desk(c), right = '';
     const dev = ctx.api.dev;
 
-    if (c.status === 'checking' && c.quota_blocked) {
+    if (c.status === 'not_checked') {
+      right = `<div class="panel muted"><div class="k">Belum dicek</div><h2>Mulai pemeriksaan bukti</h2>
+        <p>${PRODUCT_NAME} akan mencocokkan bukti pembeli dengan video packing. Tidak ada yang dikirim ke marketplace tanpa persetujuanmu.</p>
+        <div class="acts"><button class="btn pri" id="startCheck">Cek sekarang</button></div></div>`;
+    } else if (c.status === 'checking' && c.quota_blocked) {
       right = `<div class="panel muted"><div class="k">Kuota pemeriksaan</div><h2>Pemeriksaan bulan ini sudah habis</h2>
         <p>Retur ini tetap bisa kamu jawab langsung di marketplace. Pemeriksaan bukti otomatis aktif lagi bulan depan.</p>
         <div class="acts"><a class="btn" href="#/harga">Lihat paket</a></div></div>`;
     } else if (c.status === 'checking') {
+      const retry = c.check_retry_at ? ` Dicoba lagi sekitar ${fmtDate(c.check_retry_at, false)}.` : '';
       right = c.check_error
-        ? `<div class="panel muted"><div class="k">Pemeriksaan sedang penuh</div><h2>Pemeriksaan sedang penuh. Coba lagi nanti.</h2>
-          <p>Kasus ini tetap menunggu di antrean. Tidak ada yang dikirim ke marketplace.</p></div>`
-        : `<div class="verdict"><div class="k">Sedang dicek</div><h2>Saran belum ada</h2>
+        ? `<div class="panel muted"><div class="k">Pemeriksaan tertunda</div><h2>Menunggu pemeriksa tersedia</h2>
+          <p>${esc(c.check_error)}${esc(retry)} Tidak ada yang dikirim ke marketplace.</p></div>`
+        : `<div class="verdict"><div class="k">Sedang dicek</div><h2>${esc(checkStepText(c))}</h2>
           <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>`;
     } else if (c.status === 'check_failed') {
       right = `<div class="panel bad" role="alert"><div class="k">Pemeriksaan berhenti</div>
@@ -311,7 +323,7 @@ export async function render(ctx, app) {
       video.play().catch(() => {});
       video.focus();
     }));
-    const re = $('#recheck');
+    const re = $('#recheck') || $('#startCheck');
     if (re) re.addEventListener('click', async () => {
       re.setAttribute('aria-busy', 'true'); re.disabled = true;
       try { await ctx.api.recheck(c.id); load(true); }
@@ -340,8 +352,11 @@ export async function render(ctx, app) {
 
     scheduleDeadline(c);
 
-    // pemeriksaan berjalan: langkah baru masuk satu per satu
+    clearInterval(pollTimer);
+    pollTimer = null;
+    // Pemeriksaan berjalan: SSE memberi langkah detail, polling membaca state job kanonis.
     if (c.status === 'checking' && !c.quota_blocked) {
+      pollTimer = setInterval(() => load(true), 2500);
       unwatch = ctx.api.watchCase(c.id, {
         trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); },
         done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); reloadCaseAndList(); },
