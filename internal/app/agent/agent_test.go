@@ -1482,6 +1482,26 @@ func TestExplanationRejectsEvidenceFilename(t *testing.T) {
 	}
 }
 
+func TestExplanationRejectsUnavailableEvidenceClaim(t *testing.T) {
+	req := explainRequest{Option: "partial", Price: 89000, Amount: 26700,
+		EvidenceTypes: map[string]bool{"video_unboxing": true},
+		Findings:      []rules.Finding{{Side: "buyer", Source: "video unboxing pembeli", Clarity: "high", Text: "retak terlihat"}},
+	}
+	if err := validateExplanation(explainResponse{Option: "partial", Text: "Foto pembeli menunjukkan retak. Refund Rp26.700."}, "partial", req); err == nil {
+		t.Fatal("klaim foto yang tidak tersedia harus ditolak")
+	}
+}
+
+func TestExplanationRequiresEvidenceFinding(t *testing.T) {
+	req := explainRequest{Option: "dispute", Price: 89000,
+		EvidenceTypes: map[string]bool{"video_packing": true},
+		Findings:      []rules.Finding{{Side: "buyer", Source: "video unboxing pembeli", Clarity: "high", Text: "retak terlihat"}},
+	}
+	if err := validateExplanation(explainResponse{Option: "dispute", Text: "Video packing mendukung banding. Bukti ini cukup jelas."}, "dispute", req); err == nil {
+		t.Fatal("klaim video packing tanpa temuan harus ditolak")
+	}
+}
+
 func TestExplanationFallbackIsDeterministic(t *testing.T) {
 	d := &caseData{buyerEvidence: []returns.EvidenceFile{{Name: "foto-asli.jpg"}}, packingVideo: "packing.mp4", evidenceLabels: map[string]string{"foto-asli.jpg": "foto pembeli 1"}}
 	got := fallbackObservation(d)
@@ -1492,6 +1512,38 @@ func TestExplanationFallbackIsDeterministic(t *testing.T) {
 
 // Nominal di penjelasan wajib sama dengan hitungan aturan; angka lain (mis. nilai barang penuh saat
 // aturan menghitung refund sebagian) membuat penjelasan dibuang dan diganti template.
+func TestExplanationInvalidEvidenceRetriesThenUsesTemplate(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.a.Video = &fakeVideo{}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
+		case 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+		default:
+			return genText(explJSON("accept", "Foto pembeli menunjukkan retak. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	c := h.getCase("R-01")
+	if c.Status != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", c.Status)
+	}
+	var analysis map[string]any
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	if got := analysis["verdict"].(map[string]any)["text"]; got != templateExplanation("accept", 89000) {
+		t.Fatalf("penjelasan %q, mau template", got)
+	}
+	if fm.calls() != 4 {
+		t.Fatalf("panggilan model %d, mau 4 (observasi + penjelasan + retry)", fm.calls())
+	}
+}
+
 func TestExplanationWrongAmountDiscarded(t *testing.T) {
 	req := explainRequest{Option: "partial", Price: 89000, Amount: 26700}
 	if err := validateExplanation(explainResponse{Option: "partial",

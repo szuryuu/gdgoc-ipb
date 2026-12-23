@@ -959,6 +959,7 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 		Findings:      obs.Findings,
 		Price:         casePrice(d),
 		EvidenceNames: originalEvidenceNames(d),
+		EvidenceTypes: availableEvidenceTypes(d),
 	}
 	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: explainUserPrompt(req)}}}}
 	step := TraceStep{Round: 1, Stage: 3, Step: r.nextStep(3), Kind: "analyze", Attempt: r.attempt,
@@ -980,7 +981,7 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 
 	out, verr := decodeExplanation(resp, dec.Option, req)
 	if verr != nil {
-		contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: []*genai.Part{{Text: "Jawabanmu tidak sah (" + verr.Error() + "). Jangan menulis nama berkas atau ekstensi berkas. Tulis ulang JSON sesuai aturan dan gunakan label bukti netral."}}})
+		contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: []*genai.Part{{Text: "Jawabanmu tidak sah (" + verr.Error() + "). Tulis ulang JSON hanya dengan klaim yang didukung temuan dan jenis bukti yang tersedia. Jangan menulis nama berkas, nomor pesanan, atau teks label pengiriman."}}})
 		step.Attempt = r.attempt + 1
 		retry, retryErr := a.callModel(r, cfg, contents, "explain", &step)
 		if retryErr == nil {
@@ -1022,6 +1023,22 @@ func decodeExplanation(resp *genai.GenerateContentResponse, decided string, req 
 		return out, err
 	}
 	return out, nil
+}
+
+func availableEvidenceTypes(d *caseData) map[string]bool {
+	kinds := map[string]bool{}
+	for _, evidence := range d.buyerEvidence {
+		switch evidence.Type {
+		case "image":
+			kinds["foto"] = true
+		case "video":
+			kinds["video_unboxing"] = true
+		}
+	}
+	if d.packingVideo != "" {
+		kinds["video_packing"] = true
+	}
+	return kinds
 }
 
 func casePrice(d *caseData) int64 {
