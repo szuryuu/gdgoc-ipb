@@ -447,12 +447,7 @@ func videoMIME(name string) string {
 func (r *runner) readStep(stage int, label, toolName, params string, fn func() error) (TraceStep, error) {
 	s := TraceStep{Round: 1, Stage: stage, Step: r.nextStep(stage), Kind: "read",
 		Label: label, Tool: sp(toolName), Params: sp(params)}
-	err := r.doStep(s, func() error {
-		if err := fn(); err != nil {
-			return err
-		}
-		return nil
-	})
+	err := r.doStep(s, fn)
 	return s, err
 }
 
