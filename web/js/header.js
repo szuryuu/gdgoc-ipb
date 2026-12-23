@@ -1,5 +1,5 @@
 import { $, esc, I, brand, timeLeft, modal, toast } from './ui.js';
-import { store, needsDecision, urgentCases, setSession } from './store.js';
+import { store, needsDecision, needsAttention, urgentCases, setSession } from './store.js';
 import { api } from './api.js';
 import { install } from './install.js';
 import { startOnboarding } from './onboarding.js';
@@ -72,7 +72,16 @@ export function mountHeader() {
 function drawBell() {
   const cases = store.cases || [];
   const need = needsDecision(cases).sort((a, b) => Date.parse(a.deadline_at) - Date.parse(b.deadline_at));
-  const checking = cases.filter(c => c.status === 'checking').length;
+  const checking = cases.filter(c => c.status === 'checking' && !c.quota_blocked).length;
+  const quota = cases.filter(c => c.status === 'checking' && c.quota_blocked).length;
+  const unchecked = cases.filter(c => c.status === 'not_checked').length;
+  const failed = cases.filter(c => c.status === 'check_failed').length;
+  const waiting = [
+    checking && `${checking} retur sedang dicek.`,
+    quota && `${quota} retur menunggu kuota.`,
+    unchecked && `${unchecked} retur belum dicek.`,
+    failed && `${failed} pemeriksaan gagal.`
+  ].filter(Boolean).join(' ');
   const rows = need.slice(0, 5).map(c => {
     const t = timeLeft(c.deadline_at);
     return `<a class="bpRow" href="#/kasus/${esc(c.id)}" role="menuitem">
@@ -81,7 +90,7 @@ function drawBell() {
       <span class="bpTime${t && t.level === 'kritis' ? ' kritis' : ''}">sisa ${t ? t.short : '—'}</span>
     </a>`;
   }).join('');
-  $('#bpList').innerHTML = rows || `<div class="bpEmpty">Belum ada yang perlu kamu putuskan.${checking ? ` ${checking} retur sedang dicek.` : ''}</div>`;
+  $('#bpList').innerHTML = rows || `<div class="bpEmpty">Belum ada yang perlu kamu putuskan.${waiting ? ` ${waiting}` : ''}</div>`;
 }
 
 export function updateHeader(path = '') {
@@ -147,11 +156,11 @@ export function updateHeader(path = '') {
 
   const cases = store.cases;
   const need = needsDecision(cases);
-  const n = need.length;
+  const n = needsAttention(cases).length;
   const cnt = $('#navCnt');
   cnt.hidden = !n;
   cnt.textContent = n;
-  cnt.setAttribute('aria-label', `${n} menunggu keputusan`);
+  cnt.setAttribute('aria-label', `${n} kasus perlu perhatian`);
 
   const urg = urgentCases(cases).length;
   const bc = $('#bellCnt');

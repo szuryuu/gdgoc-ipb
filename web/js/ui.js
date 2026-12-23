@@ -77,6 +77,7 @@ export const mascot = (name, size, eager = false) =>
   `<img class="mascot" src="assets/mascot/mascot-${name}.webp" srcset="assets/mascot/mascot-${name}-320.webp 320w, assets/mascot/mascot-${name}.webp 640w" sizes="${size}px" width="${size}" height="${size}" alt=""${eager ? '' : ' loading="lazy"'}>`;
 
 export const STATUS = {
+  not_checked: ['Belum dicek', 'b-yel'],
   checking: ['Sedang dicek', 'b-blue'],
   check_failed: ['Pemeriksaan gagal', 'b-red'],
   needs_decision: ['Perlu keputusanmu', 'b-yel'],
