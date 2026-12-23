@@ -434,7 +434,6 @@ func isPackingEvidenceName(name string) bool {
 	return name == "packing.mp4" || name == "packing.mov" || strings.HasPrefix(name, "packing-")
 }
 
-// readStep menjalankan langkah baca tahap 1 dengan hasil ringkas dari fn.
 func videoMIME(name string) string {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".mov":
