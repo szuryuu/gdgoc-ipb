@@ -22,7 +22,7 @@ function techRows(s) {
   return rows;
 }
 
-function stepHTML(s, detailOpen, tabs) {
+function stepHTML(s, detailOpen) {
   const k = stepKey(s), low = s.confidence === 'low' && s.status === 'done';   // keyakinan rendah = perlu penilaian manusia: kuning
   const tone = low ? 'yel' : TONE[s.status] || 'neutral';
   const word = low ? 'Keyakinan rendah' : s.status_text || STEP_WORD[s.status] || s.status;
