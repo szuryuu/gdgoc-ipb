@@ -455,7 +455,6 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 	v, _ := analysis["verdict"].(map[string]any)
 	title, _ := v["title"].(string)
 	conf, _ := v["confidence"].(string)
-	var opts []rules.Option
 	dec := rules.Decision{Title: title, Confidence: conf}
 	if list, ok := analysis["options"].([]any); ok {
 		for _, raw := range list {
@@ -468,10 +467,8 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 			if rec {
 				dec.Option = key
 			}
-			opts = append(opts, rules.Option{Key: key, Recommended: rec})
 		}
 	}
-	_ = opts
 	return dec
 }
 
