@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"returjaga/internal/app/auth"
+	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/store"
 	"returjaga/internal/platform"
 )
@@ -402,19 +403,9 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media", "Jenis berkas tidak didukung.", false)
 		return
 	}
-	// Demo evidence is stored on the shared media volume. Serve it locally so it remains
-	// available even when the mock process has restarted and lost its in-memory registry.
-	if strings.HasPrefix(c.ReturnSn, "DEMO-") {
-		mediaPath := path.Join(s.MediaDir, "uploads", c.ID, name)
-		if strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
-			shop, err := q.GetShop(ctx, sess.Shop.ID)
-			if err != nil {
-				s.serverError(w, "baca toko", err)
-				return
-			}
-			mediaPath = path.Join(s.MediaDir, "mock", shop.MarketplaceShopID.String, c.ReturnSn, name)
-		}
-		f, err := os.Open(mediaPath)
+	// Legacy direct uploads remain readable; marketplace-created demo returns go through the mock.
+	if strings.HasPrefix(c.ReturnSn, "DEMO-") && !strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
+		f, err := os.Open(path.Join(s.MediaDir, "uploads", c.ID, name))
 		if err != nil {
 			writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
 			return
@@ -439,6 +430,11 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	// Aplikasi mengambil berkas dari marketplace sendiri (return_sn + nama), tidak pernah memakai URL dari klien.
 	file, err := s.ReturnsFor(shop.MarketplaceShopID.String).GetEvidenceFile(ctx, c.ReturnSn, name)
 	if err != nil {
+		var marketplaceErr *marketplace.Error
+		if errors.As(err, &marketplaceErr) && marketplaceErr.Status == http.StatusNotFound {
+			writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
+			return
+		}
 		s.Log.Warn("bukti tidak bisa diambil dari marketplace", "case", c.ID, "name", name, "err", err)
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Berkas bukti tidak bisa diambil.", true)
 		return

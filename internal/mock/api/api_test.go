@@ -365,6 +365,41 @@ func TestReturnDetailImageStableAcrossCalls(t *testing.T) {
 	}
 }
 
+func TestSeedVideoEvidenceSupportsRange(t *testing.T) {
+	data := seedData(t)
+	data = bytes.Replace(data, []byte(`"name": "bottle.svg",
+        "type": "image"`), []byte(`"name": "packing.mp4",
+        "type": "video"`), 1)
+	st, err := state.Load(data, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := api.New(api.Config{
+		PartnerID: partner, PartnerKey: key, Now: func() time.Time { return now }, Store: st,
+		Media: fstest.MapFS{"packing.mp4": {Data: []byte("0123456789ab")}},
+	})
+	q := signedQuery(key, partner, evidencePath, now, url.Values{"return_sn": {"2612110187"}, "name": {"packing.mp4"}})
+	req := httptest.NewRequest(http.MethodGet, evidencePath+"?"+q.Encode(), nil)
+	req.Header.Set("Range", "bytes=4-7")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "4567" || rec.Header().Get("Content-Range") != "bytes 4-7/12" {
+		t.Fatalf("seed video range: status=%d body=%q range=%q", rec.Code, rec.Body, rec.Header().Get("Content-Range"))
+	}
+	if rec.Header().Get("Content-Type") != "video/mp4" {
+		t.Fatalf("seed video Content-Type = %q", rec.Header().Get("Content-Type"))
+	}
+}
+
+func seedData(t *testing.T) []byte {
+	t.Helper()
+	data, err := seed.FS.ReadFile("cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 func TestEvidenceFile(t *testing.T) {
 	h := handler(store(t))
 	okQ := func(sn, name string) url.Values {
