@@ -138,8 +138,6 @@ func qtyOf(d *caseData) int {
 // failCase menandai pemeriksaan gagal: langkah failed, kasus check_failed, SSE failed.
 func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseID, msg string) {
 	r := a.newRunner(ctx, shopID, caseID, 1)
-	stage := 1
-	_ = stage
 	step := TraceStep{Round: 1, Stage: 1, Step: 1, Kind: "analyze", Status: "failed",
 		Label: "Pemeriksaan berhenti", Result: sp(msg)}
 	now := a.now()
