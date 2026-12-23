@@ -274,6 +274,54 @@ func TestCreateTestCaseMediaSurvivesMockRestart(t *testing.T) {
 	}
 }
 
+func syntheticVideo(size int) []byte {
+	data := bytes.Repeat([]byte{0xa5}, size)
+	copy(data[4:8], []byte("ftyp"))
+	copy(data[8:12], []byte("isom"))
+	return data
+}
+
+func TestLargeDemoEvidenceRangesProxyWithoutBuffering(t *testing.T) {
+	e, _ := newTestCaseEnv(t)
+	cookies := e.login(t)
+	const size = 20 << 20
+	create := httptest.NewRecorder()
+	e.h.ServeHTTP(create, testCaseRequest(t, cookies, syntheticVideo(size)))
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", create.Code, create.Body)
+	}
+	var out map[string]string
+	if err := json.Unmarshal(create.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	caseID := out["case_id"]
+
+	getMedia := func(rangeHeader string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/cases/"+caseID+"/media/buyer.mp4", nil)
+		if rangeHeader != "" {
+			req.Header.Set("Range", rangeHeader)
+		}
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		return rec
+	}
+	first := getMedia("bytes=0-1023")
+	if first.Code != http.StatusPartialContent || first.Header().Get("Content-Length") != "1024" || first.Header().Get("Content-Range") != "bytes 0-1023/20971520" || first.Header().Get("Accept-Ranges") != "bytes" || first.Body.Len() != 1024 {
+		t.Fatalf("range awal: status=%d length=%q range=%q accept=%q body=%d", first.Code, first.Header().Get("Content-Length"), first.Header().Get("Content-Range"), first.Header().Get("Accept-Ranges"), first.Body.Len())
+	}
+	middle := getMedia("bytes=1048576-1049599")
+	if middle.Code != http.StatusPartialContent || middle.Header().Get("Content-Length") != "1024" || middle.Header().Get("Content-Range") != "bytes 1048576-1049599/20971520" || middle.Body.Len() != 1024 {
+		t.Fatalf("range tengah: status=%d length=%q range=%q body=%d", middle.Code, middle.Header().Get("Content-Length"), middle.Header().Get("Content-Range"), middle.Body.Len())
+	}
+	full := getMedia("")
+	if full.Code != http.StatusOK || full.Header().Get("Content-Length") != "20971520" || full.Body.Len() != size {
+		t.Fatalf("tanpa range: status=%d length=%q body=%d", full.Code, full.Header().Get("Content-Length"), full.Body.Len())
+	}
+}
+
 func TestCreateTestCaseShowsPackingEvidence(t *testing.T) {
 	e, dir := newTestCaseEnv(t)
 	cookies := e.login(t)
