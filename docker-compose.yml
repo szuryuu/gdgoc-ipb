@@ -1,4 +1,4 @@
-name: returjaga
+name: clockwork
 
 services:
   postgres:
@@ -19,14 +19,19 @@ services:
 
   # Marketplace tiruan: sengaja hanya menerima variabel miliknya, bukan seluruh .env.
   mock:
+    image: clockwork-mock
     build:
       context: .
       dockerfile: deploy/mock.Dockerfile
     environment:
+      DATABASE_URL: postgres://returjaga:${POSTGRES_PASSWORD}@postgres:5432/returjaga?sslmode=disable
       MARKETPLACE_PARTNER_ID: ${MARKETPLACE_PARTNER_ID:?isi di .env}
       MARKETPLACE_PARTNER_KEY: ${MARKETPLACE_PARTNER_KEY:?isi di .env}
       DEMO_MODE: ${DEMO_MODE:-false}
       MEDIA_DIR: ${MEDIA_DIR:-var/media}
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
       - appvar:/app/var
     ports:
@@ -38,6 +43,7 @@ services:
       retries: 10
 
   app:
+    image: clockwork-app
     build:
       context: .
       dockerfile: deploy/app.Dockerfile
