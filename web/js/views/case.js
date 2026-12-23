@@ -255,8 +255,7 @@ export async function render(ctx, app) {
       right = `<div class="panel bad" role="alert"><div class="k">Pemeriksaan berhenti</div>
         <h2>${esc(failedTitle(c))}</h2>
         <p>${esc(c.check_error || 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.')} Belum ada saran, dan tidak ada yang dikirim ke marketplace.</p>
-        <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button>
-        <a class="btn" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">Unggah ulang video packing</a></div></div>`;
+        <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button></div></div>`;
     } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
       if (c.status === 'needs_decision' && deadlinePassed(c)) {
         right = `<div class="panel muted"><div class="k">Waktu habis</div><h2>Retur akan disetujui otomatis</h2>
@@ -363,8 +362,15 @@ export async function render(ctx, app) {
       pollTimer = setInterval(() => load(true), 2500);
       unwatch = ctx.api.watchCase(c.id, {
         trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); },
-        done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); reloadCaseAndList(); },
-        failed: f => { c.check_error = f.message; reloadCaseAndList(); },
+        done: async () => {
+          try {
+            const latest = await ctx.api.getCase(c.id);
+            if (latest.status === 'check_failed') toast(latest.check_error || 'Pemeriksaan gagal.', 'err');
+            else if (latest.status === 'needs_decision') toast('Pemeriksaan selesai. Saran sudah siap.');
+          } catch (e) { /* polling berikutnya tetap memuat status kanonis */ }
+          reloadCaseAndList();
+        },
+        failed: f => { c.check_error = f.message; toast(f.message || 'Pemeriksaan gagal.', 'err'); reloadCaseAndList(); },
         error: () => toast('Pembaruan otomatis terputus. Muat ulang halaman untuk melihat hasil terbaru.', 'err')
       });
     }

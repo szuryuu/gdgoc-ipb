@@ -64,7 +64,7 @@ function summary(no, status, steps, gate) {
     case 'failed': {
       const f = steps.find(s => s.status === 'failed');
       if (!f) return 'gagal';
-      return f.stage === 5 ? 'belum terkirim, bisa dicoba lagi' : f.stage === 6 ? `marketplace memutuskan ${when}` : `gagal di ${head(f.label)}`;
+      return f.stage === 5 ? 'belum terkirim, bisa dicoba lagi' : f.stage === 6 ? `marketplace memutuskan ${when}` : `di ${head(f.label)}`;
     }
     case 'expired': return 'persetujuan lewat 30 menit';
     case 'changed': return 'ada data baru di kasus ini';
