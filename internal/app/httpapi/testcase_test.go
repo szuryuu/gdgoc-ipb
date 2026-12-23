@@ -166,6 +166,22 @@ func TestCreateTestCaseShowsPackingEvidence(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "mock", shopID, returnSN, "packing.mp4")); err != nil {
 		t.Fatalf("packing tidak tersimpan sebagai bukti kasus: %v", err)
 	}
+	for _, name := range []string{"buyer.mp4", "packing.mp4"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/cases/"+id+"/media/"+name, nil)
+		req.Header.Set("Range", "bytes=0-1023")
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		media := httptest.NewRecorder()
+		e.h.ServeHTTP(media, req)
+		if media.Code != http.StatusPartialContent || media.Header().Get("Content-Type") != "video/mp4" {
+			t.Fatalf("media %s: status=%d content-type=%q", name, media.Code, media.Header().Get("Content-Type"))
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, "mock", shopID, returnSN, "packing.mp4")); err != nil {
+		t.Fatal(err)
+	}
+	errorShape(t, e.do(http.MethodGet, "/api/cases/"+id+"/media/packing.mp4", cookies, false), http.StatusNotFound, "not_found")
 }
 
 func TestCaseFrameRequiresCaseSessionAndSupportsRange(t *testing.T) {
