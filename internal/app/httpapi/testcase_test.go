@@ -32,6 +32,10 @@ func testCaseRequestWithOrder(t *testing.T, cookies []*http.Cookie, buyer []byte
 }
 
 func testCaseRequestWithVideoName(t *testing.T, cookies []*http.Cookie, buyer []byte, order, videoName string) *http.Request {
+	return testCaseRequestWithPacking(t, cookies, buyer, order, videoName, nil)
+}
+
+func testCaseRequestWithPacking(t *testing.T, cookies []*http.Cookie, buyer []byte, order, videoName string, packing []byte) *http.Request {
 	t.Helper()
 	var b bytes.Buffer
 	m := multipart.NewWriter(&b)
@@ -40,6 +44,10 @@ func testCaseRequestWithVideoName(t *testing.T, cookies []*http.Cookie, buyer []
 	}
 	p, _ := m.CreateFormFile("buyer_video", videoName)
 	_, _ = p.Write(buyer)
+	if packing != nil {
+		p, _ = m.CreateFormFile("packing_video", "packing.mp4")
+		_, _ = p.Write(packing)
+	}
 	_ = m.Close()
 	r := httptest.NewRequest(http.MethodPost, "/api/test-cases", &b)
 	r.Header.Set("Content-Type", m.FormDataContentType())
@@ -133,6 +141,30 @@ func TestCreateTestCaseRegistersMockThenSyncs(t *testing.T) {
 	e.h.ServeHTTP(mediaRec, mediaReq)
 	if mediaRec.Code != http.StatusPartialContent || mediaRec.Header().Get("Content-Range") != "bytes 4-7/12" {
 		t.Fatalf("media mock range: %d %q", mediaRec.Code, mediaRec.Header().Get("Content-Range"))
+	}
+}
+
+func TestCreateTestCaseShowsPackingEvidence(t *testing.T) {
+	e, dir := newTestCaseEnv(t)
+	cookies := e.login(t)
+	packing := []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'p', 'a', 'c', 'k'}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithPacking(t, cookies, packing, "UJIPESAN09", "asli.mp4", packing))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	var out map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	id := out["case_id"]
+	detail := decode(t, e.do(http.MethodGet, "/api/cases/"+id, cookies, false))
+	seller := detail["evidence"].(map[string]any)["seller"].(map[string]any)
+	if seller["media"] != "/api/cases/"+id+"/media/packing.mp4" {
+		t.Fatalf("evidence.seller = %v", seller)
+	}
+	shopID := e.shopID(t, cookies)
+	returnSN := detail["return_sn"].(string)
+	if _, err := os.Stat(filepath.Join(dir, "mock", shopID, returnSN, "packing.mp4")); err != nil {
+		t.Fatalf("packing tidak tersimpan sebagai bukti kasus: %v", err)
 	}
 }
 

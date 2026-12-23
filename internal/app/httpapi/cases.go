@@ -237,15 +237,18 @@ type evidenceFile struct {
 	Type string `json:"type"`
 }
 
-// evidenceFromBuyer membangun blok evidence saat analisis belum ada: foto pertama pembeli dari daftar bukti
-// marketplace (data asli), tanpa perbandingan dan tanpa video packing (evidence.seller null sesuai kontrak).
+// evidenceFromBuyer membangun blok evidence saat analisis belum ada dari daftar bukti marketplace;
+// evidence.seller tetap null hanya bila kasus memang belum punya video packing.
 func evidenceFromBuyer(c store.Case) json.RawMessage {
 	var files []evidenceFile
 	_ = json.Unmarshal(c.Evidence, &files)
 	ev := map[string]any{"buyer": nil, "seller": nil, "frames": []any{}, "note": ""}
-	var chosen *evidenceFile
+	var chosen, packing *evidenceFile
 	for i := range files {
 		if isPackingUpload(files[i].Name) {
+			if files[i].Type == "video" && packing == nil {
+				packing = &files[i]
+			}
 			continue
 		}
 		if files[i].Type == "image" {
@@ -277,6 +280,17 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 			block["kind"] = "buyer"
 		}
 		ev["buyer"] = block
+	}
+	if packing != nil {
+		sub := ""
+		if c.Status == "checking" {
+			sub = "Belum dicocokkan"
+		}
+		ev["seller"] = map[string]any{
+			"label": "Video packing kamu", "meta": "video packing", "kind": "seller",
+			"media":   fmt.Sprintf("/api/cases/%s/media/%s", c.ID, url.PathEscape(packing.Name)),
+			"caption": "Kondisi paket sebelum dikirim", "sub": sub, "referenced": false,
+		}
 	}
 	b, err := json.Marshal(ev)
 	if err != nil {
