@@ -309,20 +309,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 	}
 
 	_, err = r.readStep(1, "Ambil daftar bukti pembeli", "returns.get_return_detail",
-		"return_sn "+c.ReturnSn+", bagian bukti", func() error {
-			var list string
-			if len(d.detail.Evidence) == 0 {
-				list = "Pembeli tidak melampirkan berkas bukti."
-			} else {
-				names := make([]string, 0, len(d.detail.Evidence))
-				for _, f := range d.detail.Evidence {
-					names = append(names, f.Name)
-				}
-				list = strings.Join(names, ", ")
-			}
-			_ = list
-			return nil
-		})
+		"return_sn "+c.ReturnSn+", bagian bukti", func() error { return nil })
 	if err != nil {
 		return nil, err
 	}
