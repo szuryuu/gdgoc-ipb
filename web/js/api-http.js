@@ -32,6 +32,7 @@ export const httpApi = {
   mode: 'http',
 
   capabilities: () => req('GET', '/api/capabilities'),
+  plans: () => req('GET', '/api/plans'),
   session: () => req('GET', '/api/session'),
   demoLogin: () => req('POST', '/api/session/demo'),
   googleLoginUrl: () => '/auth/google/start',

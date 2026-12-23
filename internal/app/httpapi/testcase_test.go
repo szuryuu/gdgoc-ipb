@@ -24,13 +24,21 @@ import (
 )
 
 func testCaseRequest(t *testing.T, cookies []*http.Cookie, buyer []byte) *http.Request {
+	return testCaseRequestWithOrder(t, cookies, buyer, "UJIPESAN01")
+}
+
+func testCaseRequestWithOrder(t *testing.T, cookies []*http.Cookie, buyer []byte, order string) *http.Request {
+	return testCaseRequestWithVideoName(t, cookies, buyer, order, "asli.mp4")
+}
+
+func testCaseRequestWithVideoName(t *testing.T, cookies []*http.Cookie, buyer []byte, order, videoName string) *http.Request {
 	t.Helper()
 	var b bytes.Buffer
 	m := multipart.NewWriter(&b)
-	for k, v := range map[string]string{"item_name": "Botol uji", "order_sn": "UJIPESAN01", "reason": "ITEM_DAMAGED", "complaint": "Barang retak", "price": "89000"} {
+	for k, v := range map[string]string{"item_name": "Botol uji", "order_sn": order, "reason": "ITEM_DAMAGED", "complaint": "Barang retak", "price": "89000"} {
 		_ = m.WriteField(k, v)
 	}
-	p, _ := m.CreateFormFile("buyer_video", "asli.mp4")
+	p, _ := m.CreateFormFile("buyer_video", videoName)
 	_, _ = p.Write(buyer)
 	_ = m.Close()
 	r := httptest.NewRequest(http.MethodPost, "/api/test-cases", &b)
@@ -62,11 +70,15 @@ func demoMockServer(t *testing.T, mediaDir string) *httptest.Server {
 }
 
 func newTestCaseEnv(t *testing.T) (*env, string) {
+	return newTestCaseEnvCap(t, 10)
+}
+
+func newTestCaseEnvCap(t *testing.T, cap int) (*env, string) {
 	t.Helper()
 	pool, dir := testdb.New(t), t.TempDir()
 	m := demoMockServer(t, dir)
 	h, err := httpapi.New(httpapi.Deps{
-		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, MediaDir: dir,
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: cap, MediaDir: dir,
 		MarketplaceBaseURL: m.URL,
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
@@ -75,7 +87,7 @@ func newTestCaseEnv(t *testing.T) (*env, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{h: h, pool: pool}, dir
+	return &env{h: h, pool: pool, mock: m}, dir
 }
 
 func TestTestCaseDisabledUnlessDemoMode(t *testing.T) {
@@ -149,6 +161,96 @@ func TestCaseFrameRequiresCaseSessionAndSupportsRange(t *testing.T) {
 	if rec.Code != http.StatusPartialContent || rec.Header().Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("frame: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
+}
+
+func demoUploadCounts(t *testing.T, e *env, cookies []*http.Cookie) (session, global int) {
+	t.Helper()
+	shopID := e.shopID(t, cookies)
+	if err := e.pool.QueryRow(t.Context(), `SELECT COALESCE((SELECT count FROM demo_upload_usage WHERE shop_id = $1 ORDER BY day DESC LIMIT 1), 0), COALESCE((SELECT count FROM demo_upload_global_usage ORDER BY day DESC LIMIT 1), 0)`, shopID).Scan(&session, &global); err != nil {
+		t.Fatal(err)
+	}
+	return session, global
+}
+
+func TestDemoTestCaseInvalidUploadDoesNotConsumeSlot(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 10)
+	cookies := e.login(t)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithVideoName(t, cookies, []byte("not a video"), "UJIPESAN01", "asli.txt"))
+	errorShape(t, rec, http.StatusUnsupportedMediaType, "unsupported_media")
+	session, global := demoUploadCounts(t, e, cookies)
+	if session != 0 || global != 0 {
+		t.Fatalf("unggahan tipe salah mengurangi slot: session=%d global=%d", session, global)
+	}
+
+	rec = httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithVideoName(t, cookies, bytes.Repeat([]byte("x"), (100<<20)+1), "UJIPESAN02", "besar.mp4"))
+	errorShape(t, rec, http.StatusRequestEntityTooLarge, "file_too_large")
+	session, global = demoUploadCounts(t, e, cookies)
+	if session != 0 || global != 0 {
+		t.Fatalf("unggahan terlalu besar mengurangi slot: session=%d global=%d", session, global)
+	}
+}
+
+func TestDemoTestCasePreGeminiFailureRefundsSlot(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 10)
+	cookies := e.login(t)
+	e.mock.Close()
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}))
+	errorShape(t, rec, http.StatusBadGateway, "marketplace_error")
+	session, global := demoUploadCounts(t, e, cookies)
+	if session != 0 || global != 0 {
+		t.Fatalf("gagal sebelum Gemini tidak mengembalikan slot: session=%d global=%d", session, global)
+	}
+}
+
+func TestDemoTestCaseSuccessConsumesOneSlot(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 10)
+	cookies := e.login(t)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("unggahan sukses: %d %s", rec.Code, rec.Body)
+	}
+	session, global := demoUploadCounts(t, e, cookies)
+	if session != 1 || global != 1 {
+		t.Fatalf("unggahan sukses tidak mengurangi satu slot: session=%d global=%d", session, global)
+	}
+}
+
+func TestDemoTestCaseUploadLimitPerSession(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 10)
+	cookies := e.login(t)
+	video := []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}
+	for i := 0; i < 2; i++ {
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, testCaseRequestWithOrder(t, cookies, video, "UJIPESAN0"+string(rune('2'+i))))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("unggahan ke-%d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, video))
+	errorShape(t, rec, http.StatusTooManyRequests, "demo_upload_limit")
+	if !strings.Contains(rec.Body.String(), "Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.") {
+		t.Errorf("pesan batas unggah tidak sesuai: %s", rec.Body)
+	}
+}
+
+func TestDemoTestCaseUploadGlobalLimit(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 1)
+	video := []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}
+	cookiesA := e.login(t)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequest(t, cookiesA, video))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("unggahan pertama: %d %s", rec.Code, rec.Body)
+	}
+	cookiesB := e.login(t)
+	rec = httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithOrder(t, cookiesB, video, "UJIPESAN02"))
+	errorShape(t, rec, http.StatusTooManyRequests, "demo_upload_limit")
 }
 
 func TestCreateTestCaseRejectsNonVideo(t *testing.T) {

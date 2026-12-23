@@ -59,6 +59,7 @@ export async function render(ctx, app) {
       </div>
 
       <p class="legal">Dengan masuk, kamu menyetujui <a href="#">Ketentuan layanan</a> dan <a href="#">Kebijakan privasi</a>.</p>
+      <a class="pricing-login-link" href="#/harga">Lihat harga</a>
     </section>
   </div>`;
 

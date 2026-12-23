@@ -20,9 +20,16 @@ export async function render(ctx, app) {
     e.preventDefault(); const buyer=$('#buyer').files[0], packing=$('#packing').files[0], photos=[...$('#photos').files];
     if (!$('#item').value.trim() || !$('#order').value.trim() || !$('#complaint').value.trim() || !Number($('#price').value) || badFile(buyer) || (packing && badFile(packing)) || photos.length > 3) { $('#result').innerHTML=`<div class="res err">${I('circleAlert')}<div>Lengkapi data; video harus MP4/MOV maksimal 100 MB, dan foto maksimal tiga.</div></div>`; return; }
     const form=new FormData(); ['item_name','order_sn','reason','complaint','price'].forEach((k)=>form.append(k, $('#'+({item_name:'item',order_sn:'order',reason:'reason',complaint:'complaint',price:'price'}[k])).value)); form.append('buyer_video',buyer); if(packing) form.append('packing_video',packing); photos.forEach(p=>form.append('buyer_photos',p));
-    const send=$('#send'); send.disabled=true; $('#prog').hidden=false;
+    const send=$('#send'); let limited=false; send.disabled=true; $('#prog').hidden=false;
     try { const out=await ctx.api.createTestCase(form,p=>{ $('#bar').style.width=Math.round(p*100)+'%'; $('#pct').textContent=Math.round(p*100)+'% terunggah'; }); ctx.netOk(); location.hash='#/kasus/'+encodeURIComponent(out.case_id); }
-    catch(err) { if(!ctx.handleError(err)) $('#result').innerHTML=`<div class="res err">${I('circleAlert')}<div>${esc(errorText(err).text)}</div></div>`; }
-    finally { send.disabled=false; }
+    catch(err) {
+      if (err.code === 'demo_upload_limit') {
+        limited=true;
+        const message = 'Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.';
+        $('#result').innerHTML=`<div class="res err" role="alert">${I('circleAlert')}<div>${esc(message)}</div></div>`;
+        send.disabled=true; send.textContent=message;
+      } else if(!ctx.handleError(err)) $('#result').innerHTML=`<div class="res err">${I('circleAlert')}<div>${esc(errorText(err).text)}</div></div>`;
+    }
+    finally { if (!limited) send.disabled=false; }
   });
 }

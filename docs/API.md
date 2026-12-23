@@ -39,6 +39,7 @@ Every failed response (4xx/5xx) uses this shape:
 | 415  | `unsupported_media`  | Not MP4/MOV                                               | Message in the upload form                                              |
 | 422  | `invalid_input`      | Invalid input; `field` names the column                      | Message in the relevant field                                            |
 | 429  | `rate_limited`       | Too frequent                                              | Toast, try again                                                  |
+| 429  | `demo_upload_limit`  | Demo test-case upload session or global daily limit reached | Show the limit message and disable the upload button              |
 | 502  | `marketplace_error`  | Marketplace rejected or did not respond                     | Panel: "Belum terkirim" (Not sent), "Coba lagi" (Try again) button when `retryable`      |
 | 500  | `server_error`       | Other error                                                  | "Gagal memuat" (Failed to load) page with a "Coba lagi" (Try again) button                  |
 | 501  | `not_implemented`    | Route has not been created (during development)                     | "Bagian ini belum tersedia." (This part is not available.) block (without "Coba lagi" (Try again))             |
@@ -69,6 +70,38 @@ The UI uses this response to disable navigation items and prevent access to rout
 In fixture mode, all features are `true`.
 When a slice implements a feature, update `featureRoutes` in `internal/app/httpapi/httpapi.go` —
 the value at this endpoint will then automatically change to `true`.
+
+### `GET /api/plans`
+
+Public, read-only catalog of plans and the current shop's usage when a valid session cookie is present.
+The catalog is sourced from `internal/app/plans`; the UI must not duplicate prices or quotas.
+
+```json
+{
+  "plans": [
+    {
+      "id": "gratis",
+      "name": "Gratis",
+      "price": 0,
+      "checks_per_month": 10,
+      "stores": 1,
+      "history_days": 30,
+      "features": [{ "label": "1 toko" }]
+    }
+  ],
+  "capabilities": { "telegram": false, "multi_store": false, "mobile_recording": false },
+  "current": {
+    "id": "gratis",
+    "used": 7,
+    "limit": 10,
+    "remaining": 3,
+    "month": "2026-12-01"
+  }
+}
+```
+
+`current` is `null` without a valid session. A feature with a `capability` field is rendered with the
+`Segera` chip when that capability is `false`.
 
 ---
 
@@ -179,7 +212,8 @@ The UI calls this every 3 seconds while the Telegram page is open.
     "label": "Ajukan banding",
     "reason": "Di video packing detik 0:14 tutupnya jelas ikut masuk kardus"
   },
-  "outcome": null
+  "outcome": null,
+  "quota_blocked": false
 }
 ```
 
@@ -200,6 +234,10 @@ The marketplace dispute result (`appeal_won`/`appeal_lost`) is written by case s
 the mock sets the result (see `POST /api/cases/{id}/dev-dispute-result`).
 
 `suggestion.option`: `accept`, `partial`, `dispute`, or `accept_offer` (after the buyer requests a different amount). `null` when there is no suggestion yet.
+
+`quota_blocked = true` means the case remains in the queue with its marketplace deadline, but automatic
+checking is paused because the shop's monthly plan quota is exhausted. The case can still be answered
+directly in the marketplace. It is cleared automatically at the next calendar month in Asia/Jakarta.
 
 ### `GET /api/cases/{id}`
 
@@ -353,6 +391,13 @@ data: {"index": 4, "message": "Bukti tidak bisa diperiksa. Coba periksa ulang na
 The `data` content of `trace` is one trace record (see "case trace" below).
 
 ### `POST /api/test-cases` (only `DEMO_MODE=true`)
+
+The server allows at most two accepted uploads per demo session per Asia/Jakarta day, plus the global
+`DEMO_UPLOAD_DAILY_CAP` limit (default `10`). It validates ownership, multipart fields, file size, file
+extensions, and video contents before claiming both counters atomically. If a failure occurs after the
+claim but before any file is accepted by Gemini, both counters are returned atomically. A failure after
+Gemini accepts a file remains counted. At the limit it returns `429 demo_upload_limit` with the message:
+`Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.`
 
 `multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (required), `packing_video` (optional), and up to three `buyer_photos`. Videos must be MP4/MOV, all files are limited to 100 MB, and the server checks file contents (not only the extension). An unboxing video is always treated as buyer evidence, while `packing_video` is seller evidence. Response `201`: `{ "case_id": "R-09" }`. The case is created as `checking` and immediately enters the analysis queue.
 

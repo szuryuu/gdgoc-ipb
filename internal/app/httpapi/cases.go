@@ -33,17 +33,18 @@ type caseSummary struct {
 		Name  string `json:"name"`
 		Price int64  `json:"price"`
 	} `json:"item"`
-	Thumb      *string         `json:"thumb"`
-	Status     string          `json:"status"`
-	DeadlineAt *string         `json:"deadline_at"`
-	Suggestion json.RawMessage `json:"suggestion"` // null selama belum dianalisis
-	Outcome    json.RawMessage `json:"outcome"`
+	Thumb        *string         `json:"thumb"`
+	Status       string          `json:"status"`
+	DeadlineAt   *string         `json:"deadline_at"`
+	Suggestion   json.RawMessage `json:"suggestion"` // null selama belum dianalisis
+	Outcome      json.RawMessage `json:"outcome"`
+	QuotaBlocked bool            `json:"quota_blocked"`
 }
 
 func newCaseSummary(c store.ListCasesRow) caseSummary {
 	out := caseSummary{
 		ID: c.ID, ReturnSN: c.ReturnSn, OrderSN: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
-		Suggestion: c.Suggestion, Outcome: c.Outcome,
+		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked,
 	}
 	out.Item.Name, out.Item.Price = c.ItemName, c.ItemPrice
 	if c.ThumbUrl.Valid {
@@ -176,7 +177,7 @@ func detailSummary(c store.Case) caseSummary {
 	return newCaseSummary(store.ListCasesRow{
 		ID: c.ID, ReturnSn: c.ReturnSn, OrderSn: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
 		ItemName: c.ItemName, ItemPrice: c.ItemPrice, ThumbUrl: c.ThumbUrl, DeadlineAt: c.DeadlineAt,
-		Suggestion: c.Suggestion, Outcome: c.Outcome,
+		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked,
 	})
 }
 

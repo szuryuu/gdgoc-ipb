@@ -14,7 +14,7 @@ import (
 )
 
 const getCase = `-- name: GetCase :one
-SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence FROM cases WHERE shop_id = $1 AND id = $2
+SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence, quota_blocked, quota_blocked_month, demo_upload_day, demo_upload_reserved, demo_upload_gemini_started FROM cases WHERE shop_id = $1 AND id = $2
 `
 
 type GetCaseParams struct {
@@ -52,6 +52,11 @@ func (q *Queries) GetCase(ctx context.Context, arg GetCaseParams) (Case, error) 
 		&i.CreatedAt,
 		&i.SyncedAt,
 		&i.Evidence,
+		&i.QuotaBlocked,
+		&i.QuotaBlockedMonth,
+		&i.DemoUploadDay,
+		&i.DemoUploadReserved,
+		&i.DemoUploadGeminiStarted,
 	)
 	return i, err
 }
@@ -116,7 +121,7 @@ func (q *Queries) GetCaseThumbURL(ctx context.Context, arg GetCaseThumbURLParams
 }
 
 const getShop = `-- name: GetShop :one
-SELECT id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at FROM shops WHERE id = $1
+SELECT id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id FROM shops WHERE id = $1
 `
 
 func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
@@ -132,6 +137,7 @@ func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
 		&i.Demo,
 		&i.CaseSeq,
 		&i.CreatedAt,
+		&i.PlanID,
 	)
 	return i, err
 }
@@ -196,25 +202,26 @@ func (q *Queries) InsertCase(ctx context.Context, arg InsertCaseParams) error {
 }
 
 const listCases = `-- name: ListCases :many
-SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome
+SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome, quota_blocked
 FROM cases
 WHERE shop_id = $1
 ORDER BY seq
 `
 
 type ListCasesRow struct {
-	ID         string
-	ReturnSn   string
-	OrderSn    string
-	Title      string
-	Reason     string
-	ItemName   string
-	ItemPrice  int64
-	ThumbUrl   pgtype.Text
-	Status     string
-	DeadlineAt *time.Time
-	Suggestion json.RawMessage
-	Outcome    json.RawMessage
+	ID           string
+	ReturnSn     string
+	OrderSn      string
+	Title        string
+	Reason       string
+	ItemName     string
+	ItemPrice    int64
+	ThumbUrl     pgtype.Text
+	Status       string
+	DeadlineAt   *time.Time
+	Suggestion   json.RawMessage
+	Outcome      json.RawMessage
+	QuotaBlocked bool
 }
 
 func (q *Queries) ListCases(ctx context.Context, shopID string) ([]ListCasesRow, error) {
@@ -239,6 +246,7 @@ func (q *Queries) ListCases(ctx context.Context, shopID string) ([]ListCasesRow,
 			&i.DeadlineAt,
 			&i.Suggestion,
 			&i.Outcome,
+			&i.QuotaBlocked,
 		); err != nil {
 			return nil, err
 		}

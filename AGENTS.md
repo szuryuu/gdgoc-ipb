@@ -65,6 +65,7 @@ Sebelum memakai ikon, cek tabel ini. Ikon baru harus ditambahkan ke kamus besert
 | `refresh` | Muat ulang | (reserved) |
 | `wifiOff` | Koneksi terputus | loadError network |
 | `store` | Toko | Header menu (toko terhubung) |
+| `tag` | Harga/paket | Header menu (lihat harga) |
 | `phone` | Pasang di perangkat | Header menu (pasang di HP), antrean (banner install) |
 | `logout` | Keluar | Header menu (keluar) |
 | `history` | Riwayat keputusan | History (empty state) |

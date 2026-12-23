@@ -268,6 +268,7 @@ type caseData struct {
 	evidenceLabels  map[string]string // nama asli -> label netral untuk model
 	labelEvidence   map[string]string // label netral -> nama asli
 	videoFiles      []string          // Files API names; always deleted after the run
+	geminiFileSent  bool              // at least one evidence file was accepted by Gemini
 	frames          []videoFrame
 }
 
@@ -568,6 +569,12 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], path.Ext(name))
 			fileNames, _, uri, err := a.uploadVideo(ctx, data, d.videoNames[name], neutral)
 			d.videoFiles = append(d.videoFiles, fileNames...)
+			if len(fileNames) > 0 {
+				d.geminiFileSent = true
+				if markErr := store.MarkDemoUploadGeminiStarted(ctx, a.Pool, r.shopID, r.caseID); markErr != nil {
+					a.log().Warn("tandai unggahan demo ke Gemini", "case", r.caseID, "err", markErr)
+				}
+			}
 			if err != nil {
 				return tools.Result{}, err
 			}

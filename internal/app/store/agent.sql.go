@@ -13,6 +13,63 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const blockRunForQuota = `-- name: BlockRunForQuota :exec
+UPDATE agent_runs SET status = 'delayed',
+    next_at = ((date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') + interval '1 month') AT TIME ZONE 'Asia/Jakarta'),
+    error = $3
+WHERE shop_id = $1 AND case_id = $2
+`
+
+type BlockRunForQuotaParams struct {
+	ShopID string
+	CaseID string
+	Error  pgtype.Text
+}
+
+func (q *Queries) BlockRunForQuota(ctx context.Context, arg BlockRunForQuotaParams) error {
+	_, err := q.db.Exec(ctx, blockRunForQuota, arg.ShopID, arg.CaseID, arg.Error)
+	return err
+}
+
+const claimMonthlyCheck = `-- name: ClaimMonthlyCheck :one
+
+WITH shop_lock AS (
+    SELECT id FROM shops WHERE id = $1 FOR UPDATE
+), existing AS (
+    SELECT 1 FROM monthly_check_usage u
+    JOIN shop_lock s ON s.id = u.shop_id
+    WHERE u.shop_id = $1
+      AND u.case_id = $2
+      AND u.month_start = date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date
+), inserted AS (
+    INSERT INTO monthly_check_usage (shop_id, month_start, case_id)
+    SELECT $1, date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date, $2
+    WHERE (SELECT COUNT(*) FROM monthly_check_usage m
+           WHERE m.shop_id = $1
+             AND m.month_start = date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date) < $3::bigint
+      AND EXISTS (SELECT 1 FROM shop_lock)
+    ON CONFLICT DO NOTHING
+    RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM existing) OR EXISTS (SELECT 1 FROM inserted) AS allowed
+`
+
+type ClaimMonthlyCheckParams struct {
+	ShopID    string
+	CaseID    string
+	MaxChecks int64
+}
+
+// --- monthly check quota ---
+// Lock toko, lalu cek dan masukkan kasus secara atomik. Kasus yang sudah punya baris
+// pada bulan ini boleh berjalan lagi tanpa menambah pemakaian.
+func (q *Queries) ClaimMonthlyCheck(ctx context.Context, arg ClaimMonthlyCheckParams) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, claimMonthlyCheck, arg.ShopID, arg.CaseID, arg.MaxChecks)
+	var allowed pgtype.Bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
 const claimRun = `-- name: ClaimRun :one
 UPDATE agent_runs SET status = 'running', started_at = now()
 WHERE ctid = (
@@ -140,8 +197,10 @@ const enqueueRun = `-- name: EnqueueRun :execrows
 
 INSERT INTO agent_runs (shop_id, case_id)
 SELECT c.shop_id, c.id FROM cases c
-WHERE c.shop_id = $1 AND c.status = 'checking'
-ON CONFLICT (shop_id, case_id) DO NOTHING
+WHERE c.shop_id = $1 AND c.status = 'checking' AND NOT c.quota_blocked
+ON CONFLICT (shop_id, case_id) DO UPDATE SET
+    status = 'queued', next_at = NULL, error = NULL
+WHERE agent_runs.status = 'delayed' AND agent_runs.next_at <= now()
 `
 
 // --- agent_runs: antrean analisis, satu baris per kasus ---
@@ -156,8 +215,10 @@ func (q *Queries) EnqueueRun(ctx context.Context, shopID string) (int64, error) 
 const enqueueRunForCase = `-- name: EnqueueRunForCase :execrows
 INSERT INTO agent_runs (shop_id, case_id)
 SELECT c.shop_id, c.id FROM cases c
-WHERE c.shop_id = $1 AND c.id = $2 AND c.status = 'checking'
-ON CONFLICT (shop_id, case_id) DO NOTHING
+WHERE c.shop_id = $1 AND c.id = $2 AND c.status = 'checking' AND NOT c.quota_blocked
+ON CONFLICT (shop_id, case_id) DO UPDATE SET
+    status = 'queued', next_at = NULL, error = NULL
+WHERE agent_runs.status = 'delayed' AND agent_runs.next_at <= now()
 `
 
 type EnqueueRunForCaseParams struct {
@@ -365,12 +426,13 @@ func (q *Queries) ListCasesByRunStatus(ctx context.Context, status string) ([]Li
 }
 
 const listCheckingCases = `-- name: ListCheckingCases :many
-SELECT shop_id, id FROM cases WHERE shop_id = $1 AND status = 'checking' ORDER BY seq
+SELECT shop_id, id, quota_blocked FROM cases WHERE shop_id = $1 AND status = 'checking' ORDER BY seq
 `
 
 type ListCheckingCasesRow struct {
-	ShopID string
-	ID     string
+	ShopID       string
+	ID           string
+	QuotaBlocked bool
 }
 
 func (q *Queries) ListCheckingCases(ctx context.Context, shopID string) ([]ListCheckingCasesRow, error) {
@@ -382,7 +444,7 @@ func (q *Queries) ListCheckingCases(ctx context.Context, shopID string) ([]ListC
 	var items []ListCheckingCasesRow
 	for rows.Next() {
 		var i ListCheckingCasesRow
-		if err := rows.Scan(&i.ShopID, &i.ID); err != nil {
+		if err := rows.Scan(&i.ShopID, &i.ID, &i.QuotaBlocked); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -534,6 +596,22 @@ func (q *Queries) RecoverStuckRuns(ctx context.Context, startedAt *time.Time) (i
 	return result.RowsAffected(), nil
 }
 
+const releaseQuotaBlockedCases = `-- name: ReleaseQuotaBlockedCases :execrows
+UPDATE cases SET quota_blocked = false, quota_blocked_month = NULL
+WHERE shop_id = $1
+  AND status = 'checking'
+  AND quota_blocked
+  AND quota_blocked_month < date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date
+`
+
+func (q *Queries) ReleaseQuotaBlockedCases(ctx context.Context, shopID string) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseQuotaBlockedCases, shopID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resetCaseToChecking = `-- name: ResetCaseToChecking :exec
 UPDATE cases SET status = 'checking', suggestion = NULL, analysis = NULL, check_error = NULL
 WHERE shop_id = $1 AND id = $2
@@ -592,6 +670,38 @@ func (q *Queries) SetCaseAnalysis(ctx context.Context, arg SetCaseAnalysisParams
 		arg.Analysis,
 		arg.CheckError,
 	)
+	return err
+}
+
+const setCaseCheckError = `-- name: SetCaseCheckError :exec
+UPDATE cases SET check_error = $3
+WHERE shop_id = $1 AND id = $2
+`
+
+type SetCaseCheckErrorParams struct {
+	ShopID     string
+	ID         string
+	CheckError pgtype.Text
+}
+
+func (q *Queries) SetCaseCheckError(ctx context.Context, arg SetCaseCheckErrorParams) error {
+	_, err := q.db.Exec(ctx, setCaseCheckError, arg.ShopID, arg.ID, arg.CheckError)
+	return err
+}
+
+const setCaseQuotaBlocked = `-- name: SetCaseQuotaBlocked :exec
+UPDATE cases SET quota_blocked = true,
+    quota_blocked_month = date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date
+WHERE shop_id = $1 AND id = $2
+`
+
+type SetCaseQuotaBlockedParams struct {
+	ShopID string
+	ID     string
+}
+
+func (q *Queries) SetCaseQuotaBlocked(ctx context.Context, arg SetCaseQuotaBlockedParams) error {
+	_, err := q.db.Exec(ctx, setCaseQuotaBlocked, arg.ShopID, arg.ID)
 	return err
 }
 

@@ -34,9 +34,10 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 
-	TelegramBotToken string
-	MediaDir         string
-	DemoMode         bool // enables browser-only test case creation
+	TelegramBotToken   string
+	MediaDir           string
+	DemoMode           bool // enables browser-only test case creation
+	DemoUploadDailyCap int  // global daily cap for accepted demo test-case uploads
 
 	// WebAPIMode menentukan isi <meta name="clockwork-api"> pada index.html: "http" (backend) atau "fixture" (data contoh).
 	WebAPIMode string
@@ -102,9 +103,10 @@ func Load() (Config, error) {
 		GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
 		GoogleClientSecret: env("GOOGLE_CLIENT_SECRET", ""),
 
-		TelegramBotToken: env("TELEGRAM_BOT_TOKEN", ""),
-		MediaDir:         env("MEDIA_DIR", "var/media"),
-		DemoMode:         env("DEMO_MODE", "false") == "true",
+		TelegramBotToken:   env("TELEGRAM_BOT_TOKEN", ""),
+		MediaDir:           env("MEDIA_DIR", "var/media"),
+		DemoMode:           env("DEMO_MODE", "false") == "true",
+		DemoUploadDailyCap: envInt("DEMO_UPLOAD_DAILY_CAP", 10),
 
 		WebAPIMode: mode,
 

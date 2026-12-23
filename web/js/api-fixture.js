@@ -8,6 +8,21 @@ import { OPTION_NAME } from './plain.js';
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+const PRICING_PLANS = [
+  { id: 'gratis', name: 'Gratis', price: 0, checks_per_month: 10, stores: 1, history_days: 30, features: [
+    { label: '1 toko' }, { label: 'Cek foto dan video bukti, lengkap dengan detiknya' },
+    { label: 'Tiga pilihan dengan rugi dalam rupiah' }, { label: 'Tidak ada yang dikirim sebelum kamu setuju' },
+    { label: 'Riwayat keputusan 30 hari' }
+  ] },
+  { id: 'toko', name: 'Toko', price: 49000, checks_per_month: 50, stores: 1, history_months: 12, features: [
+    { label: 'Semua yang ada di Gratis' }, { label: 'Paket bukti PDF untuk banding' },
+    { label: 'Riwayat keputusan 12 bulan' }, { label: 'Pengingat tenggat lewat Telegram', capability: 'telegram' }
+  ] },
+  { id: 'tumbuh', name: 'Tumbuh', price: 149000, checks_per_month: 250, stores: 3, history_months: 12, features: [
+    { label: 'Semua yang ada di Toko' }, { label: 'Sampai 3 toko', capability: 'multi_store' },
+    { label: 'Rekam video packing dari HP', capability: 'mobile_recording' }
+  ] }
+];
 
 // Kondisi uji. Yang sekali-pakai otomatis mati setelah terpicu, supaya tombol "Coba lagi" bisa berhasil.
 export const FLAGS = {
@@ -28,6 +43,8 @@ export const FLAGS = {
   'login-gagal': 'Masuk gagal (Google dan toko contoh)',
   'toko-ditolak': 'Izin toko ditolak di halaman marketplace',
   'telegram-kedaluwarsa': 'Kode Telegram kedaluwarsa setelah 8 detik',
+  'kuota-habis': 'Pemeriksaan bulan ini sudah habis',
+  'demo-upload-limit': 'Batas unggah demo hari ini sudah tercapai',
   'riwayat-kosong': 'Riwayat keputusan masih kosong',
   'belum-terhubung': 'Akun sudah masuk, tapi toko belum terhubung',
   'belum-tersedia': 'Server menjawab 501: rute kasus, persetujuan, dan riwayat belum dibuat'
@@ -107,11 +124,13 @@ function traceSent(ap, c) {
 }
 function summary(c) {
   const { id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome } = c;
-  return clone({ id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome });
+  return clone({ id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome,
+    quota_blocked: on('kuota-habis') && c.id === 'R-02' });
 }
 function detail(c) {
   const d = clone(c);
   delete d._after;
+  if (on('kuota-habis') && c.id === 'R-02') d.quota_blocked = true;
   return d;
 }
 // payload_hash = SHA-256 penuh (64 hex), seperti docs/API.md. WebCrypto hanya ada di konteks aman
@@ -205,7 +224,8 @@ export const fixtureApi = {
   mode: 'fixture',
 
   // Di mode fixture semua fitur aktif, kecuali google_login (OAuth Google belum ada; sama dengan backend http).
-  capabilities: async () => ({ google_login: false, connect: true, telegram: true, approvals: true, history: true, upload: true, test_cases: false }),
+  capabilities: async () => ({ google_login: false, connect: true, telegram: true, approvals: true, history: true, upload: true, test_cases: true, multi_store: false, mobile_recording: false }),
+  plans: async () => { const used = on('kuota-habis') ? 10 : 0; return { plans: clone(PRICING_PLANS), capabilities: { google_login: false, connect: true, telegram: false, approvals: true, history: true, upload: true, test_cases: true, multi_store: false, mobile_recording: false }, current: { id: 'gratis', used, limit: 10, remaining: 10 - used, month: new Date().toISOString().slice(0, 10) } }; },
 
   async session() {
     await latency();
@@ -260,6 +280,12 @@ export const fixtureApi = {
     if (!c || on('kosong')) throw new ApiError('not_found', `Kasus ${id} tidak ditemukan.`, { status: 404 });
     return detail(c);
   },
+  async createTestCase() {
+    await guard();
+    if (on('demo-upload-limit')) throw new ApiError('demo_upload_limit', 'Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.', { status: 429 });
+    return { case_id: 'R-02' };
+  },
+
   async recheck(id) {
     await guard();
     const c = findCase(id);

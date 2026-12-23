@@ -24,7 +24,7 @@ func detailKeys() map[string]string {
 	return map[string]string{
 		"id": "string", "return_sn": "string", "order_sn": "string", "title": "string", "reason": "string",
 		"item": "object", "thumb": "string|null", "status": "string", "deadline_at": "string|null",
-		"suggestion": "object|null", "outcome": "object|null", "revision": "integer",
+		"suggestion": "object|null", "outcome": "object|null", "quota_blocked": "bool", "revision": "integer",
 		"buyer": "object", "comparison": "null", "evidence": "object", "verdict": "null",
 		"options": "array", "findings": "array", "steps": "array", "history": "array",
 		"offer": "null", "appeal": "null",
