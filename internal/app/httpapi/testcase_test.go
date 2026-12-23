@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image/color"
 	"io"
 	"io/fs"
@@ -180,6 +181,126 @@ func TestCreateTestCaseQueuesAfterTheBrowserLoadsIt(t *testing.T) {
 	if err != nil || run.Status != "queued" {
 		t.Fatalf("kasus uji tidak tetap di antrean: status=%q err=%v", run.Status, err)
 	}
+}
+
+func TestCreateTestCaseResolvesEveryMockEndpointPerShopBeforeModel(t *testing.T) {
+	pool, dir := testdb.New(t), t.TempDir()
+	m := demoRegistryMockServer(t, pool, dir)
+	defer m.Close()
+	model := &scriptedModel{script: func(n int) string {
+		if n%2 == 1 {
+			return `{"findings":[{"side":"seller","text":"Video packing menunjukkan paket disiapkan.","source":"video packing","clarity":"high"}],"confidence":0.9}`
+		}
+		return `{"option":"partial","text":"Video packing tersedia untuk ditinjau. Menawarkan refund sebagian adalah pilihan yang terukur."}`
+	}}
+	queue := agent.NewQueue(&agent.Analyzer{
+		Pool: pool, Model: model, ModelName: "gemini-palsu", MediaDir: dir,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+		OrdersFor: func(shopID string) orders.Client {
+			return orders.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID})
+		},
+		BackoffBase: time.Millisecond, Sleep: func(time.Duration) {},
+	})
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true,
+		DemoUploadDailyCap: 50, MediaDir: dir, MarketplaceBaseURL: m.URL, Analyzer: queue,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool, mock: m}
+	cookies := e.login(t)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithOrder(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}, "2612230002TEST"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	var out map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	caseID := out["case_id"]
+	if caseID == "" {
+		t.Fatal("case_id kosong")
+	}
+	detail := decode(t, e.do(http.MethodGet, "/api/cases/"+caseID, cookies, false))
+	returnSN, _ := detail["return_sn"].(string)
+	shopID := e.shopID(t, cookies)
+	if returnSN == "" || shopID == "" {
+		t.Fatalf("detail kasus tidak lengkap: shop=%q return=%q", shopID, returnSN)
+	}
+
+	client := returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+	list, err := client.GetReturnList(context.Background(), returns.ListParams{})
+	if err != nil || !containsReturn(list, returnSN) {
+		t.Fatalf("daftar retur toko yang benar: err=%v return=%q list=%+v", err, returnSN, list)
+	}
+	got, err := client.GetReturnDetail(context.Background(), returnSN)
+	if err != nil || got.ReturnSN != returnSN || len(got.Evidence) != 1 || got.Evidence[0].Name != "buyer.mp4" {
+		t.Fatalf("detail retur toko yang benar: err=%v detail=%+v", err, got)
+	}
+	file, err := client.GetEvidenceFile(context.Background(), returnSN, "buyer.mp4")
+	if err != nil {
+		t.Fatalf("bukti toko yang benar: %v", err)
+	}
+	file.Body.Close()
+
+	other := returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID + "-lain"}, nil)
+	otherList, err := other.GetReturnList(context.Background(), returns.ListParams{})
+	if err != nil || containsReturn(otherList, returnSN) {
+		t.Fatalf("daftar retur bocor ke toko lain: err=%v list=%+v", err, otherList)
+	}
+	if _, err := other.GetReturnDetail(context.Background(), returnSN); marketplaceStatus(err) != http.StatusBadRequest {
+		t.Fatalf("detail toko lain: err=%v, want HTTP 400", err)
+	}
+	if file, err := other.GetEvidenceFile(context.Background(), returnSN, "buyer.mp4"); err == nil {
+		file.Body.Close()
+		t.Fatal("bukti toko lain terbaca")
+	} else if marketplaceStatus(err) != http.StatusNotFound {
+		t.Fatalf("bukti toko lain: err=%v, want HTTP 404", err)
+	}
+
+	if !queue.RunOne(context.Background()) {
+		t.Fatal("worker tidak menjalankan kasus uji")
+	}
+	if model.calls() == 0 {
+		t.Fatal("model fake tidak dipanggil setelah pengambilan data berhasil")
+	}
+	stored, err := store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: shopID, ID: caseID})
+	if err != nil || stored.Status == "check_failed" {
+		t.Fatalf("kasus gagal di tahap ambil data: status=%q err=%v", stored.Status, err)
+	}
+	trace, err := store.New(pool).ListTrace(context.Background(), store.ListTraceParams{ShopID: shopID, CaseID: caseID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range trace {
+		if step.Stage == 1 && step.Status == "failed" {
+			t.Fatalf("tahap 1 gagal: %+v", step)
+		}
+	}
+}
+
+func containsReturn(list []returns.Return, want string) bool {
+	for _, r := range list {
+		if r.ReturnSN == want {
+			return true
+		}
+	}
+	return false
+}
+
+func marketplaceStatus(err error) int {
+	var me *marketplace.Error
+	if errors.As(err, &me) {
+		return me.Status
+	}
+	return 0
 }
 
 func TestCreateTestCaseRegistersMockThenSyncs(t *testing.T) {
