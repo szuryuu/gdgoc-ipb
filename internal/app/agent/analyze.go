@@ -302,7 +302,7 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 
 // buyerEvidence memilih foto pembeli pertama, atau video unboxing bila tak ada foto. Video packing
 // sengaja tidak ikut: pemilik bukti ditentukan server, bukan jawaban model.
-func buyerEvidence(c store.Case, d *caseData, findings []rules.Finding) map[string]any {
+func buyerEvidence(c store.Case, d *caseData, _ []rules.Finding) map[string]any {
 	first, typ := "", ""
 	for _, f := range d.buyerEvidence {
 		if f.Type == "image" {
@@ -316,7 +316,7 @@ func buyerEvidence(c store.Case, d *caseData, findings []rules.Finding) map[stri
 	if first == "" {
 		return nil
 	}
-	referenced := mentionsFile(findings, d.evidenceLabels[first])
+	referenced := d.observedEvidence != nil && d.observedEvidence[first]
 	caption := ""
 	if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
 		caption = "Kata pembeli: " + rest
@@ -340,10 +340,15 @@ func packingEvidence(c store.Case, d *caseData) map[string]any {
 	if d.packingVideo == "" {
 		return nil
 	}
+	referenced := d.observedEvidence != nil && d.observedEvidence[d.packingVideo]
+	sub := "Belum dicocokkan"
+	if referenced {
+		sub = "Dipakai sebagai bukti"
+	}
 	return map[string]any{
 		"label": "Video packing kamu", "meta": "video packing", "kind": "seller",
 		"media":   fmt.Sprintf("/api/cases/%s/media/%s", c.ID, d.packingVideo),
-		"caption": "Kondisi paket sebelum dikirim", "sub": "Dipakai sebagai bukti", "referenced": true,
+		"caption": "Kondisi paket sebelum dikirim", "sub": sub, "referenced": referenced,
 	}
 }
 

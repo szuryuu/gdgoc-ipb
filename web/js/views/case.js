@@ -250,7 +250,7 @@ export async function render(ctx, app) {
         ? `<div class="panel muted"><div class="k">Pemeriksaan tertunda</div><h2>Menunggu pemeriksa tersedia</h2>
           <p>${esc(c.check_error)}${esc(retry)} Tidak ada yang dikirim ke marketplace.</p></div>`
         : `<div class="verdict"><div class="k">Sedang dicek</div><h2>${esc(checkStepText(c))}</h2>
-          <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>`;
+          <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing.${ctx.store.session?.telegram?.connected ? ' Kamu dapat notifikasi Telegram begitu selesai.' : ''}</p></div>`;
     } else if (c.status === 'check_failed') {
       right = `<div class="panel bad" role="alert"><div class="k">Pemeriksaan berhenti</div>
         <h2>${esc(failedTitle(c))}</h2>
@@ -262,8 +262,10 @@ export async function render(ctx, app) {
           <p>Batas waktu respons sudah lewat. Jangan kirim keputusan; sinkron berikutnya akan menampilkan hasil dari marketplace.</p></div>${historyList(c)}`;
       } else {
         const countered = c.offer && c.offer.counter;
-        const list = countered ? counterOptions(c) : c.options;
-        const rec = (list.find(o => o.recommended) || {}).key;
+        const lowConfidence = !countered && c.verdict && c.verdict.confidence === 'low';
+        const list = countered ? counterOptions(c) : (c.options || []);
+        const visibleList = lowConfidence ? list.map(o => ({ ...o, recommended: false })) : list;
+        const rec = (visibleList.find(o => o.recommended) || {}).key;
         const intro = countered
           ? `<div class="verdict"><div class="k">Pembeli membalas</div><h2>Pembeli minta ${rp(c.offer.counter.amount)}</h2>
               <p>Kamu menawarkan ${rp(c.offer.amount)} pada ${esc(fmtDate(c.offer.sent_at))}. Selisihnya ${rp(c.offer.counter.amount - c.offer.amount)}, jauh lebih kecil daripada nilai barang kalau banding ditolak.</p>
@@ -271,7 +273,7 @@ export async function render(ctx, app) {
           : verdictCard(c);
         const waiting = c.status === 'waiting_buyer'
           ? `<div class="callout blue">${I('send')}<div><b>Tawaran ${rp(c.offer.amount)} sudah dikirim.</b> Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan.</div></div>` : '';
-        right = `${intro}${waiting}${c.status === 'needs_decision' ? options(list, rec) : ''}${historyList(c)}`;
+        right = `${intro}${waiting}${c.status === 'needs_decision' ? options(visibleList, rec) : ''}${historyList(c)}`;
       }
     } else if (c.status === 'appeal_in_progress') {
       const ap = c.appeal || {};
@@ -341,7 +343,8 @@ export async function render(ctx, app) {
     // panel bawah
     if (c.status === 'needs_decision' && !deadlinePassed(c)) {
       const countered = c.offer && c.offer.counter;
-      const first = countered ? (c.suggestion && c.suggestion.option) || 'accept_offer' : (c.options.find(o => o.recommended) || c.options[0] || {}).key;
+      const lowConfidence = !countered && c.verdict && c.verdict.confidence === 'low';
+      const first = lowConfidence ? null : countered ? (c.suggestion && c.suggestion.option) || 'accept_offer' : (c.options.find(o => o.recommended) || c.options[0] || {}).key;
       if (first) dock.open(c, first);
       else dock.hide();
     } else if (c.status === 'waiting_buyer') {

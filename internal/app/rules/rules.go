@@ -8,7 +8,7 @@ import (
 )
 
 // Versi aturan ikut dalam hash cache: perubahan tabel berarti analisis lama tidak dipakai lagi.
-const Version = "rules-v2"
+const Version = "rules-v3"
 
 const (
 	PartialRate = 0.30
@@ -102,7 +102,7 @@ var clarityRank = map[string]int{"": 0, "low": 1, "medium": 2, "high": 3}
 func strength(findings []Finding, side string) string {
 	best := ""
 	for _, f := range findings {
-		if f.Side == side && clarityRank[f.Clarity] > clarityRank[best] {
+		if f.Side == side && isEvidenceSource(f.Source) && clarityRank[f.Clarity] > clarityRank[best] {
 			best = f.Clarity
 		}
 	}
@@ -110,6 +110,15 @@ func strength(findings []Finding, side string) string {
 		return "none"
 	}
 	return best
+}
+
+func isEvidenceSource(source string) bool {
+	switch strings.ToLower(strings.TrimSpace(source)) {
+	case "", "return_detail", "order_detail", "detail pesanan", "data retur", "data pesanan":
+		return false
+	default:
+		return true
+	}
 }
 
 func strengthWord(s string) string {
@@ -242,7 +251,7 @@ func Evaluate(o Observation, c Case) Decision {
 		},
 	}
 	for i := range d.Options {
-		d.Options[i].Recommended = d.Options[i].Key == option
+		d.Options[i].Recommended = confidence != "low" && d.Options[i].Key == option
 	}
 	if c.VideoAvailable {
 		d.Comparison = struct{ Label, Tone string }{"Sedang dicek", "pending"}
