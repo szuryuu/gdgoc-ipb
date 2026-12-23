@@ -104,7 +104,15 @@ func (c *MockClient) GetEvidenceFile(ctx context.Context, returnSN, name string)
 	if err != nil {
 		return nil, err
 	}
-	return &EvidenceBody{Body: f.Body, Size: f.Size}, nil
+	return &EvidenceBody{Body: f.Body, Size: f.Size, StatusCode: f.StatusCode, Header: f.Header}, nil
+}
+
+func (c *MockClient) GetEvidenceFileRange(ctx context.Context, returnSN, name, rangeHeader string) (*EvidenceBody, error) {
+	f, err := c.mp.GetFileRange(ctx, "/api/v2/returns/get_evidence_file", url.Values{"return_sn": {returnSN}, "name": {name}}, rangeHeader)
+	if err != nil {
+		return nil, err
+	}
+	return &EvidenceBody{Body: f.Body, Size: f.Size, StatusCode: f.StatusCode, Header: f.Header}, nil
 }
 
 // Confirm memanggil marketplace tiruan confirm setelah memverifikasi grant.

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"returjaga/internal/app/httpapi"
 	"returjaga/internal/app/marketplace"
@@ -159,6 +160,17 @@ func TestCaseMedia(t *testing.T) {
 
 // stubEvidenceClient mengembalikan berkas bukti pura-pura dengan ukuran (Content-Length) tertentu;
 // Size -1 berarti marketplace tidak memberi Content-Length.
+type countingReadSeeker struct {
+	io.ReadSeeker
+	read *int64
+}
+
+func (r countingReadSeeker) Read(p []byte) (int, error) {
+	n, err := r.ReadSeeker.Read(p)
+	*r.read += int64(n)
+	return n, err
+}
+
 type stubEvidenceClient struct {
 	returns.Client
 	body io.ReadCloser
@@ -198,6 +210,53 @@ func (b boomReader) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 func (boomReader) Close() error { return nil }
+
+func TestCaseMediaRangeForwardsHeaderAndStreamsOnlyRange(t *testing.T) {
+	data := bytes.Repeat([]byte{0xa5}, 20<<20)
+	var gotRange string
+	var bytesRead int64
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotRange = r.Header.Get("Range")
+		w.Header().Set("Content-Type", "text/html")
+		http.ServeContent(w, r, "besar.mp4", time.Time{}, countingReadSeeker{ReadSeeker: bytes.NewReader(data), read: &bytesRead})
+	}))
+	defer fake.Close()
+
+	pool := testdb.New(t)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x",
+		ReturnsFor: func(string) returns.Client {
+			return returns.NewMockClient(fake.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key}, nil)
+		},
+		MarketplaceBaseURL: fake.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool}
+	cookies := e.login(t)
+	shopID := e.shopID(t, cookies)
+	testdb.SeedCase(t, pool, shopID, "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"besar.mp4","type":"video"}]' WHERE shop_id = $1 AND id = 'R-01'`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/cases/R-01/media/besar.mp4", nil)
+	req.Header.Set("Range", "bytes=0-1023")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusPartialContent || rec.Header().Get("Content-Length") != "1024" || rec.Header().Get("Content-Range") != "bytes 0-1023/20971520" || rec.Header().Get("Accept-Ranges") != "bytes" {
+		t.Fatalf("range proxy: status=%d length=%q range=%q accept=%q", rec.Code, rec.Header().Get("Content-Length"), rec.Header().Get("Content-Range"), rec.Header().Get("Accept-Ranges"))
+	}
+	if rec.Header().Get("Content-Type") != "video/mp4" || rec.Body.Len() != 1024 {
+		t.Fatalf("range body/type: type=%q bytes=%d", rec.Header().Get("Content-Type"), rec.Body.Len())
+	}
+	if gotRange != "bytes=0-1023" || bytesRead != 1024 {
+		t.Fatalf("marketplace read: range=%q bytes=%d, want range and 1024 bytes", gotRange, bytesRead)
+	}
+}
 
 func TestCaseMediaSizeLimitFromContentLength(t *testing.T) {
 	e, cookies := mediaEnv(t, stubEvidenceClient{body: boomReader{t: t}, size: 100<<20 + 1})

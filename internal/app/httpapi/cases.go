@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +18,7 @@ import (
 
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/returns"
 	"returjaga/internal/app/store"
 	"returjaga/internal/platform"
 )
@@ -428,7 +428,13 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		return
 	}
 	// Aplikasi mengambil berkas dari marketplace sendiri (return_sn + nama), tidak pernah memakai URL dari klien.
-	file, err := s.ReturnsFor(shop.MarketplaceShopID.String).GetEvidenceFile(ctx, c.ReturnSn, name)
+	marketplaceClient := s.ReturnsFor(shop.MarketplaceShopID.String)
+	var file *returns.EvidenceBody
+	if ranged, ok := marketplaceClient.(returns.EvidenceRangeClient); ok {
+		file, err = ranged.GetEvidenceFileRange(ctx, c.ReturnSn, name, r.Header.Get("Range"))
+	} else {
+		file, err = marketplaceClient.GetEvidenceFile(ctx, c.ReturnSn, name)
+	}
 	if err != nil {
 		var marketplaceErr *marketplace.Error
 		if errors.As(err, &marketplaceErr) && marketplaceErr.Status == http.StatusNotFound {
@@ -440,9 +446,9 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 		return
 	}
 	defer file.Body.Close()
-	// Content-Length dari marketplace memutuskan lebih dulu: tolak sebelum satu byte pun diteruskan.
-	if file.Size > maxEvidenceMedia {
-		s.Log.Warn("bukti melewati batas ukuran", "case", c.ID, "name", name, "size", file.Size)
+	// Ukuran total dari Content-Range/Content-Length diputuskan sebelum satu byte diteruskan.
+	if total := evidenceTotalSize(file); total > maxEvidenceMedia {
+		s.Log.Warn("bukti melewati batas ukuran", "case", c.ID, "name", name, "size", total)
 		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "Berkas bukti terlalu besar.", false)
 		return
 	}
@@ -452,22 +458,19 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	h.Set("X-Content-Type-Options", "nosniff")
 	// SVG dari luar bisa memuat skrip; kunci seperti thumb.
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	// returns.Client men-stream berkas marketplace tanpa header Range. Untuk video, buffer sampai
-	// batas yang sama lalu ServeContent agar browser bisa meminta byte range saat seek.
-	if strings.HasPrefix(ct, "video/") {
-		body, rerr := io.ReadAll(io.LimitReader(file.Body, maxEvidenceMedia+1))
-		if rerr != nil || len(body) > maxEvidenceMedia {
-			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "Berkas bukti terlalu besar.", false)
-			return
+	for _, key := range []string{"Content-Range", "Content-Length", "Accept-Ranges"} {
+		if value := file.Header.Get(key); value != "" {
+			h.Set(key, value)
 		}
-		h.Del("Content-Length")
-		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
-		return
 	}
-	if file.Size >= 0 {
+	if h.Get("Content-Length") == "" && file.Size >= 0 {
 		h.Set("Content-Length", strconv.FormatInt(file.Size, 10))
 	}
-	w.WriteHeader(http.StatusOK)
+	status := file.StatusCode
+	if status == 0 {
+		status = http.StatusOK
+	}
+	w.WriteHeader(status)
 	// Isi disalurkan langsung (streaming), tidak ditampung di memori. Bila marketplace tidak memberi
 	// (atau berbohong tentang) Content-Length, aliran diputus begitu batas terlampaui: status 200 sudah
 	// terkirim, jadi tidak bisa diganti 413 — klien menerima isi terpotong, tidak pernah isi utuh.
@@ -478,6 +481,20 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	if n > maxEvidenceMedia {
 		s.Log.Warn("bukti melewati batas ukuran di tengah aliran, aliran diputus", "case", c.ID, "name", name)
 	}
+}
+
+func evidenceTotalSize(file *returns.EvidenceBody) int64 {
+	if file == nil {
+		return -1
+	}
+	if contentRange := file.Header.Get("Content-Range"); contentRange != "" {
+		if _, total, ok := strings.Cut(contentRange, "/"); ok && total != "*" {
+			if n, err := strconv.ParseInt(total, 10, 64); err == nil && n >= 0 {
+				return n
+			}
+		}
+	}
+	return file.Size
 }
 
 // caseFrame menyajikan frame JPEG turunan yang dibuat server dari video bukti. Akses tetap dibatasi

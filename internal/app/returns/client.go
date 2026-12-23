@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 
 	"returjaga/internal/app/approval"
 )
@@ -80,8 +81,10 @@ type Proof struct {
 // EvidenceBody adalah isi satu berkas bukti dari marketplace. Size -1 bila marketplace tidak memberi
 // Content-Length; pemanggil wajib menutup Body.
 type EvidenceBody struct {
-	Body io.ReadCloser
-	Size int64
+	Body       io.ReadCloser
+	Size       int64
+	StatusCode int
+	Header     http.Header
 }
 
 // Client menyediakan tool returns.* untuk model agen (get_return_list, get_return_detail,
@@ -90,6 +93,11 @@ type EvidenceBody struct {
 // Method tulis (Confirm, Offer, Dispute, UploadProof, AcceptOffer) memverifikasi Grant ke tabel approvals lewat
 // approval.Verifier SEBELUM apa pun dikirim: token tidak ada/salah, hash atau isi panggilan beda,
 // kedaluwarsa, atau sudah dipakai berarti ditolak. Penolakan terjadi di sini, bukan di prompt.
+// EvidenceRangeClient meneruskan Range dari endpoint media ke marketplace bila tersedia.
+type EvidenceRangeClient interface {
+	GetEvidenceFileRange(context.Context, string, string, string) (*EvidenceBody, error)
+}
+
 type Client interface {
 	GetReturnList(ctx context.Context, p ListParams) ([]Return, error)
 	GetReturnDetail(ctx context.Context, returnSN string) (ReturnDetail, error)

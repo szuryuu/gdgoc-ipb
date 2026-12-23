@@ -87,11 +87,13 @@ type envelope struct {
 	Response json.RawMessage `json:"response"`
 }
 
-// File adalah isi respons 200 dari GetFile. Size -1 bila marketplace tidak memberi Content-Length;
-// pemanggil wajib menutup Body.
+// File adalah isi respons media dari GetFile/GetFileRange. Size -1 bila marketplace tidak memberi
+// Content-Length; pemanggil wajib menutup Body.
 type File struct {
-	Body io.ReadCloser
-	Size int64
+	Body       io.ReadCloser
+	Size       int64
+	StatusCode int
+	Header     http.Header
 }
 
 // MultipartFile is a bounded, caller-validated upload sent to a marketplace endpoint.
@@ -112,6 +114,15 @@ func contentLength(resp *http.Response) int64 {
 // GetFile memanggil path dengan tanda tangan dan mengembalikan isi respons 200 sebagai berkas (bukan JSON).
 // Pemanggil wajib menutup Body; kegagalan dijadikan *Error seperti Get.
 func (c *Client) GetFile(ctx context.Context, path string, q url.Values) (*File, error) {
+	return c.getFile(ctx, path, q, "", false)
+}
+
+// GetFileRange meneruskan header Range ke marketplace dan menerima respons 200 atau 206.
+func (c *Client) GetFileRange(ctx context.Context, path string, q url.Values, rangeHeader string) (*File, error) {
+	return c.getFile(ctx, path, q, rangeHeader, true)
+}
+
+func (c *Client) getFile(ctx context.Context, path string, q url.Values, rangeHeader string, allowPartial bool) (*File, error) {
 	now := time.Now
 	if c.Now != nil {
 		now = c.Now
@@ -120,18 +131,31 @@ func (c *Client) GetFile(ctx context.Context, path string, q url.Values) (*File,
 	if err != nil {
 		return nil, &Error{Path: path, Err: err}
 	}
+	if rangeHeader != "" {
+		req.Header.Set("Range", rangeHeader)
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, &Error{Path: path, Err: err}
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && !(allowPartial && resp.StatusCode == http.StatusPartialContent) {
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		var env envelope
 		_ = json.Unmarshal(body, &env)
 		return nil, &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message}
 	}
-	return &File{Body: resp.Body, Size: contentLength(resp)}, nil
+	header := resp.Header.Clone()
+	size := contentLength(resp)
+	if resp.ContentLength >= 0 {
+		if header.Get("Content-Length") == "" {
+			header.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+		}
+		if size < 0 {
+			size = resp.ContentLength
+		}
+	}
+	return &File{Body: resp.Body, Size: size, StatusCode: resp.StatusCode, Header: header}, nil
 }
 
 // Post memanggil path dengan tanda tangan, mengirim body sebagai JSON, dan mengisi out dari field "response".
