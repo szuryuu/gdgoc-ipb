@@ -12,6 +12,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -40,12 +41,14 @@ type caseSummary struct {
 	Suggestion   json.RawMessage `json:"suggestion"` // null selama belum dianalisis
 	Outcome      json.RawMessage `json:"outcome"`
 	QuotaBlocked bool            `json:"quota_blocked"`
+	CheckState   string          `json:"check_state,omitempty"`
+	CheckRetryAt *string         `json:"check_retry_at,omitempty"`
 }
 
 func newCaseSummary(c store.ListCasesRow) caseSummary {
 	out := caseSummary{
 		ID: c.ID, ReturnSN: c.ReturnSn, OrderSN: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
-		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked,
+		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked, CheckState: c.CheckState,
 	}
 	out.Item.Name, out.Item.Price = c.ItemName, c.ItemPrice
 	if c.ThumbUrl.Valid {
@@ -56,6 +59,10 @@ func newCaseSummary(c store.ListCasesRow) caseSummary {
 	if c.DeadlineAt != nil {
 		d := c.DeadlineAt.UTC().Format(time.RFC3339)
 		out.DeadlineAt = &d
+	}
+	if c.CheckRetryAt != nil {
+		d := c.CheckRetryAt.UTC().Format(time.RFC3339)
+		out.CheckRetryAt = &d
 	}
 	return out
 }
@@ -151,7 +158,8 @@ type caseDetail struct {
 	History    json.RawMessage `json:"history"`
 	Offer      json.RawMessage `json:"offer"`
 	Appeal     json.RawMessage `json:"appeal"`
-	CheckError *string         `json:"check_error,omitempty"` // hanya saat check_failed
+	CheckError *string         `json:"check_error,omitempty"`
+	CheckStep  string          `json:"check_step,omitempty"`
 }
 
 type buyer struct {
@@ -213,6 +221,16 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
 			}
 		}
 	}
+	if c.Status != "needs_decision" {
+		d.Suggestion = json.RawMessage("null")
+		var options []map[string]any
+		if json.Unmarshal(d.Options, &options) == nil {
+			for _, option := range options {
+				option["recommended"] = false
+			}
+			d.Options, _ = json.Marshal(options)
+		}
+	}
 	if d.Evidence == nil {
 		d.Evidence = evidenceFromBuyer(c)
 	}
@@ -231,6 +249,17 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
 	}
 	d.Steps = raw
 	return d
+}
+
+func validAnalysis(c store.Case) bool {
+	if len(c.Analysis) == 0 || string(c.Analysis) == "null" || len(c.Suggestion) == 0 || string(c.Suggestion) == "null" {
+		return false
+	}
+	var a analysisJSON
+	if err := json.Unmarshal(c.Analysis, &a); err != nil || len(a.Options) == 0 || len(a.Verdict) == 0 || string(a.Verdict) == "null" {
+		return false
+	}
+	return true
 }
 
 type evidenceFile struct {
@@ -265,7 +294,7 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 		if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
 			caption = "Kata pembeli: " + rest
 		}
-		if c.Status == "checking" {
+		if c.Status == "checking" || c.Status == "not_checked" {
 			sub = "Belum dicocokkan"
 		}
 		label, meta := "Foto dari pembeli", fmt.Sprintf("foto 1 dari %d", len(files))
@@ -284,7 +313,7 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 	}
 	if packing != nil {
 		sub := ""
-		if c.Status == "checking" {
+		if c.Status == "checking" || c.Status == "not_checked" {
 			sub = "Belum dicocokkan"
 		}
 		ev["seller"] = map[string]any{
@@ -330,7 +359,15 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 		s.serverError(w, "baca langkah kasus", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newCaseDetail(c, steps))
+	d := newCaseDetail(c, steps)
+	if run, runErr := store.New(s.Pool).GetRun(ctx, store.GetRunParams{ShopID: sess.Shop.ID, CaseID: c.ID}); runErr == nil {
+		d.CheckState, d.CheckStep = run.CheckState, run.CheckStep
+		if run.NextAt != nil {
+			v := run.NextAt.UTC().Format(time.RFC3339)
+			d.CheckRetryAt = &v
+		}
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 // --- media bukti (GET /api/cases/{id}/media/{nama}) ---
@@ -441,6 +478,13 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 			writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
 			return
 		}
+		if errors.As(err, &marketplaceErr) && marketplaceErr.Status == http.StatusRequestedRangeNotSatisfiable {
+			if cr := marketplaceErr.Header.Get("Content-Range"); cr != "" {
+				w.Header().Set("Content-Range", cr)
+			}
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
 		s.Log.Warn("bukti tidak bisa diambil dari marketplace", "case", c.ID, "name", name, "err", err)
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Berkas bukti tidak bisa diambil.", true)
 		return
@@ -476,11 +520,19 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	// terkirim, jadi tidak bisa diganti 413 — klien menerima isi terpotong, tidak pernah isi utuh.
 	n, err := io.Copy(w, io.LimitReader(file.Body, maxEvidenceMedia+1))
 	if err != nil {
-		s.Log.Warn("aliran bukti terputus", "case", c.ID, "name", name, "err", err)
+		if clientDisconnected(r, err) {
+			s.Log.Debug("klien memutus aliran bukti", "case", c.ID, "name", name)
+		} else {
+			s.Log.Warn("aliran bukti terputus", "case", c.ID, "name", name, "err", err)
+		}
 	}
 	if n > maxEvidenceMedia {
 		s.Log.Warn("bukti melewati batas ukuran di tengah aliran, aliran diputus", "case", c.ID, "name", name)
 	}
+}
+
+func clientDisconnected(r *http.Request, err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }
 
 func evidenceTotalSize(file *returns.EvidenceBody) int64 {

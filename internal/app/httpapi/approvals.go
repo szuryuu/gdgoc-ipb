@@ -95,12 +95,7 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 	}
 	req = createApprovalReq{Option: disputeReq.Option, Amount: disputeReq.Amount, Revision: disputeReq.Revision}
 
-	// G3 belum diimplementasikan di slice ini.
-	if req.Option == "accept_offer" {
-		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
-		return
-	}
-	if req.Option != "accept" && req.Option != "partial" && req.Option != "dispute" {
+	if req.Option != "accept" && req.Option != "partial" && req.Option != "dispute" && req.Option != "accept_offer" {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "option tidak valid.", false)
 		return
 	}
@@ -120,8 +115,17 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.", false)
 		return
 	}
+	if c.Status == "not_checked" || c.Status == "checking" || c.Status == "check_failed" || !validAnalysis(c) {
+		writeError(w, http.StatusConflict, "check_pending", "Tunggu hasil cek bukti.", false)
+		return
+	}
 	if c.Status != "needs_decision" {
 		writeError(w, http.StatusConflict, "case_changed", "Kasus tidak lagi membutuhkan keputusan.", false)
+		return
+	}
+	// G3 belum diimplementasikan di slice ini, tetapi tetap melewati gerbang analisis di atas.
+	if req.Option == "accept_offer" {
+		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		return
 	}
 	if c.Revision != req.Revision {

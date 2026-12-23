@@ -36,10 +36,16 @@ VALUES (sqlc.arg(shop_id), sqlc.arg(id), sqlc.arg(seq), sqlc.arg(return_sn), sql
         sqlc.arg(buyer_masked), sqlc.arg(history), sqlc.arg(evidence), sqlc.arg(created_at), sqlc.arg(synced_at));
 
 -- name: ListCases :many
-SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome, quota_blocked
-FROM cases
-WHERE shop_id = $1
-ORDER BY seq;
+SELECT c.id, c.return_sn, c.order_sn, c.title, c.reason, c.item_name, c.item_price, c.thumb_url, c.status, c.deadline_at,
+       (CASE WHEN c.status = 'needs_decision'
+                  AND jsonb_typeof(c.analysis) = 'object'
+                  AND c.analysis ? 'verdict' AND c.analysis ? 'options'
+             THEN c.suggestion ELSE NULL::jsonb END) AS suggestion,
+       c.outcome, c.quota_blocked, COALESCE(r.check_state, '') AS check_state, r.next_at AS check_retry_at
+FROM cases c
+LEFT JOIN agent_runs r ON r.shop_id = c.shop_id AND r.case_id = c.id
+WHERE c.shop_id = $1
+ORDER BY c.seq;
 
 -- name: GetCaseThumbURL :one
 SELECT thumb_url FROM cases WHERE shop_id = $1 AND id = $2;

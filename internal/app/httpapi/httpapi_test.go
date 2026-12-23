@@ -486,7 +486,7 @@ func TestListCasesShapeAndContent(t *testing.T) {
 			t.Errorf("deadline_at %q bukan ISO 8601 UTC (detik, akhiran Z)", d)
 		}
 		switch c["status"] {
-		case "checking", "check_failed", "needs_decision", "waiting_buyer", "appeal_in_progress", "done":
+		case "not_checked", "checking", "check_failed", "needs_decision", "waiting_buyer", "appeal_in_progress", "done":
 		default:
 			t.Errorf("status %q tidak ada di kontrak", c["status"])
 		}
@@ -504,9 +504,9 @@ func TestListCasesShapeAndContent(t *testing.T) {
 		r1["reason"] != "Barang tidak lengkap" || item["name"] != "Botol minum 1 L + tutup" || item["price"] != float64(89000) {
 		t.Errorf("R-01 tidak sama dengan fixture: %v", r1)
 	}
-	// belum dianalisis: checking dan tanpa saran
-	if r1["status"] != "checking" || r1["suggestion"] != nil || r1["outcome"] != nil {
-		t.Errorf("R-01 harus checking tanpa saran: status=%v suggestion=%v", r1["status"], r1["suggestion"])
+	// belum dianalisis: belum dicek dan tanpa saran
+	if r1["status"] != "not_checked" || r1["suggestion"] != nil || r1["outcome"] != nil {
+		t.Errorf("R-01 harus not_checked tanpa saran: status=%v suggestion=%v", r1["status"], r1["suggestion"])
 	}
 	if r1["thumb"] != "/api/cases/R-01/thumb" {
 		t.Errorf("thumb = %v", r1["thumb"])
