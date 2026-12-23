@@ -96,7 +96,7 @@ export function createProses(mount) {
     if (active) { const el = mount.querySelector(`[data-k="${CSS.escape(active)}"]`); if (el) el.focus(); }
   }
 
-  function toggle(btn, map, bodySel) {
+  function toggle(btn, map) {
     const k = btn.dataset.k, was = btn.getAttribute('aria-expanded') === 'true';
     map[k] = !was;
     btn.setAttribute('aria-expanded', String(!was));
