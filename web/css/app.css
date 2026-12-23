@@ -763,3 +763,43 @@ body.modal-open{overflow:hidden}
 .queue-quota{display:block;font-size:var(--text-xs);color:var(--muted);margin-top:var(--space-1)}
 @media(max-width:1023px){.pricing-plans{grid-template-columns:minmax(0,1fr);max-width:520px}.pricing-why{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:759px){.pricing-topbar .pricing-wrap{height:56px;padding-left:16px;padding-right:16px}.pricing-topbar .brand{font-size:16px}.pricing-topbar .brand svg{width:24px;height:24px}.pricing-content{padding-top:var(--space-6);padding-bottom:var(--space-8);gap:var(--space-4)}.pricing-band{height:270px}.pricing-band__tape{top:170px;height:52px;left:-60px;right:-60px;transform:rotate(-4deg)}.pricing-band__text{font-size:var(--text-sm)}.pricing-band__text>span{padding:0 var(--space-4)}.pricing-intro h1{font-size:var(--text-xl)}.pricing-intro p{font-size:var(--text-sm)}.pricing-plans{margin-top:64px}.pricing-plan{padding:var(--space-4)}.pricing-plan--pick{padding:calc(var(--space-4) - 2px)}.pricing-bar{grid-template-columns:minmax(0,1fr);gap:var(--space-1)}}
+
+/* ---------- halaman tidak ditemukan ---------- */
+main.not-found-host{position:relative;display:block;max-width:none;padding:0}
+.not-found-topbar{background:var(--surf);border-bottom:1px solid var(--line);position:relative;z-index:2}
+.not-found-topbar__in{height:64px;max-width:var(--wrap-w);margin:0 auto;padding:0 var(--wrap-px);display:flex;align-items:center}
+.not-found-page{position:relative;min-height:calc(100vh - var(--hdr-h) - var(--net-h, 0px));overflow:hidden}
+.not-found-page .band{height:300px}
+.not-found-page .band__tape{top:190px;height:72px}
+.not-found-page .band__text{font-size:22px}
+.not-found-page .band__text>span{padding:0 30px}
+.not-found-content{position:relative;max-width:var(--wrap-w);margin:0 auto;padding:72px var(--wrap-px);display:flex;justify-content:center}
+.not-found-slip{position:relative;width:100%;max-width:560px;background:var(--surf);border:1px solid var(--line);border-radius:var(--radius-sm);padding:28px 28px 24px;box-shadow:0 1px 0 var(--line)}
+.not-found-slip__tape{position:absolute;top:-14px;left:50%;width:140px;height:28px;transform:translateX(-50%) rotate(-2deg);background:var(--yel);opacity:.55}
+.not-found-slip__rows{display:grid;grid-template-columns:96px minmax(0,1fr);border-top:1px dashed var(--n400);border-bottom:1px dashed var(--n400)}
+.not-found-slip__rows dt,.not-found-slip__rows dd{margin:0;padding:10px 0;font-size:13px}
+.not-found-slip__rows dt{color:var(--muted)}
+.not-found-slip__rows dd{font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.not-found-slip__rows dt+dd+dt,.not-found-slip__rows dt+dd+dt+dd{border-top:1px dashed var(--line)}
+.not-found-barcode{height:40px;margin:16px 0 4px;width:62%;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 7px,transparent 7px 9px,var(--ink) 9px 10px,transparent 10px 14px)}
+.not-found-stamp{position:absolute;right:22px;top:108px;transform:rotate(-6deg);border:3px solid var(--redT);color:var(--redT);border-radius:var(--radius-md);padding:6px 12px;font-weight:800;font-size:15px;line-height:1.15;text-align:center;background:var(--surf)}
+.not-found-slip h1{margin:22px 0 6px;font-size:var(--text-2xl);line-height:1.15;letter-spacing:-.02em;font-weight:700}
+.not-found-slip p{margin:0;font-size:var(--text-md);line-height:1.55;color:var(--n800);max-width:440px}
+.not-found-actions{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
+.not-found-actions .btn{height:48px;padding-left:22px;padding-right:22px}
+@media(max-width:759px){
+  .not-found-topbar__in{height:56px;padding:0 16px}
+  .not-found-topbar__in .brand{font-size:16px}
+  .not-found-topbar__in .brand svg{width:24px;height:24px}
+  .not-found-page{min-height:calc(100vh - var(--hdr-h) - var(--net-h, 0px))}
+  .not-found-page .band{height:240px}
+  .not-found-page .band__tape{top:150px;height:52px;left:-60px;right:-60px;transform:rotate(-4deg)}
+  .not-found-page .band__text{font-size:17px}
+  .not-found-page .band__text>span{padding:0 18px}
+  .not-found-content{padding:48px 16px 40px}
+  .not-found-slip{padding:24px 18px 20px}
+  .not-found-stamp{position:static;display:inline-block;margin-top:16px;font-size:14px;transform:rotate(-4deg)}
+  .not-found-slip h1{margin-top:18px;font-size:var(--text-xl)}
+  .not-found-actions{flex-direction:column}
+  .not-found-actions .btn{width:100%}
+}
