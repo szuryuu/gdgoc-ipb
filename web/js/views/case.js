@@ -226,9 +226,16 @@ export async function render(ctx, app) {
     let left = desk(c), right = '';
     const dev = ctx.api.dev;
 
-    if (c.status === 'checking') {
-      right = `<div class="verdict"><div class="k">Sedang dicek</div><h2>Saran belum ada</h2>
-        <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>`;
+    if (c.status === 'checking' && c.quota_blocked) {
+      right = `<div class="panel muted"><div class="k">Kuota pemeriksaan</div><h2>Pemeriksaan bulan ini sudah habis</h2>
+        <p>Retur ini tetap bisa kamu jawab langsung di marketplace. Pemeriksaan bukti otomatis aktif lagi bulan depan.</p>
+        <div class="acts"><a class="btn" href="#/harga">Lihat paket</a></div></div>`;
+    } else if (c.status === 'checking') {
+      right = c.check_error
+        ? `<div class="panel muted"><div class="k">Pemeriksaan sedang penuh</div><h2>Pemeriksaan sedang penuh. Coba lagi nanti.</h2>
+          <p>Kasus ini tetap menunggu di antrean. Tidak ada yang dikirim ke marketplace.</p></div>`
+        : `<div class="verdict"><div class="k">Sedang dicek</div><h2>Saran belum ada</h2>
+          <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>`;
     } else if (c.status === 'check_failed') {
       right = `<div class="panel bad" role="alert"><div class="k">Pemeriksaan berhenti</div>
         <h2>${esc(failedTitle(c))}</h2>
@@ -335,7 +342,7 @@ export async function render(ctx, app) {
     scheduleDeadline(c);
 
     // pemeriksaan berjalan: langkah baru masuk satu per satu
-    if (c.status === 'checking') {
+    if (c.status === 'checking' && !c.quota_blocked) {
       unwatch = ctx.api.watchCase(c.id, {
         trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); },
         done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); reloadCaseAndList(); },

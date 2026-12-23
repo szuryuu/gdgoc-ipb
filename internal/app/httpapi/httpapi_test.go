@@ -281,6 +281,61 @@ func TestSessionUnauthenticated(t *testing.T) {
 // TestCapabilitiesGoogleLogin: OAuth Google belum diimplementasikan, jadi /api/capabilities wajib
 // melaporkan google_login=false; halaman masuk memakainya untuk menonaktifkan tombol Google + chip "Segera".
 // Saat OAuth selesai: hapus "google_login" dari notImplemented di httpapi.go, dan ubah ekspektasi di bawah.
+func TestPlansEndpointReturnsCatalogAndUsage(t *testing.T) {
+	e := newEnv(t, "http")
+	rec := e.do("GET", "/api/plans", nil, false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("plans public: %d %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	shape(t, "", body, map[string]string{"plans": "array", "capabilities": "object", "current": "null"})
+	list := body["plans"].([]any)
+	if len(list) != 3 {
+		t.Fatalf("paket = %d, mau 3", len(list))
+	}
+	for _, raw := range list {
+		p := raw.(map[string]any)
+		expected := map[string]string{"id": "string", "name": "string", "price": "integer", "checks_per_month": "integer", "stores": "integer", "features": "array"}
+		if p["id"] == "gratis" {
+			expected["history_days"] = "integer"
+		} else {
+			expected["history_months"] = "integer"
+		}
+		shape(t, "plan", p, expected)
+	}
+	cookies := e.login(t)
+	rec = e.do("GET", "/api/plans", cookies, false)
+	body = decode(t, rec)
+	if body["current"] == nil {
+		t.Fatal("paket toko yang masuk harus punya current")
+	}
+	current := body["current"].(map[string]any)
+	shape(t, "current", current, map[string]string{"id": "string", "used": "integer", "limit": "integer", "remaining": "integer", "month": "string"})
+	if current["id"] != "gratis" || current["limit"] != float64(10) || current["used"] != float64(0) {
+		t.Errorf("pemakaian awal: %v", current)
+	}
+}
+
+func TestAuditHistoryUsesGratisRetention(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	shopID := e.shopID(t, cookies)
+	_, err := e.pool.Exec(t.Context(), `
+		INSERT INTO audit_entries (id, shop_id, at, case_id, item, action, endpoints, approved_by, result, payload_hash)
+		VALUES ($1, $2, $3, 'R-01', 'Botol uji', 'Terima retur', ARRAY['returns.confirm'], 'Dewi', 'sent', 'old'),
+		       ($4, $2, $5, 'R-01', 'Botol uji', 'Terima retur', ARRAY['returns.confirm'], 'Dewi', 'sent', 'new')`,
+		"old-audit", shopID, time.Now().AddDate(0, 0, -31), "new-audit", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do("GET", "/api/audit", cookies, false)
+	body := decode(t, rec)
+	entries := body["entries"].([]any)
+	if len(entries) != 1 || entries[0].(map[string]any)["id"] != "new-audit" {
+		t.Fatalf("riwayat Gratis = %v; entri >30 hari harus hilang", entries)
+	}
+}
+
 func TestCapabilitiesGoogleLogin(t *testing.T) {
 	e := newEnv(t, "http")
 	rec := e.do("GET", "/api/capabilities", nil, false)
@@ -424,7 +479,7 @@ func TestListCasesShapeAndContent(t *testing.T) {
 		shape(t, "cases["+string(rune('0'+i))+"]", c, map[string]string{
 			"id": "string", "return_sn": "string", "order_sn": "string", "title": "string", "reason": "string",
 			"item": "object", "thumb": "string|null", "status": "string", "deadline_at": "string|null",
-			"suggestion": "object|null", "outcome": "object|null",
+			"suggestion": "object|null", "outcome": "object|null", "quota_blocked": "bool",
 		})
 		shape(t, "item", c["item"].(map[string]any), map[string]string{"name": "string", "price": "integer"})
 		if d, ok := c["deadline_at"].(string); ok && !rfc3339Z.MatchString(d) {

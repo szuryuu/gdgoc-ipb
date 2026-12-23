@@ -31,6 +31,7 @@ import (
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/events"
 	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/plans"
 	"returjaga/internal/app/rules"
 	"returjaga/internal/app/store"
 )
@@ -695,7 +696,19 @@ type auditEntryResp struct {
 }
 
 func (s *server) listAudit(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	entries, err := store.New(s.Pool).ListAuditEntries(r.Context(), sess.Shop.ID)
+	q := store.New(s.Pool)
+	shop, err := q.GetShop(r.Context(), sess.Shop.ID)
+	if err != nil {
+		s.serverError(w, "baca paket riwayat", err)
+		return
+	}
+	p := plans.Get(shop.PlanID)
+	now := s.nowUTC()
+	since := now.AddDate(0, 0, -p.HistoryDays)
+	if p.HistoryMonths > 0 {
+		since = now.AddDate(0, -p.HistoryMonths, 0)
+	}
+	entries, err := q.ListAuditEntriesSince(r.Context(), sess.Shop.ID, since)
 	if err != nil {
 		s.serverError(w, "baca audit", err)
 		return

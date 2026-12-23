@@ -36,7 +36,7 @@ VALUES (sqlc.arg(shop_id), sqlc.arg(id), sqlc.arg(seq), sqlc.arg(return_sn), sql
         sqlc.arg(buyer_masked), sqlc.arg(history), sqlc.arg(evidence), sqlc.arg(created_at), sqlc.arg(synced_at));
 
 -- name: ListCases :many
-SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome
+SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome, quota_blocked
 FROM cases
 WHERE shop_id = $1
 ORDER BY seq;

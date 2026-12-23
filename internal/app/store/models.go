@@ -100,6 +100,8 @@ type Case struct {
 	CreatedAt         time.Time
 	SyncedAt          time.Time
 	Evidence          json.RawMessage
+	QuotaBlocked      bool
+	QuotaBlockedMonth pgtype.Date
 }
 
 type CaseStep struct {
@@ -136,6 +138,32 @@ type CaseTrace struct {
 	OutputTokens  pgtype.Int4
 }
 
+type DemoRateLimit struct {
+	Ip          string
+	WindowStart time.Time
+	Count       int32
+}
+
+type DemoUploadGlobalUsage struct {
+	Day   pgtype.Date
+	Count int32
+}
+
+type DemoUploadUsage struct {
+	ShopID string
+	Day    pgtype.Date
+	Count  int32
+}
+
+type MockShopState struct {
+	MarketplaceShopID string
+	Confirmed         json.RawMessage
+	Offered           json.RawMessage
+	UpdatedAt         time.Time
+	Disputes          json.RawMessage
+	Proofs            json.RawMessage
+}
+
 type ModelCall struct {
 	ID           int64
 	ShopID       string
@@ -147,6 +175,13 @@ type ModelCall struct {
 	Status       string
 	DurationMs   pgtype.Int4
 	At           time.Time
+}
+
+type MonthlyCheckUsage struct {
+	ShopID     string
+	MonthStart pgtype.Date
+	CaseID     string
+	CreatedAt  time.Time
 }
 
 type Session struct {
@@ -169,6 +204,7 @@ type Shop struct {
 	Demo              bool
 	CaseSeq           int32
 	CreatedAt         time.Time
+	PlanID            string
 }
 
 type TelegramLink struct {

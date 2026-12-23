@@ -3,14 +3,18 @@
 -- name: EnqueueRun :execrows
 INSERT INTO agent_runs (shop_id, case_id)
 SELECT c.shop_id, c.id FROM cases c
-WHERE c.shop_id = $1 AND c.status = 'checking'
-ON CONFLICT (shop_id, case_id) DO NOTHING;
+WHERE c.shop_id = $1 AND c.status = 'checking' AND NOT c.quota_blocked
+ON CONFLICT (shop_id, case_id) DO UPDATE SET
+    status = 'queued', next_at = NULL, error = NULL
+WHERE agent_runs.status = 'delayed' AND agent_runs.next_at <= now();
 
 -- name: EnqueueRunForCase :execrows
 INSERT INTO agent_runs (shop_id, case_id)
 SELECT c.shop_id, c.id FROM cases c
-WHERE c.shop_id = $1 AND c.id = $2 AND c.status = 'checking'
-ON CONFLICT (shop_id, case_id) DO NOTHING;
+WHERE c.shop_id = $1 AND c.id = $2 AND c.status = 'checking' AND NOT c.quota_blocked
+ON CONFLICT (shop_id, case_id) DO UPDATE SET
+    status = 'queued', next_at = NULL, error = NULL
+WHERE agent_runs.status = 'delayed' AND agent_runs.next_at <= now();
 
 -- name: ResetRunForCase :exec
 INSERT INTO agent_runs (shop_id, case_id, status, attempt, next_at, input_hash, error, started_at, finished_at)
@@ -41,6 +45,12 @@ WHERE shop_id = $1 AND case_id = $2;
 UPDATE agent_runs SET status = 'queued', attempt = attempt + 1, next_at = $3, error = $4
 WHERE shop_id = $1 AND case_id = $2;
 
+-- name: BlockRunForQuota :exec
+UPDATE agent_runs SET status = 'delayed',
+    next_at = ((date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') + interval '1 month') AT TIME ZONE 'Asia/Jakarta'),
+    error = $3
+WHERE shop_id = $1 AND case_id = $2;
+
 -- name: FailRun :exec
 UPDATE agent_runs SET status = 'failed', error = $3, finished_at = now()
 WHERE shop_id = $1 AND case_id = $2;
@@ -53,6 +63,47 @@ FROM model_calls WHERE at >= date_trunc('day', now());
 -- name: InsertModelCall :exec
 INSERT INTO model_calls (shop_id, case_id, model, kind, input_tokens, output_tokens, status, duration_ms)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- --- monthly check quota ---
+
+-- Lock toko, lalu cek dan masukkan kasus secara atomik. Kasus yang sudah punya baris
+-- pada bulan ini boleh berjalan lagi tanpa menambah pemakaian.
+-- name: ClaimMonthlyCheck :one
+WITH shop_lock AS (
+    SELECT id FROM shops WHERE id = sqlc.arg(shop_id) FOR UPDATE
+), existing AS (
+    SELECT 1 FROM monthly_check_usage u
+    JOIN shop_lock s ON s.id = u.shop_id
+    WHERE u.shop_id = sqlc.arg(shop_id)
+      AND u.case_id = sqlc.arg(case_id)
+      AND u.month_start = date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date
+), inserted AS (
+    INSERT INTO monthly_check_usage (shop_id, month_start, case_id)
+    SELECT sqlc.arg(shop_id), date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date, sqlc.arg(case_id)
+    WHERE (SELECT COUNT(*) FROM monthly_check_usage m
+           WHERE m.shop_id = sqlc.arg(shop_id)
+             AND m.month_start = date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date) < sqlc.arg(max_checks)::bigint
+      AND EXISTS (SELECT 1 FROM shop_lock)
+    ON CONFLICT DO NOTHING
+    RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM existing) OR EXISTS (SELECT 1 FROM inserted) AS allowed;
+
+-- name: SetCaseQuotaBlocked :exec
+UPDATE cases SET quota_blocked = true,
+    quota_blocked_month = date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date
+WHERE shop_id = $1 AND id = $2;
+
+-- name: ReleaseQuotaBlockedCases :execrows
+UPDATE cases SET quota_blocked = false, quota_blocked_month = NULL
+WHERE shop_id = $1
+  AND status = 'checking'
+  AND quota_blocked
+  AND quota_blocked_month < date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')::date;
+
+-- name: SetCaseCheckError :exec
+UPDATE cases SET check_error = $3
+WHERE shop_id = $1 AND id = $2;
 
 -- --- case_trace: satu catatan per langkah ---
 
@@ -111,7 +162,7 @@ INSERT INTO case_steps (shop_id, case_id, idx, label, tool, status, ms)
 VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: ListCheckingCases :many
-SELECT shop_id, id FROM cases WHERE shop_id = $1 AND status = 'checking' ORDER BY seq;
+SELECT shop_id, id, quota_blocked FROM cases WHERE shop_id = $1 AND status = 'checking' ORDER BY seq;
 
 -- name: HasTrace :one
 SELECT EXISTS(SELECT 1 FROM case_trace WHERE shop_id = $1 AND case_id = $2) AS has_trace;

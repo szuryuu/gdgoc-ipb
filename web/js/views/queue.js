@@ -71,9 +71,9 @@ function installCard() {
 
 export async function render(ctx, app) {
   app.innerHTML = skeletonQueue();
-  let cases;
+  let cases, pricing;
   try {
-    cases = await ctx.api.listCases();
+    [cases, pricing] = await Promise.all([ctx.api.listCases(), ctx.api.plans ? ctx.api.plans() : Promise.resolve(null)]);
   } catch (e) {
     if (!ctx.isCurrent() || ctx.handleError(e)) return;
     app.innerHTML = `<div class="qmax"><div class="qhead"><h1>Antrean retur</h1></div>${loadError(e)}</div>`;
@@ -84,12 +84,15 @@ export async function render(ctx, app) {
   if (!ctx.isCurrent()) return;
   ctx.netOk();
   setCases(cases);
+  const quotaLine = pricing && pricing.current
+    ? `<small class="queue-quota">${esc(String(pricing.current.used))} dari ${esc(String(pricing.current.limit))} pemeriksaan bulan ini terpakai</small>`
+    : '';
   app.classList.add('qpage');
   ctx.onCleanup(() => app.classList.remove('qpage'));
 
   if (!cases.length) {
     app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1>
-      <p>Belum ada retur. Retur baru dari marketplace akan muncul di sini.</p></div>
+      <p>Belum ada retur. Retur baru dari marketplace akan muncul di sini.</p>${quotaLine}</div>
       ${stateBlock({
         icon: 'inbox', title: 'Belum ada retur',
         text: 'Retur baru akan muncul di sini begitu pembeli mengajukannya, dan kamu juga dapat notifikasi di Telegram. Sambil menunggu, unggah video packing supaya buktinya siap kalau nanti dibutuhkan.',
@@ -117,7 +120,7 @@ export async function render(ctx, app) {
     <h2 id="qc-${i}">${title} <span class="count">${list.length}</span></h2>
     ${list.map(row).join('')}</section>`).join('');
 
-  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p></div>${cards}${installCard()}</div>`;
+  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p>${quotaLine}</div>${cards}${installCard()}</div>`;
   bindThumbFallback(app);
   bindInstall();
   watchChecking(ctx, app);
@@ -142,7 +145,7 @@ function bindThumbFallback(app) {
 let unwatchQueue = null;
 function watchChecking(ctx, app) {
   if (unwatchQueue) { unwatchQueue(); unwatchQueue = null; }
-  const next = store.cases.filter(c => c.status === 'checking').sort(byDeadline)[0];
+  const next = store.cases.filter(c => c.status === 'checking' && !c.quota_blocked).sort(byDeadline)[0];
   if (!next || !ctx.api.watchCase || ctx.api.mode !== 'http') return;
   const rerender = () => { if (!ctx.isCurrent()) return; render(ctx, app); };
   unwatchQueue = ctx.api.watchCase(next.id, {

@@ -55,11 +55,12 @@ type Deps struct {
 	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
 	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
 	// Batas toko demo per sesi.
-	DemoMaxPerHour int          // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
-	DemoMaxShops   int          // batas total toko demo aktif (0 = tanpa batas)
-	TrustedProxies []*net.IPNet // CIDR proxy tepercaya untuk XFF; nil = abaikan XFF
-	MediaDir       string
-	DemoMode       bool
+	DemoMaxPerHour     int          // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
+	DemoMaxShops       int          // batas total toko demo aktif (0 = tanpa batas)
+	TrustedProxies     []*net.IPNet // CIDR proxy tepercaya untuk XFF; nil = abaikan XFF
+	MediaDir           string
+	DemoMode           bool
+	DemoUploadDailyCap int
 }
 
 // approvalIssuer adalah subset approval.Store yang dipakai handler approve.
@@ -87,6 +88,9 @@ func New(d Deps) (http.Handler, error) {
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
+	}
+	if d.DemoUploadDailyCap <= 0 {
+		d.DemoUploadDailyCap = 10
 	}
 	if d.HTTP == nil {
 		// Tidak mengikuti redirect: pemeriksaan host pada thumb tidak boleh dilewati lewat pengalihan.
@@ -117,6 +121,7 @@ func New(d Deps) (http.Handler, error) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("GET /api/capabilities", s.capabilities)
+	mux.HandleFunc("GET /api/plans", s.listPlans)
 	mux.HandleFunc("GET /{$}", s.serveIndex)
 
 	mux.HandleFunc("GET /api/session", s.getSession)
@@ -155,12 +160,12 @@ func New(d Deps) (http.Handler, error) {
 
 // capabilities mengembalikan daftar fitur yang sudah diimplementasikan.
 // Fitur true = semua rute-nya sudah punya handler sungguhan (tidak ada di notImplemented).
-func (s *server) capabilities(w http.ResponseWriter, _ *http.Request) {
+func (s *server) capabilityValues() map[string]bool {
 	ni := make(map[string]bool, len(notImplemented))
 	for _, r := range notImplemented {
 		ni[r] = true
 	}
-	caps := make(map[string]bool, len(featureRoutes))
+	caps := make(map[string]bool, len(featureRoutes)+2)
 	for name, routes := range featureRoutes {
 		active := true
 		for _, r := range routes {
@@ -172,7 +177,13 @@ func (s *server) capabilities(w http.ResponseWriter, _ *http.Request) {
 		caps[name] = active
 	}
 	caps["test_cases"] = s.DemoMode
-	writeJSON(w, http.StatusOK, caps)
+	caps["multi_store"] = false
+	caps["mobile_recording"] = false
+	return caps
+}
+
+func (s *server) capabilities(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.capabilityValues())
 }
 
 func (s *server) serveIndex(w http.ResponseWriter, _ *http.Request) {

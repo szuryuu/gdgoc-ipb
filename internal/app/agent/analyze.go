@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"returjaga/internal/app/events"
+	"returjaga/internal/app/plans"
 	"returjaga/internal/app/rules"
 	"returjaga/internal/app/store"
 )
@@ -90,6 +91,25 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		return
 	}
 
+	// Kasus identik yang sudah ada di cache tidak memakai kuota. Reservasi ini dilakukan
+	// tepat sebelum panggilan model dan dikunci per toko oleh database.
+	plan := plans.Get(shop.PlanID)
+	allowed, err := q.ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{
+		ShopID: shopID, CaseID: caseID, MaxChecks: plan.ChecksPerMonth,
+	})
+	if err != nil {
+		a.failCase(ctx, q, shopID, caseID, "Kuota pemeriksaan tidak bisa dicek. Coba lagi nanti.")
+		return
+	}
+	if !allowed.Valid || !allowed.Bool {
+		const msg = "Pemeriksaan bulan ini sudah habis."
+		_ = q.SetCaseQuotaBlocked(ctx, store.SetCaseQuotaBlockedParams{ShopID: shopID, ID: caseID})
+		if err := q.BlockRunForQuota(ctx, store.BlockRunForQuotaParams{ShopID: shopID, CaseID: caseID, Error: pgtext(msg)}); err != nil {
+			a.log().Warn("tunda kasus karena kuota paket", "case", caseID, "err", err)
+		}
+		return
+	}
+
 	// Model mengamati; aturan memutuskan; model menjelaskan. Urutan tahap tidak di-hardcode di luar ini.
 	obs, err := a.observe(r, d, mp)
 	if err != nil {
@@ -156,6 +176,8 @@ func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseI
 // delayCase menunda pemeriksaan setelah kuota habis: kasus TETAP checking (bukan merah), langkah netral,
 // lalu dijadwalkan ulang oleh pekerja.
 func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, msg string) {
+	const sellerMsg = "Pemeriksaan sedang penuh. Coba lagi nanti."
+	_ = q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext(sellerMsg)})
 	step := TraceStep{Round: 1, Stage: 2, Step: r.nextStep(2), Kind: "wait", Status: "queued",
 		Label: "Pemeriksaan tertunda, dicoba lagi otomatis", Result: sp(msg)}
 	_ = r.step(step)

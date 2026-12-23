@@ -102,12 +102,16 @@ func (q *Queue) claimAndRun(ctx context.Context) bool {
 // luar daftar tetap checking dan mendapat langkah netral "Belum dijadwalkan".
 func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 	s := store.New(q.Pool)
+	_, _ = s.ReleaseQuotaBlockedCases(ctx, shopID)
 	rows, err := s.ListCheckingCases(ctx, shopID)
 	if err != nil {
 		q.log().Warn("daftar kasus checking", "err", err)
 		return
 	}
 	for _, c := range rows {
+		if c.QuotaBlocked {
+			continue
+		}
 		if !q.allowed(c.ID) {
 			has, err := s.HasTrace(ctx, store.HasTraceParams{ShopID: shopID, CaseID: c.ID})
 			if err == nil && !has {

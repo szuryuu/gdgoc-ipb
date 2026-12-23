@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -605,6 +606,75 @@ func TestAnalyzeOnly(t *testing.T) {
 	}
 	if got := h.getCase("R-02").Status; got != "checking" {
 		t.Errorf("status R-02 %s, mau tetap checking", got)
+	}
+}
+
+func TestMonthlyQuotaFirstRunOnlyAndCacheDoesNotCount(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n == 1 {
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
+		}
+		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas.")), nil
+	}
+	h.run()
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 1 {
+		t.Fatalf("pemakaian pertama = %d, err=%v; mau 1", usage.Used, err)
+	}
+	calls := fm.calls()
+	if err := h.q.RequeueCase(context.Background(), h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	h.q.Enqueue(context.Background(), h.shop)
+	h.q.claimAndRun(context.Background())
+	usage, err = store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 1 {
+		t.Fatalf("pemakaian setelah cache = %d, err=%v; tetap mau 1", usage.Used, err)
+	}
+	if fm.calls() != calls {
+		t.Fatalf("cache memanggil model lagi: sebelum=%d sesudah=%d", calls, fm.calls())
+	}
+}
+
+func TestEleventhFreePlanCaseIsBlockedBeforeModel(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	ctx := context.Background()
+	q := store.New(h.pool)
+	for i := 1; i <= 10; i++ {
+		id := fmt.Sprintf("R-%02d", i)
+		h.seedCase(id, "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+		if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision' WHERE shop_id = $1 AND id = $2`, h.shop, id); err != nil {
+			t.Fatal(err)
+		}
+		allowed, err := q.ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{ShopID: h.shop, CaseID: id, MaxChecks: 10})
+		if err != nil || !allowed.Valid || !allowed.Bool {
+			t.Fatalf("claim %s: allowed=%v err=%v", id, allowed, err)
+		}
+	}
+	h.seedCase("R-11", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	fm.script = func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		t.Fatal("model tidak boleh dipanggil saat kuota paket habis")
+		return nil, nil
+	}
+	h.q.Enqueue(ctx, h.shop)
+	if !h.q.claimAndRun(ctx) {
+		t.Fatal("kasus ke-11 tidak diproses untuk memeriksa batas kuota")
+	}
+	c := h.getCase("R-11")
+	if !c.QuotaBlocked || c.Status != "checking" {
+		t.Fatalf("kasus ke-11: quota_blocked=%v status=%s", c.QuotaBlocked, c.Status)
+	}
+	run, err := q.GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-11"})
+	if err != nil || run.Status != "delayed" {
+		t.Fatalf("run ke-11 = %s, err=%v; mau delayed", run.Status, err)
+	}
+	usage, err := q.CountMonthlyChecks(ctx, h.shop)
+	if err != nil || usage.Used != 10 {
+		t.Fatalf("pemakaian ke-11 = %d, err=%v; mau tetap 10", usage.Used, err)
 	}
 }
 
