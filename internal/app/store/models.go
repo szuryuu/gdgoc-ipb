@@ -74,34 +74,37 @@ type AuditEntry struct {
 }
 
 type Case struct {
-	ShopID            string
-	ID                string
-	Seq               int32
-	ReturnSn          string
-	OrderSn           string
-	Title             string
-	Reason            string
-	ReasonCode        string
-	ItemName          string
-	ItemPrice         int64
-	ThumbUrl          pgtype.Text
-	Status            string
-	MarketplaceStatus string
-	DeadlineAt        *time.Time
-	Suggestion        json.RawMessage
-	Outcome           json.RawMessage
-	Revision          int32
-	BuyerMasked       string
-	Analysis          json.RawMessage
-	History           json.RawMessage
-	Offer             json.RawMessage
-	Appeal            json.RawMessage
-	CheckError        pgtype.Text
-	CreatedAt         time.Time
-	SyncedAt          time.Time
-	Evidence          json.RawMessage
-	QuotaBlocked      bool
-	QuotaBlockedMonth pgtype.Date
+	ShopID                  string
+	ID                      string
+	Seq                     int32
+	ReturnSn                string
+	OrderSn                 string
+	Title                   string
+	Reason                  string
+	ReasonCode              string
+	ItemName                string
+	ItemPrice               int64
+	ThumbUrl                pgtype.Text
+	Status                  string
+	MarketplaceStatus       string
+	DeadlineAt              *time.Time
+	Suggestion              json.RawMessage
+	Outcome                 json.RawMessage
+	Revision                int32
+	BuyerMasked             string
+	Analysis                json.RawMessage
+	History                 json.RawMessage
+	Offer                   json.RawMessage
+	Appeal                  json.RawMessage
+	CheckError              pgtype.Text
+	CreatedAt               time.Time
+	SyncedAt                time.Time
+	Evidence                json.RawMessage
+	QuotaBlocked            bool
+	QuotaBlockedMonth       pgtype.Date
+	DemoUploadDay           pgtype.Date
+	DemoUploadReserved      bool
+	DemoUploadGeminiStarted bool
 }
 
 type CaseStep struct {

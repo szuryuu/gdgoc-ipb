@@ -28,13 +28,17 @@ func testCaseRequest(t *testing.T, cookies []*http.Cookie, buyer []byte) *http.R
 }
 
 func testCaseRequestWithOrder(t *testing.T, cookies []*http.Cookie, buyer []byte, order string) *http.Request {
+	return testCaseRequestWithVideoName(t, cookies, buyer, order, "asli.mp4")
+}
+
+func testCaseRequestWithVideoName(t *testing.T, cookies []*http.Cookie, buyer []byte, order, videoName string) *http.Request {
 	t.Helper()
 	var b bytes.Buffer
 	m := multipart.NewWriter(&b)
 	for k, v := range map[string]string{"item_name": "Botol uji", "order_sn": order, "reason": "ITEM_DAMAGED", "complaint": "Barang retak", "price": "89000"} {
 		_ = m.WriteField(k, v)
 	}
-	p, _ := m.CreateFormFile("buyer_video", "asli.mp4")
+	p, _ := m.CreateFormFile("buyer_video", videoName)
 	_, _ = p.Write(buyer)
 	_ = m.Close()
 	r := httptest.NewRequest(http.MethodPost, "/api/test-cases", &b)
@@ -83,7 +87,7 @@ func newTestCaseEnvCap(t *testing.T, cap int) (*env, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{h: h, pool: pool}, dir
+	return &env{h: h, pool: pool, mock: m}, dir
 }
 
 func TestTestCaseDisabledUnlessDemoMode(t *testing.T) {
@@ -156,6 +160,62 @@ func TestCaseFrameRequiresCaseSessionAndSupportsRange(t *testing.T) {
 	e.h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusPartialContent || rec.Header().Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("frame: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+func demoUploadCounts(t *testing.T, e *env, cookies []*http.Cookie) (session, global int) {
+	t.Helper()
+	shopID := e.shopID(t, cookies)
+	if err := e.pool.QueryRow(t.Context(), `SELECT COALESCE((SELECT count FROM demo_upload_usage WHERE shop_id = $1 ORDER BY day DESC LIMIT 1), 0), COALESCE((SELECT count FROM demo_upload_global_usage ORDER BY day DESC LIMIT 1), 0)`, shopID).Scan(&session, &global); err != nil {
+		t.Fatal(err)
+	}
+	return session, global
+}
+
+func TestDemoTestCaseInvalidUploadDoesNotConsumeSlot(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 10)
+	cookies := e.login(t)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithVideoName(t, cookies, []byte("not a video"), "UJIPESAN01", "asli.txt"))
+	errorShape(t, rec, http.StatusUnsupportedMediaType, "unsupported_media")
+	session, global := demoUploadCounts(t, e, cookies)
+	if session != 0 || global != 0 {
+		t.Fatalf("unggahan tipe salah mengurangi slot: session=%d global=%d", session, global)
+	}
+
+	rec = httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithVideoName(t, cookies, bytes.Repeat([]byte("x"), (100<<20)+1), "UJIPESAN02", "besar.mp4"))
+	errorShape(t, rec, http.StatusRequestEntityTooLarge, "file_too_large")
+	session, global = demoUploadCounts(t, e, cookies)
+	if session != 0 || global != 0 {
+		t.Fatalf("unggahan terlalu besar mengurangi slot: session=%d global=%d", session, global)
+	}
+}
+
+func TestDemoTestCasePreGeminiFailureRefundsSlot(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 10)
+	cookies := e.login(t)
+	e.mock.Close()
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}))
+	errorShape(t, rec, http.StatusBadGateway, "marketplace_error")
+	session, global := demoUploadCounts(t, e, cookies)
+	if session != 0 || global != 0 {
+		t.Fatalf("gagal sebelum Gemini tidak mengembalikan slot: session=%d global=%d", session, global)
+	}
+}
+
+func TestDemoTestCaseSuccessConsumesOneSlot(t *testing.T) {
+	e, _ := newTestCaseEnvCap(t, 10)
+	cookies := e.login(t)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("unggahan sukses: %d %s", rec.Code, rec.Body)
+	}
+	session, global := demoUploadCounts(t, e, cookies)
+	if session != 1 || global != 1 {
+		t.Fatalf("unggahan sukses tidak mengurangi satu slot: session=%d global=%d", session, global)
 	}
 }
 

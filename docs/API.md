@@ -393,9 +393,11 @@ The `data` content of `trace` is one trace record (see "case trace" below).
 ### `POST /api/test-cases` (only `DEMO_MODE=true`)
 
 The server allows at most two accepted uploads per demo session per Asia/Jakarta day, plus the global
-`DEMO_UPLOAD_DAILY_CAP` limit (default `10`). The limit is claimed atomically before the uploaded files
-are passed to the demo marketplace/analyzer. At the limit it returns `429 demo_upload_limit` with the
-message: `Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.`
+`DEMO_UPLOAD_DAILY_CAP` limit (default `10`). It validates ownership, multipart fields, file size, file
+extensions, and video contents before claiming both counters atomically. If a failure occurs after the
+claim but before any file is accepted by Gemini, both counters are returned atomically. A failure after
+Gemini accepts a file remains counted. At the limit it returns `429 demo_upload_limit` with the message:
+`Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.`
 
 `multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (required), `packing_video` (optional), and up to three `buyer_photos`. Videos must be MP4/MOV, all files are limited to 100 MB, and the server checks file contents (not only the extension). An unboxing video is always treated as buyer evidence, while `packing_video` is seller evidence. Response `201`: `{ "case_id": "R-09" }`. The case is created as `checking` and immediately enters the analysis queue.
 

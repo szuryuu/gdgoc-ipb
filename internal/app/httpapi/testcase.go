@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -24,19 +26,6 @@ const demoUploadLimitMessage = "Batas unggah hari ini sudah tercapai. Coba kasus
 func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 	if !s.DemoMode || !sess.Shop.Demo || s.ReturnsFor == nil {
 		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak dikenal.", false)
-		return
-	}
-	now := time.Now()
-	if s.Now != nil {
-		now = s.Now()
-	}
-	allowed, err := store.TryClaimDemoUpload(r.Context(), s.Pool, sess.Shop.ID, now, s.DemoUploadDailyCap)
-	if err != nil {
-		s.serverError(w, "hitung batas unggah demo", err)
-		return
-	}
-	if !allowed {
-		writeError(w, http.StatusTooManyRequests, "demo_upload_limit", demoUploadLimitMessage, false)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes*5)
@@ -92,17 +81,44 @@ func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess aut
 		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		return
 	}
+	now := time.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	reservedDay, allowed, err := store.TryClaimDemoUpload(r.Context(), s.Pool, sess.Shop.ID, now, s.DemoUploadDailyCap)
+	if err != nil {
+		s.serverError(w, "hitung batas unggah demo", err)
+		return
+	}
+	if !allowed {
+		writeError(w, http.StatusTooManyRequests, "demo_upload_limit", demoUploadLimitMessage, false)
+		return
+	}
+	releaseReservation := func() {
+		if reservedDay == "" {
+			return
+		}
+		refundCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, releaseErr := store.ReleaseDemoUpload(refundCtx, s.Pool, sess.Shop.ID, reservedDay); releaseErr != nil {
+			s.Log.Warn("kembalikan slot unggah demo", "err", releaseErr)
+		}
+		reservedDay = ""
+	}
 	returnSN, err := creator.CreateDemoReturn(r.Context(), input)
 	if err != nil {
+		releaseReservation()
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Marketplace tidak bisa membuat kasus uji. Coba lagi sebentar lagi.", true)
 		return
 	}
 	if err := s.syncer.Sync(r.Context(), sess.Shop.ID); err != nil {
+		releaseReservation()
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Kasus uji belum bisa diambil dari marketplace. Coba lagi sebentar lagi.", true)
 		return
 	}
 	rows, err := store.New(s.Pool).ListCases(r.Context(), sess.Shop.ID)
 	if err != nil {
+		releaseReservation()
 		s.serverError(w, "cari kasus uji", err)
 		return
 	}
@@ -114,9 +130,16 @@ func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess aut
 		}
 	}
 	if caseID == "" {
+		releaseReservation()
 		s.serverError(w, "cari kasus uji", fmt.Errorf("retur %s tidak muncul setelah sinkron", returnSN))
 		return
 	}
+	if err := store.AttachDemoUpload(r.Context(), s.Pool, sess.Shop.ID, caseID, reservedDay); err != nil {
+		releaseReservation()
+		s.serverError(w, "simpan reservasi unggah demo", err)
+		return
+	}
+	reservedDay = ""
 	if s.Analyzer != nil {
 		s.Analyzer.Enqueue(r.Context(), sess.Shop.ID)
 	}
@@ -169,6 +192,12 @@ func readFile(header *multipart.FileHeader, base string, video bool) (returns.De
 }
 
 func readPart(file io.Reader, header *multipart.FileHeader, base string, video bool) (returns.DemoFile, error) {
+	if video {
+		ext := strings.ToLower(path.Ext(header.Filename))
+		if ext != ".mp4" && ext != ".mov" {
+			return returns.DemoFile{}, uploadProblem("media")
+		}
+	}
 	if header.Size > maxUploadBytes {
 		return returns.DemoFile{}, uploadProblem("large")
 	}

@@ -53,9 +53,13 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 
 	d, err := a.fetchData(r, mp)
 	if err != nil {
+		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved)
 		a.log().Warn("ambil data kasus gagal", "case", caseID, "err", err)
 		a.failCase(ctx, q, shopID, caseID, "Data kasus tidak bisa diambil dari marketplace. Coba lagi nanti.")
 		return
+	}
+	if c.DemoUploadGeminiStarted {
+		d.geminiFileSent = true
 	}
 	// Gemini Files are evidence copies, never retained after this single case run.
 	defer func() {
@@ -70,6 +74,11 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 
 	// Frame bersifat turunan lokal dari video; kegagalannya tidak boleh menghentikan keputusan.
 	if err := a.extractEvidenceFrames(ctx, d, caseID); err != nil {
+		if c.DemoUploadReserved && !d.geminiFileSent {
+			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, true)
+			a.failCase(ctx, q, shopID, caseID, "Video bukti tidak bisa diproses. Coba unggah lagi nanti.")
+			return
+		}
 		a.log().Warn("ekstrak frame video", "case", caseID, "err", err)
 	}
 
@@ -80,10 +89,12 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		a.log().Info("cache dipakai", "case", caseID, "model", a.ModelName)
 		cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c, d)
 		if cerr != nil {
+			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 			a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa dipakai.")
 			return
 		}
 		if err := a.commitCaseResult(ctx, c, cachedAnalysis, dec, verdictText, hash, shopID, caseID); err != nil {
+			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 			a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa disimpan.")
 			return
 		}
@@ -114,9 +125,13 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	obs, err := a.observe(r, d, mp)
 	if err != nil {
 		if errors.Is(err, ErrQuotaExhausted) {
+			if !d.geminiFileSent {
+				a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved)
+			}
 			a.delayCase(ctx, r, q, "Kuota model penuh. Dicoba lagi otomatis.")
 			return
 		}
+		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.log().Warn("pemeriksaan model gagal", "case", caseID, "err", err)
 		a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa diperiksa. Coba periksa ulang nanti.")
 		return
@@ -125,6 +140,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.videoReady(), BuyerVideoAvailable: d.buyerVideoReady}
 	dec := rules.Evaluate(obs, facts)
 	if dec.Failed {
+		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa dibaca dengan cukup yakin. Coba periksa ulang nanti.")
 		return
 	}
@@ -132,20 +148,32 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	verdictText, err := a.explain(r, d, obs, dec)
 	if err != nil {
 		if errors.Is(err, ErrRetryExhausted) {
+			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 			a.delayCase(ctx, r, q, "Layanan pemeriksaan sementara tidak tersedia. Dicoba lagi otomatis.")
 			return
 		}
+		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.failCase(ctx, q, shopID, caseID, "Penjelasan pemeriksaan tidak bisa disiapkan. Coba periksa ulang nanti.")
 		return
 	}
 
 	analysis := a.composeAnalysis(c, d, obs, dec, verdictText)
 	if err := a.commitCaseResult(ctx, c, analysis, dec, verdictText, hash, shopID, caseID); err != nil {
+		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.failCase(ctx, q, shopID, caseID, "Hasil pemeriksaan tidak bisa disimpan.")
 		return
 	}
 	r.publish(events.Event{Type: "done", Data: map[string]string{"status": "needs_decision"}})
 	a.log().Info("pemeriksaan selesai", "case", caseID, "saran", dec.Option, "confidence", dec.Confidence)
+}
+
+func (a *Analyzer) refundDemoUploadBeforeGemini(ctx context.Context, shopID, caseID string, shouldRefund bool) {
+	if !shouldRefund {
+		return
+	}
+	if _, err := store.ReleaseDemoUploadForCase(ctx, a.Pool, shopID, caseID); err != nil {
+		a.log().Warn("kembalikan slot unggah demo", "case", caseID, "err", err)
+	}
 }
 
 func qtyOf(d *caseData) int {
