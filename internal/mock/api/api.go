@@ -76,6 +76,13 @@ func (c Config) uploadProof(shopID, returnSN, idempotencyKey string, files []sta
 	return c.Store.UploadProof(returnSN, idempotencyKey, files)
 }
 
+func (c Config) registerDemo(shopID string, ret state.Return, order state.Order, evidence []state.Evidence) error {
+	if c.Registry != nil {
+		return c.Registry.RegisterDemo(shopID, ret, order, evidence)
+	}
+	return c.Store.RegisterDemo(ret, order, evidence)
+}
+
 // setDisputeResult menetapkan hasil banding: pakai Registry (dengan persistensi) atau Store global.
 func (c Config) setDisputeResult(shopID, returnSN, result string) (bool, error) {
 	if c.Registry != nil {
@@ -230,7 +237,7 @@ func New(c Config) http.Handler {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn dan name wajib ada")
 			return
 		}
-		if !c.storeFor(shopID).HasEvidence(sn, name) {
+		if !safeEvidencePathPart(sn) || !safeEvidenceName(name) || !c.storeFor(shopID).HasEvidence(sn, name) {
 			fail(w, http.StatusNotFound, "error_not_found", "berkas bukti tidak ada")
 			return
 		}
@@ -245,6 +252,14 @@ func New(c Config) http.Handler {
 		}
 		if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
 			w.Header().Set("Content-Type", ct)
+		}
+		if rs, ok := f.(io.ReadSeeker); ok {
+			modTime := time.Time{}
+			if info, statErr := f.Stat(); statErr == nil {
+				modTime = info.ModTime()
+			}
+			http.ServeContent(w, r, name, modTime, rs)
+			return
 		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.Copy(w, f)

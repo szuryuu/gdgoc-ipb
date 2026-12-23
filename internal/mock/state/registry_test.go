@@ -279,6 +279,39 @@ func TestRegistryPersistenceAcrossRestart(t *testing.T) {
 	}
 }
 
+// TestRegistryDemoEvidencePersistsAcrossRestart ensures demo return metadata and evidence survive a mock restart.
+func TestRegistryDemoEvidencePersistsAcrossRestart(t *testing.T) {
+	pool := newTestDB(t)
+	shopID := "shop_demo_restart"
+	fixedNow := time.Unix(1_800_000_000, 0)
+	ret := state.Return{
+		ReturnSN: "DEMO-MOCK-RESTART", OrderSN: "ORDER-RESTART", Reason: "ITEM_DAMAGED",
+		TextReason: "Barang retak", RefundAmount: 89000, Currency: "IDR", CreateTime: fixedNow.Unix(),
+		UpdateTime: fixedNow.Unix(), DueDate: fixedNow.Add(48 * time.Hour).Unix(), Status: "REQUESTED",
+		User: state.User{Username: "uji"}, Item: []state.Item{{Name: "Botol uji", ItemPrice: 89000, Amount: 1}},
+	}
+	order := state.Order{OrderSN: ret.OrderSN, OrderStatus: "COMPLETED", TotalAmount: ret.RefundAmount}
+	evidence := []state.Evidence{{Name: "buyer.mp4", Type: "video"}, {Name: "packing.mp4", Type: "video"}}
+
+	reg1 := state.NewRegistry(seedData(t), pool, func() time.Time { return fixedNow })
+	if err := reg1.RegisterDemo(shopID, ret, order, evidence); err != nil {
+		t.Fatalf("RegisterDemo: %v", err)
+	}
+
+	reg2 := state.NewRegistry(seedData(t), pool, func() time.Time { return fixedNow })
+	store2 := reg2.StoreFor(shopID)
+	detail, found := store2.Detail(ret.ReturnSN)
+	if !found || len(detail.Evidence) != 2 || detail.Evidence[1].Name != "packing.mp4" {
+		t.Fatalf("detail setelah restart: found=%t evidence=%v", found, detail.Evidence)
+	}
+	if !store2.HasEvidence(ret.ReturnSN, "buyer.mp4") || store2.HasEvidence(ret.ReturnSN, "../cases.json") {
+		t.Fatal("daftar bukti setelah restart tidak membatasi nama secara tepat")
+	}
+	if got, found := store2.Order(order.OrderSN); !found || got.OrderSN != order.OrderSN {
+		t.Fatalf("order setelah restart: found=%t order=%+v", found, got)
+	}
+}
+
 // TestRegistryOfferPersists: tawaran tersimpan di DB dan dimuat ulang.
 func TestRegistryOfferPersists(t *testing.T) {
 	pool := newTestDB(t)

@@ -65,6 +65,9 @@ func TestGetCaseDetailUnanalyzed(t *testing.T) {
 	// bukti pembeli dari daftar bukti marketplace (data asli), tanpa perbandingan dan tanpa video packing
 	ev := top["evidence"].(map[string]any)
 	shape(t, "evidence", ev, map[string]string{"buyer": "object|null", "seller": "null", "frames": "array", "note": "string"})
+	if ev["seller"] != nil {
+		t.Fatalf("kasus tanpa packing harus seller null: %v", ev["seller"])
+	}
 	b := ev["buyer"].(map[string]any)
 	shape(t, "evidence.buyer", b, map[string]string{"label": "string", "meta": "string", "media": "string", "caption": "string", "sub": "string", "referenced": "bool"})
 	if b["label"] != "Foto dari pembeli" || b["meta"] != "foto 1 dari 1" || b["media"] != "/api/cases/R-01/media/bottle.svg" ||

@@ -21,7 +21,7 @@ const maxDemoUpload = 100 << 20
 // openEvidence reads seeded media or a demo upload. The handler has already checked the evidence
 // name against the return, so no user-controlled path can select another file.
 func (c Config) openEvidence(shopID, returnSN, name string) (fs.File, error) {
-	if strings.ContainsAny(shopID, `/\\`) || strings.Contains(shopID, "..") {
+	if (shopID != "" && !safeEvidencePathPart(shopID)) || !safeEvidencePathPart(returnSN) || !safeEvidenceName(name) {
 		return nil, os.ErrNotExist
 	}
 	if strings.HasPrefix(returnSN, "DEMO-MOCK-") {
@@ -111,7 +111,7 @@ func (c Config) createDemoReturn(w http.ResponseWriter, r *http.Request) {
 		Status: "REQUESTED", User: state.User{Username: "uji"}, Item: []state.Item{{Name: item, ItemPrice: price, Amount: 1}},
 	}
 	ord := state.Order{OrderSN: order, OrderStatus: "COMPLETED", CreateTime: now.Add(-48 * time.Hour).Unix(), ShipTime: now.Add(-24 * time.Hour).Unix(), TotalAmount: price, ItemList: []state.OrderItem{{ItemName: item, ModelQuantityPurchased: 1, ModelOriginalPrice: price}}}
-	if err := c.storeFor(shopID).RegisterDemo(ret, ord, evidence); err != nil {
+	if err := c.registerDemo(shopID, ret, ord, evidence); err != nil {
 		_ = os.RemoveAll(dir)
 		fail(w, http.StatusConflict, "error_param", err.Error())
 		return
@@ -170,6 +170,14 @@ func readDemoReader(r io.Reader, size int64, base string, video bool) (demoFile,
 	default:
 		return demoFile{}, fmt.Errorf("foto harus JPEG, PNG, atau WebP")
 	}
+}
+
+func safeEvidencePathPart(value string) bool {
+	return value != "" && !filepath.IsAbs(value) && filepath.Base(value) == value && !strings.HasPrefix(value, ".") && !strings.Contains(value, "..")
+}
+
+func safeEvidenceName(name string) bool {
+	return safeEvidencePathPart(name)
 }
 
 func validDemoReason(reason string) bool {

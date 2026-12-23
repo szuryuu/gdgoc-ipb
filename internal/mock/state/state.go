@@ -190,7 +190,7 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		}
 		// Nama bukti dipakai sebagai nama berkas pada get_evidence_file: tidak boleh memuat jalur.
 		for _, e := range c.Evidence {
-			if e.Name == "" || e.Type == "" || strings.ContainsAny(e.Name, "/\\") || strings.Contains(e.Name, "..") {
+			if e.Name == "" || e.Type == "" || strings.ContainsAny(e.Name, "/\\") || strings.HasPrefix(e.Name, ".") || strings.Contains(e.Name, "..") {
 				return nil, fmt.Errorf("seed: bukti %q pada retur %s tidak sah", e.Name, c.ReturnSN)
 			}
 		}
@@ -510,12 +510,12 @@ func (s *Store) HasEvidence(sn, name string) bool {
 
 // RegisterDemo menambahkan satu retur dan pesanan yang dibuat lewat endpoint demo bertanda tangan.
 // Berkasnya ditulis handler API; Store hanya menyimpan metadata yang boleh diambil marketplace.
-func (s *Store) RegisterDemo(r Return, order Order, evidence []Evidence) error {
+func (s *Store) RegisterDemoTx(r Return, order Order, evidence []Evidence, commit func() error) error {
 	if s == nil || r.ReturnSN == "" || r.OrderSN == "" || len(r.Item) != 1 || r.Item[0].Name == "" || r.Item[0].ItemPrice < 1 {
 		return fmt.Errorf("retur demo tidak lengkap")
 	}
 	for _, e := range evidence {
-		if e.Name == "" || (e.Type != "video" && e.Type != "image") || strings.ContainsAny(e.Name, "/\\") || strings.Contains(e.Name, "..") {
+		if e.Name == "" || (e.Type != "video" && e.Type != "image") || strings.ContainsAny(e.Name, "/\\") || strings.HasPrefix(e.Name, ".") || strings.Contains(e.Name, "..") {
 			return fmt.Errorf("bukti demo %q tidak sah", e.Name)
 		}
 	}
@@ -526,8 +526,18 @@ func (s *Store) RegisterDemo(r Return, order Order, evidence []Evidence) error {
 			return fmt.Errorf("nomor retur atau pesanan sudah ada")
 		}
 	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return err
+		}
+	}
 	s.returns = append(s.returns, r)
 	s.orders[order.OrderSN] = order
 	s.evidence[r.ReturnSN] = append([]Evidence(nil), evidence...)
 	return nil
+}
+
+// RegisterDemo menambahkan data demo tanpa persistensi; dipakai oleh tes memory-only.
+func (s *Store) RegisterDemo(r Return, order Order, evidence []Evidence) error {
+	return s.RegisterDemoTx(r, order, evidence, nil)
 }

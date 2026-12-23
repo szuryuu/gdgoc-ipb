@@ -2,8 +2,12 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"image/color"
+	"io"
 	"io/fs"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -13,8 +17,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"returjaga/internal/app/agent"
+	"returjaga/internal/app/approval"
 	"returjaga/internal/app/httpapi"
 	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/orders"
 	"returjaga/internal/app/returns"
 	"returjaga/internal/mock/api"
 	"returjaga/internal/mock/state"
@@ -32,6 +41,10 @@ func testCaseRequestWithOrder(t *testing.T, cookies []*http.Cookie, buyer []byte
 }
 
 func testCaseRequestWithVideoName(t *testing.T, cookies []*http.Cookie, buyer []byte, order, videoName string) *http.Request {
+	return testCaseRequestWithPacking(t, cookies, buyer, order, videoName, nil)
+}
+
+func testCaseRequestWithPacking(t *testing.T, cookies []*http.Cookie, buyer []byte, order, videoName string, packing []byte) *http.Request {
 	t.Helper()
 	var b bytes.Buffer
 	m := multipart.NewWriter(&b)
@@ -40,6 +53,10 @@ func testCaseRequestWithVideoName(t *testing.T, cookies []*http.Cookie, buyer []
 	}
 	p, _ := m.CreateFormFile("buyer_video", videoName)
 	_, _ = p.Write(buyer)
+	if packing != nil {
+		p, _ = m.CreateFormFile("packing_video", "packing.mp4")
+		_, _ = p.Write(packing)
+	}
 	_ = m.Close()
 	r := httptest.NewRequest(http.MethodPost, "/api/test-cases", &b)
 	r.Header.Set("Content-Type", m.FormDataContentType())
@@ -48,6 +65,20 @@ func testCaseRequestWithVideoName(t *testing.T, cookies []*http.Cookie, buyer []
 		r.AddCookie(c)
 	}
 	return r
+}
+
+func demoRegistryMockServer(t *testing.T, pool *pgxpool.Pool, mediaDir string) *httptest.Server {
+	t.Helper()
+	data, err := seed.FS.ReadFile("cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := fs.Sub(seed.FS, "media")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := state.NewRegistry(data, pool, time.Now)
+	return httptest.NewServer(api.New(api.Config{PartnerID: partner, PartnerKey: key, Registry: reg, Media: media, MediaDir: mediaDir, DemoMode: true}))
 }
 
 func demoMockServer(t *testing.T, mediaDir string) *httptest.Server {
@@ -134,6 +165,153 @@ func TestCreateTestCaseRegistersMockThenSyncs(t *testing.T) {
 	if mediaRec.Code != http.StatusPartialContent || mediaRec.Header().Get("Content-Range") != "bytes 4-7/12" {
 		t.Fatalf("media mock range: %d %q", mediaRec.Code, mediaRec.Header().Get("Content-Range"))
 	}
+}
+
+func TestCreateTestCaseMediaSurvivesMockRestart(t *testing.T) {
+	pool, dir := testdb.New(t), t.TempDir()
+	m1 := demoRegistryMockServer(t, pool, dir)
+	defer m1.Close()
+	mockURL := m1.URL
+	model := &scriptedModel{script: func(n int) string {
+		if n%2 == 1 {
+			return `{"findings":[{"side":"seller","text":"Video packing menunjukkan paket disiapkan.","source":"video packing","clarity":"high"}],"confidence":0.9}`
+		}
+		return `{"option":"partial","text":"Video packing tersedia untuk ditinjau. Menawarkan refund sebagian adalah pilihan yang terukur."}`
+	}}
+	verifier := approval.NewStore(pool, 30*time.Minute)
+	queue := agent.NewQueue(&agent.Analyzer{
+		Pool: pool, Model: model, ModelName: "gemini-palsu", MediaDir: "",
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(mockURL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+		OrdersFor: func(shopID string) orders.Client {
+			return orders.NewMockClient(mockURL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID})
+		},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), CallTimeout: 5 * time.Second,
+		BackoffBase: time.Millisecond, Sleep: func(time.Duration) {},
+	})
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: 10, MediaDir: dir,
+		MarketplaceBaseURL: m1.URL, Analyzer: queue, ApprovalVerifier: verifier,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(mockURL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, verifier)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := (&env{h: h, pool: pool}).login(t)
+	packing := []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'p', 'a', 'c', 'k'}
+	create := httptest.NewRecorder()
+	h.ServeHTTP(create, testCaseRequestWithPacking(t, cookies, packing, "UJIPESAN-RESTART", "asli.mp4", packing))
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", create.Code, create.Body)
+	}
+	var out map[string]string
+	if err := json.Unmarshal(create.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	caseID := out["case_id"]
+	if caseID == "" {
+		t.Fatal("case_id kosong")
+	}
+	if !queue.RunOne(context.Background()) {
+		t.Fatal("analisis pertama tidak dijalankan")
+	}
+
+	m1.Close()
+	m2 := demoRegistryMockServer(t, pool, dir)
+	defer m2.Close()
+	mockURL = m2.URL
+
+	req := httptest.NewRequest(http.MethodGet, "/api/cases/"+caseID+"/media/packing.mp4", nil)
+	req.Header.Set("Range", "bytes=4-7")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	media := httptest.NewRecorder()
+	h.ServeHTTP(media, req)
+	if media.Code != http.StatusPartialContent || media.Body.String() != "ftyp" || media.Header().Get("Content-Range") != "bytes 4-7/12" {
+		t.Fatalf("media setelah restart: status=%d body=%q range=%q", media.Code, media.Body, media.Header().Get("Content-Range"))
+	}
+
+	// Recheck sesudah restart membaca ulang bukti dari registry mock yang baru.
+	beforeRecheck := model.calls()
+	if rec := (&env{h: h, pool: pool}).do(http.MethodPost, "/api/cases/"+caseID+"/recheck", cookies, true); rec.Code != http.StatusAccepted {
+		t.Fatalf("recheck setelah restart: %d %s", rec.Code, rec.Body)
+	}
+	if !queue.RunOne(context.Background()) || model.calls() <= beforeRecheck {
+		t.Fatalf("analisis ulang tidak membaca bukti setelah restart: before=%d after=%d", beforeRecheck, model.calls())
+	}
+
+	// Sinkronisasi ulang sesudah restart tetap melihat metadata bukti yang dipersist.
+	if rec := (&env{h: h, pool: pool}).do(http.MethodGet, "/api/cases", cookies, false); rec.Code != http.StatusOK {
+		t.Fatalf("sync setelah restart: %d %s", rec.Code, rec.Body)
+	}
+
+	// Jalur G2 sesudah restart memakai return dan bukti yang sama dari registry mock baru.
+	framesDir := filepath.Join(dir, "frames", caseID)
+	if err := os.MkdirAll(framesDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"f1.jpg", "f2.jpg"} {
+		if err := os.WriteFile(filepath.Join(framesDir, name), frameJPEG(color.RGBA{R: 0x55, G: 0x55, B: 0x55, A: 0xff}), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET status = 'needs_decision', revision = 1, analysis = $1, suggestion = $2 WHERE id = $3`,
+		disputeAnalysisJSON(caseID), `{"option":"dispute","label":"Ajukan banding","reason":"Video packing mendukung banding."}`, caseID); err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool, media: dir}
+	approvalRec, approvalBody := createDispute(t, e, cookies, caseID, []map[string]string{{"at": "0:14", "source": "seller"}, {"at": "0:03", "source": "buyer"}})
+	if approvalRec.Code != http.StatusOK {
+		t.Fatalf("buat approval G2 setelah restart: %d %s", approvalRec.Code, approvalRec.Body)
+	}
+	approved := approveAction(t, e, cookies, approvalBody["id"].(string), approvalBody["payload_hash"].(string))
+	if approved.Code != http.StatusOK {
+		t.Fatalf("kirim G2 setelah restart: %d %s", approved.Code, approved.Body)
+	}
+}
+
+func TestCreateTestCaseShowsPackingEvidence(t *testing.T) {
+	e, dir := newTestCaseEnv(t)
+	cookies := e.login(t)
+	packing := []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'p', 'a', 'c', 'k'}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithPacking(t, cookies, packing, "UJIPESAN09", "asli.mp4", packing))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	var out map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	id := out["case_id"]
+	detail := decode(t, e.do(http.MethodGet, "/api/cases/"+id, cookies, false))
+	seller := detail["evidence"].(map[string]any)["seller"].(map[string]any)
+	if seller["media"] != "/api/cases/"+id+"/media/packing.mp4" {
+		t.Fatalf("evidence.seller = %v", seller)
+	}
+	shopID := e.shopID(t, cookies)
+	returnSN := detail["return_sn"].(string)
+	if _, err := os.Stat(filepath.Join(dir, "mock", shopID, returnSN, "packing.mp4")); err != nil {
+		t.Fatalf("packing tidak tersimpan sebagai bukti kasus: %v", err)
+	}
+	for _, name := range []string{"buyer.mp4", "packing.mp4"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/cases/"+id+"/media/"+name, nil)
+		req.Header.Set("Range", "bytes=0-1023")
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		media := httptest.NewRecorder()
+		e.h.ServeHTTP(media, req)
+		if media.Code != http.StatusPartialContent || media.Header().Get("Content-Type") != "video/mp4" {
+			t.Fatalf("media %s: status=%d content-type=%q", name, media.Code, media.Header().Get("Content-Type"))
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, "mock", shopID, returnSN, "packing.mp4")); err != nil {
+		t.Fatal(err)
+	}
+	errorShape(t, e.do(http.MethodGet, "/api/cases/"+id+"/media/packing.mp4", cookies, false), http.StatusNotFound, "not_found")
 }
 
 func TestCaseFrameRequiresCaseSessionAndSupportsRange(t *testing.T) {

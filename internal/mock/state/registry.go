@@ -39,6 +39,12 @@ type proofsJSON struct {
 	At    int64       `json:"at"`
 }
 
+type demoJSON struct {
+	Return   Return     `json:"return"`
+	Order    Order      `json:"order"`
+	Evidence []Evidence `json:"evidence"`
+}
+
 // Registry mengelola satu *Store per toko marketplace dengan persistensi opsional ke Postgres.
 //
 // Urutan persistensi (DB-first): Confirm/Offer menulis ke mock.shop_state terlebih dahulu
@@ -129,11 +135,11 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	var confRaw, offRaw, disRaw, prfRaw []byte
+	var confRaw, offRaw, disRaw, prfRaw, demoRaw []byte
 	err := r.pool.QueryRow(ctx,
-		`SELECT confirmed, offered, disputes, proofs FROM mock.shop_state WHERE marketplace_shop_id = $1`,
+		`SELECT confirmed, offered, disputes, proofs, demo_returns FROM mock.shop_state WHERE marketplace_shop_id = $1`,
 		shopID,
-	).Scan(&confRaw, &offRaw, &disRaw, &prfRaw)
+	).Scan(&confRaw, &offRaw, &disRaw, &prfRaw, &demoRaw)
 	if err != nil {
 		return // belum ada data tersimpan; tidak apa-apa
 	}
@@ -142,13 +148,23 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	var off map[string]offeredJSON
 	var dis map[string]disputedJSON
 	var prf map[string]proofsJSON
+	var demos map[string]demoJSON
 	_ = json.Unmarshal(confRaw, &conf)
 	_ = json.Unmarshal(offRaw, &off)
 	_ = json.Unmarshal(disRaw, &dis)
 	_ = json.Unmarshal(prfRaw, &prf)
+	_ = json.Unmarshal(demoRaw, &demos)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for sn, d := range demos {
+		if d.Return.ReturnSN == "" || d.Return.ReturnSN != sn || d.Order.OrderSN == "" {
+			continue
+		}
+		s.returns = append(s.returns, d.Return)
+		s.orders[d.Order.OrderSN] = d.Order
+		s.evidence[sn] = append([]Evidence(nil), d.Evidence...)
+	}
 	for sn, c := range conf {
 		s.confirmed[sn] = confirmedReturn{idempotencyKey: c.K, at: c.At, auto: c.Auto}
 		if c.Auto {
@@ -247,6 +263,35 @@ func (r *Registry) upsertOfferedEntry(ctx context.Context, shopID, returnSN stri
 			SET offered = mock.shop_state.offered || jsonb_build_object($2::text, $3::jsonb),
 				updated_at = now()
 	`, shopID, returnSN, entryJSON)
+	return err
+}
+
+// RegisterDemo mendaftarkan retur demo dan menyimpan metadata bukti ke DB sebelum memori berubah.
+func (r *Registry) RegisterDemo(shopID string, ret Return, order Order, evidence []Evidence) error {
+	r.mu.Lock()
+	s := r.storeFor(shopID)
+	r.mu.Unlock()
+
+	var commit func() error
+	if r.pool != nil && shopID != "" {
+		commit = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return r.upsertDemoEntry(ctx, shopID, ret, order, evidence)
+		}
+	}
+	return s.RegisterDemoTx(ret, order, evidence, commit)
+}
+
+func (r *Registry) upsertDemoEntry(ctx context.Context, shopID string, ret Return, order Order, evidence []Evidence) error {
+	entryJSON, _ := json.Marshal(demoJSON{Return: ret, Order: order, Evidence: evidence})
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO mock.shop_state (marketplace_shop_id, demo_returns)
+		VALUES ($1, jsonb_build_object($2::text, $3::jsonb))
+		ON CONFLICT (marketplace_shop_id) DO UPDATE
+			SET demo_returns = mock.shop_state.demo_returns || jsonb_build_object($2::text, $3::jsonb),
+				updated_at = now()
+	`, shopID, ret.ReturnSN, entryJSON)
 	return err
 }
 

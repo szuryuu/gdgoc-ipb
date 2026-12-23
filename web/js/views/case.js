@@ -48,8 +48,7 @@ function fig(ev, which, c) {
         <p class="cap">Tanpa bukti dari pembeli, ${PRODUCT_NAME} hanya bisa memakai bukti dari sisimu.</p></figure>`;
     }
     return `<figure><figcaption><span>${label}</span></figcaption>
-      <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video yang tersambung ke pesanan <span class="mono">${esc(c.order_sn)}</span>.</span>
-      <a class="btn sm" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
+      <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video packing untuk pesanan ini.</span></div>
       <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</p></figure>`;
   }
   const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
