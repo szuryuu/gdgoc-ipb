@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -126,7 +127,7 @@ func (q *Queue) claimAndRun(ctx context.Context) (ran bool) {
 }
 
 // Enqueue memasukkan semua kasus yang boleh diperiksa toko ke antrean (idempoten). Dengan ANALYZE_ONLY,
-// kasus di luar daftar tetap not_checked dan mendapat langkah netral "Belum dijadwalkan".
+// kasus biasa di luar daftar tetap not_checked; kasus Uji Kasus selalu boleh diperiksa.
 func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 	s := store.New(q.Pool)
 	_, _ = s.ReleaseQuotaBlockedCases(ctx, shopID)
@@ -139,7 +140,7 @@ func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 		if c.QuotaBlocked {
 			continue
 		}
-		if !q.allowed(c.ID) {
+		if !q.allowed(c.ID) && !isTestCase(c.ReturnSn) {
 			if _, err := s.SetCaseNotChecked(ctx, store.SetCaseNotCheckedParams{ShopID: shopID, ID: c.ID}); err != nil {
 				q.log().Warn("tandai kasus tidak dipilih", "case", c.ID, "err", err)
 				continue
@@ -148,9 +149,10 @@ func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 			if err == nil && !has {
 				r := q.newRunner(ctx, shopID, c.ID, 1)
 				now := q.now()
+				reason := "Pengecekan otomatis dimatikan untuk kasus ini."
 				_ = r.step(TraceStep{Round: 1, Stage: 1, Step: 1, Kind: "wait", Status: "skipped",
 					StartedAt: &now, FinishedAt: &now, Label: "Belum dijadwalkan",
-					Result: sp("Analisis tidak dijadwalkan untuk kasus ini.")})
+					Result: sp("Analisis tidak dijadwalkan untuk kasus ini."), Catatan: &reason})
 			}
 			continue
 		}
@@ -190,8 +192,14 @@ func (q *Queue) RecoverStuck(ctx context.Context, maxAge time.Duration) (int, er
 
 // EnqueueCase adalah persetujuan eksplisit seller untuk memulai kasus yang belum dicek.
 // Jalur ini sengaja melewati ANALYZE_ONLY: hanya sinkronisasi marketplace yang dibatasi env itu.
+// Perubahan kasus dan pembuatan run harus atomik agar worker tidak melihat checking tanpa run.
 func (q *Queue) EnqueueCase(ctx context.Context, shopID, caseID string) error {
-	s := store.New(q.Pool)
+	tx, err := q.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	s := store.New(tx)
 	if err := s.StartCaseCheck(ctx, store.StartCaseCheckParams{ShopID: shopID, ID: caseID}); err != nil {
 		return err
 	}
@@ -201,9 +209,14 @@ func (q *Queue) EnqueueCase(ctx context.Context, shopID, caseID string) error {
 	if err := s.DeleteUnscheduledTrace(ctx, store.DeleteUnscheduledTraceParams{ShopID: shopID, CaseID: caseID}); err != nil {
 		return err
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
 	q.Wake()
 	return nil
 }
+
+func isTestCase(returnSN string) bool { return strings.HasPrefix(returnSN, "DEMO-MOCK-") }
 
 // allowed: ANALYZE_ONLY kosong = semua; terisi = hanya ID yang disebut.
 func (q *Queue) allowed(caseID string) bool {

@@ -463,13 +463,14 @@ func (q *Queries) ListCasesByRunStatus(ctx context.Context, status string) ([]Li
 }
 
 const listCheckingCases = `-- name: ListCheckingCases :many
-SELECT shop_id, id, quota_blocked FROM cases
+SELECT shop_id, id, return_sn, quota_blocked FROM cases
 WHERE shop_id = $1 AND status IN ('checking', 'not_checked') ORDER BY seq
 `
 
 type ListCheckingCasesRow struct {
 	ShopID       string
 	ID           string
+	ReturnSn     string
 	QuotaBlocked bool
 }
 
@@ -482,7 +483,12 @@ func (q *Queries) ListCheckingCases(ctx context.Context, shopID string) ([]ListC
 	var items []ListCheckingCasesRow
 	for rows.Next() {
 		var i ListCheckingCasesRow
-		if err := rows.Scan(&i.ShopID, &i.ID, &i.QuotaBlocked); err != nil {
+		if err := rows.Scan(
+			&i.ShopID,
+			&i.ID,
+			&i.ReturnSn,
+			&i.QuotaBlocked,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

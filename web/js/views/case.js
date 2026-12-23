@@ -15,6 +15,7 @@ const RESULT = {
 
 // Detik frame ("0:14" -> 14) untuk posisi penanda lakban.
 const deadlinePassed = c => !!(c.deadline_at && timeLeft(c.deadline_at)?.over);
+const isTestCase = c => String(c.return_sn || '').startsWith('DEMO-MOCK-');
 const CHECK_STEP_LABEL = {
   received: 'Bukti diterima', uploading: 'Menyiapkan bukti', matching: 'Mencocokkan bukti', calculating: 'Menghitung pilihan',
   queued: 'Menunggu antrean', done: 'Pemeriksaan selesai', failed: 'Pemeriksaan berhenti'
@@ -29,18 +30,21 @@ const frameSec = t => {
 
 function head(c) {
   const t = timeLeft(c.deadline_at);
-  const live = t && ['needs_decision', 'checking', 'check_failed'].includes(c.status);
+  const live = t && ['needs_decision', 'not_checked', 'checking', 'check_failed'].includes(c.status);
+  const noDeadline = !c.deadline_at;
   const sub = c.status === 'appeal_in_progress' ? 'menunggu keputusan marketplace'
     : c.status === 'waiting_buyer' ? 'menunggu balasan pembeli'
     : c.status === 'done' ? 'kasus selesai'
+    : noDeadline ? (isTestCase(c) ? 'Kasus uji, tanpa tenggat' : 'Tanpa tenggat respons')
     : t && t.over ? 'waktu habis'
     : t && t.level === 'kritis' ? 'lewat ini, refund otomatis' : 'sisa waktu respons';
+  const clock = live ? t.short : noDeadline ? 'Tanpa tenggat' : '—';
   return `<a class="back" href="#/antrean">${I('back')}Antrean retur</a>
   <div class="head"><div><h1>${esc(c.title)}</h1>
     <div class="meta"><span>Kasus <b class="mono">${esc(c.id)}</b></span><span>Barang <b>${esc(c.item.name)}</b></span>
     <span>Nilai <b>${rp(c.item.price)}</b></span><span>Pesanan <span class="mono">${esc(c.order_sn)}</span></span>
     <span>Pembeli <b>${esc(c.buyer.masked)}</b></span></div></div>
-    <div class="clock"><strong class="v${live ? ' lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>${live ? esc(t.short) : '—'}</strong>
+    <div class="clock"><strong class="v${live ? ' lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>${esc(clock)}</strong>
       <small>${esc(sub)}</small><span id="caseStatus">${badge(c.status)}</span></div></div>`;
 }
 

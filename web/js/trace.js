@@ -69,7 +69,10 @@ function summary(no, status, steps, gate) {
     case 'expired': return 'persetujuan lewat 30 menit';
     case 'changed': return 'ada data baru di kasus ini';
     case 'cancelled': return 'kamu membatalkan';
-    case 'skipped': return 'dilewati';
+    case 'skipped': {
+      const skipped = steps.find(s => s.status === 'skipped' && s.catatan);
+      return skipped ? skipped.catatan : '';
+    }
     default: {
       const q = steps.filter(s => s.status === 'queued').length;
       return q ? `${plural(q)} menunggu persetujuanmu` : '';

@@ -203,7 +203,7 @@ INSERT INTO case_steps (shop_id, case_id, idx, label, tool, status, ms)
 VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: ListCheckingCases :many
-SELECT shop_id, id, quota_blocked FROM cases
+SELECT shop_id, id, return_sn, quota_blocked FROM cases
 WHERE shop_id = $1 AND status IN ('checking', 'not_checked') ORDER BY seq;
 
 -- name: HasTrace :one

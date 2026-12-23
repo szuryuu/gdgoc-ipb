@@ -25,6 +25,7 @@ import (
 	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/orders"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/app/store"
 	"returjaga/internal/mock/api"
 	"returjaga/internal/mock/state"
 	"returjaga/internal/testdb"
@@ -121,11 +122,64 @@ func newTestCaseEnvCap(t *testing.T, cap int) (*env, string) {
 	return &env{h: h, pool: pool, mock: m}, dir
 }
 
+func newTestCaseEnvWithAnalyzeOnly(t *testing.T, analyzeOnly map[string]bool) (*env, string) {
+	t.Helper()
+	pool, dir := testdb.New(t), t.TempDir()
+	m := demoMockServer(t, dir)
+	queue := agent.NewQueue(&agent.Analyzer{Pool: pool, AnalyzeOnly: analyzeOnly})
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: 50, MediaDir: dir,
+		MarketplaceBaseURL: m.URL, Analyzer: queue,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{h: h, pool: pool, mock: m}, dir
+}
+
 func TestTestCaseDisabledUnlessDemoMode(t *testing.T) {
 	e := newEnv(t, "http")
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, testCaseRequest(t, e.login(t), []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 0, 0, 0, 0}))
 	errorShape(t, rec, 404, "not_found")
+}
+
+func TestCreateTestCaseQueuesAfterTheBrowserLoadsIt(t *testing.T) {
+	e, _ := newTestCaseEnvWithAnalyzeOnly(t, map[string]bool{"R-99": true})
+	cookies := e.login(t)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithOrder(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}, "2612230002TEST"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	var out map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	caseID := out["case_id"]
+	if caseID == "" {
+		t.Fatal("case_id kosong")
+	}
+	// Browser langsung GET detail setelah POST; getCase sinkronisasi ulang lalu memanggil Queue.Enqueue.
+	detail := e.do(http.MethodGet, "/api/cases/"+caseID, cookies, false)
+	if detail.Code != http.StatusOK {
+		t.Fatalf("get case: %d %s", detail.Code, detail.Body)
+	}
+	if got := decode(t, detail)["status"]; got != "checking" {
+		t.Fatalf("kasus uji setelah GET detail berstatus %v, mau checking", got)
+	}
+	shopID := e.shopID(t, cookies)
+	stored, err := store.New(e.pool).GetCase(context.Background(), store.GetCaseParams{ShopID: shopID, ID: caseID})
+	if err != nil || stored.Status != "checking" {
+		t.Fatalf("kasus uji tersimpan berstatus %q, mau checking: err=%v", stored.Status, err)
+	}
+	run, err := store.New(e.pool).GetRun(context.Background(), store.GetRunParams{ShopID: shopID, CaseID: caseID})
+	if err != nil || run.Status != "queued" {
+		t.Fatalf("kasus uji tidak tetap di antrean: status=%q err=%v", run.Status, err)
+	}
 }
 
 func TestCreateTestCaseRegistersMockThenSyncs(t *testing.T) {

@@ -713,6 +713,9 @@ func TestAnalyzeOnly(t *testing.T) {
 	for _, s := range h.trace("R-02") {
 		if s.Label == "Belum dijadwalkan" && s.Status == "skipped" {
 			skip = true
+			if !s.Catatan.Valid || s.Catatan.String != "Pengecekan otomatis dimatikan untuk kasus ini." {
+				t.Errorf("alasan kasus yang dilewati tidak jelas: %q", s.Catatan.String)
+			}
 		}
 	}
 	if !skip {
@@ -720,6 +723,30 @@ func TestAnalyzeOnly(t *testing.T) {
 	}
 	if got := h.getCase("R-02").Status; got != "not_checked" {
 		t.Errorf("status R-02 %s, mau not_checked", got)
+	}
+}
+
+func TestAnalyzeOnlyAlwaysQueuesMarketplaceTestCase(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	ctx := context.Background()
+	h.a.AnalyzeOnly = map[string]bool{"R-99": true}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'not_checked', return_sn = 'DEMO-MOCK-R-01' WHERE shop_id = $1 AND id = $2`, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.q.EnqueueCase(ctx, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `DELETE FROM agent_runs WHERE shop_id = $1 AND case_id = $2`, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	h.q.Enqueue(ctx, h.shop)
+	if got := h.getCase("R-01").Status; got != "checking" {
+		t.Fatalf("kasus uji %s, mau checking", got)
+	}
+	run, err := store.New(h.pool).GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.Status != "queued" {
+		t.Fatalf("kasus uji tidak diantrekan lagi: status=%q err=%v", run.Status, err)
 	}
 }
 
