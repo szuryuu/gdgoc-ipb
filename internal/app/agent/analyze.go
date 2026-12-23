@@ -284,7 +284,7 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 	evidence["buyer"] = buyerEvidence(c, d, presented)
 
 	verdict := map[string]any{
-		"title": dec.Title, "text": verdictText, "confidence": dec.Confidence, "facts": facts,
+		"option": dec.Option, "title": dec.Title, "text": verdictText, "confidence": dec.Confidence, "facts": facts,
 	}
 	out := map[string]any{
 		"comparison": dec.Comparison,
@@ -547,6 +547,7 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 	title, _ := v["title"].(string)
 	conf, _ := v["confidence"].(string)
 	dec := rules.Decision{Title: title, Confidence: conf}
+	dec.Option, _ = v["option"].(string)
 	if list, ok := analysis["options"].([]any); ok {
 		for _, raw := range list {
 			o, ok := raw.(map[string]any)
@@ -555,7 +556,7 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 			}
 			key, _ := o["key"].(string)
 			rec, _ := o["recommended"].(bool)
-			if rec {
+			if rec && dec.Option == "" {
 				dec.Option = key
 			}
 		}
