@@ -93,11 +93,6 @@ type EvidenceBody struct {
 // Method tulis (Confirm, Offer, Dispute, UploadProof, AcceptOffer) memverifikasi Grant ke tabel approvals lewat
 // approval.Verifier SEBELUM apa pun dikirim: token tidak ada/salah, hash atau isi panggilan beda,
 // kedaluwarsa, atau sudah dipakai berarti ditolak. Penolakan terjadi di sini, bukan di prompt.
-// EvidenceRangeClient meneruskan Range dari endpoint media ke marketplace bila tersedia.
-type EvidenceRangeClient interface {
-	GetEvidenceFileRange(context.Context, string, string, string) (*EvidenceBody, error)
-}
-
 type Client interface {
 	GetReturnList(ctx context.Context, p ListParams) ([]Return, error)
 	GetReturnDetail(ctx context.Context, returnSN string) (ReturnDetail, error)
@@ -110,6 +105,11 @@ type Client interface {
 	Dispute(ctx context.Context, returnSN, reason string, g approval.Grant) error          // G2
 	UploadProof(ctx context.Context, returnSN string, proof Proof, g approval.Grant) error // G2
 	AcceptOffer(ctx context.Context, returnSN string, g approval.Grant) error              // G3
+}
+
+// EvidenceRangeClient meneruskan Range dari endpoint media ke marketplace bila tersedia.
+type EvidenceRangeClient interface {
+	GetEvidenceFileRange(context.Context, string, string, string) (*EvidenceBody, error)
 }
 
 // DemoDisputer hanya ada di mock (DEMO_MODE): menetapkan hasil banding untuk demo.
