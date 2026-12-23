@@ -256,20 +256,23 @@ type videoFrame struct {
 	Source string // buyer | seller
 }
 
+var errRequiredEvidence = errors.New("bukti wajib tidak berhasil diamati")
+
 type caseData struct {
-	detail          returns.ReturnDetail
-	order           orders.Order
-	evidence        map[string][]byte
-	hashes          map[string]string // nama berkas -> sha256 hex isi
-	buyerEvidence   []returns.EvidenceFile
-	buyerVideoReady bool
-	packingVideo    string
-	videoNames      map[string]string // nama bukti video -> MIME type
-	evidenceLabels  map[string]string // nama asli -> label netral untuk model
-	labelEvidence   map[string]string // label netral -> nama asli
-	videoFiles      []string          // Files API names; always deleted after the run
-	geminiFileSent  bool              // at least one evidence file was accepted by Gemini
-	frames          []videoFrame
+	detail           returns.ReturnDetail
+	order            orders.Order
+	evidence         map[string][]byte
+	hashes           map[string]string // nama berkas -> sha256 hex isi
+	buyerEvidence    []returns.EvidenceFile
+	observedEvidence map[string]bool // nama asli -> media berhasil dikirim ke model
+	buyerVideoReady  bool
+	packingVideo     string
+	videoNames       map[string]string // nama bukti video -> MIME type
+	evidenceLabels   map[string]string // nama asli -> label netral untuk model
+	labelEvidence    map[string]string // label netral -> nama asli
+	videoFiles       []string          // Files API names; always deleted after the run
+	geminiFileSent   bool              // at least one evidence file was accepted by Gemini
+	frames           []videoFrame
 }
 
 func (d *caseData) videoReady() bool { return d.packingVideo != "" }
@@ -284,7 +287,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 	if err != nil {
 		return nil, fmt.Errorf("baca kasus: %w", err)
 	}
-	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, videoNames: map[string]string{}, evidenceLabels: map[string]string{}, labelEvidence: map[string]string{}}
+	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, observedEvidence: map[string]bool{}, videoNames: map[string]string{}, evidenceLabels: map[string]string{}, labelEvidence: map[string]string{}}
 	// Legacy direct uploads use DEMO-; marketplace-created demo returns are intentionally read
 	// through the mock API like ordinary cases.
 	if strings.HasPrefix(c.ReturnSn, "DEMO-") && !strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
@@ -529,6 +532,9 @@ func fallbackObservation(d *caseData) rules.Observation {
 // --- pemeriksaan (tahap 2: loop tool model) ---
 
 func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.Observation, error) {
+	if d.observedEvidence == nil {
+		d.observedEvidence = map[string]bool{}
+	}
 	toolEvidence := make(map[string][]byte, len(d.evidenceLabels))
 	toolMIME := make(map[string]string, len(d.evidenceLabels))
 	toolBuyerEvidence := make([]returns.EvidenceFile, 0, len(d.buyerEvidence))
@@ -653,6 +659,12 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			}
 			if perr == nil {
 				translateObservationEvidence(&obs, d.labelEvidence, d.evidenceLabels, buyerFiles, knownFiles)
+				if missingRequiredBuyerEvidence(d) {
+					analyzeStep.Status = "failed"
+					analyzeStep.Result = sp("Bukti pembeli tidak berhasil diamati; pemeriksaan dihentikan.")
+					r.step(analyzeStep)
+					return rules.Observation{}, errRequiredEvidence
+				}
 				if validationRetry {
 					analyzeStep.Result = sp("Jawaban pertama tidak sesuai; jawaban kedua dipakai.")
 				}
@@ -673,12 +685,12 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				return rules.Observation{}, fmt.Errorf("skema tidak sah: %w", perr)
 			}
 			validationRetry = true
-			instruction := "Jawabanmu tidak sesuai skema yang diminta (" + perr.Error() + "). Perbaiki dan jawab ulang dengan JSON yang sah."
-			if filenameLeak {
-				instruction = "Jawabanmu tidak sah karena menyebut nama berkas atau pola nama berkas. Gunakan label netral dari tool, jangan menulis ekstensi berkas, lalu jawab ulang dengan JSON yang sah."
+			privacyRejected := filenameLeak || strings.Contains(perr.Error(), "nama berkas")
+			instruction := "Jawabanmu tidak sesuai format. Jawab ulang hanya dengan JSON yang sah sesuai skema. Jangan menyalin nama berkas, nomor pesanan, atau teks label pengiriman."
+			if !privacyRejected {
+				contents = append(contents, modelContent(resp))
 			}
-			contents = append(contents, modelContent(resp),
-				&genai.Content{Role: "user", Parts: []*genai.Part{{Text: instruction}}})
+			contents = append(contents, &genai.Content{Role: "user", Parts: []*genai.Part{{Text: instruction}}})
 			continue
 		}
 
@@ -692,14 +704,8 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		// Jalankan tool yang diminta model, catat tiap panggilan sebagai langkah trace.
 		frParts := make([]*genai.Part, 0, len(calls))
 		for _, call := range calls {
-			// Lacak berkas bukti pembeli: pemilik ditentukan dari tool, bukan dari klasifikasi model.
-			if call.Name == "evidence.open_buyer_evidence" {
-				if label, _ := call.Args["name"].(string); label != "" {
-					if name := d.labelEvidence[label]; name != "" {
-						buyerFiles[name] = true
-					}
-				}
-			}
+			// Pemilik bukti ditentukan setelah tool berhasil membuka media; permintaan
+			// yang gagal tidak boleh membuat temuan berikutnya tampak punya sumber sah.
 			t, ok := byName[call.Name]
 			if !ok {
 				frParts = append(frParts, genai.NewPartFromFunctionResponse(call.Name, map[string]any{"error": "tool tidak dikenal"}))
@@ -716,6 +722,14 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				step.StartedAt, step.FinishedAt = &now, &now
 				step.Status = "skipped"
 				step.Result = sp("Sudah diambil sebelumnya; hasilnya sama.")
+				if prev.Observed && prev.EvidenceLabel != "" {
+					if name := d.labelEvidence[prev.EvidenceLabel]; name != "" {
+						d.observedEvidence[name] = true
+						if call.Name == "evidence.open_buyer_evidence" {
+							buyerFiles[name] = true
+						}
+					}
+				}
 				if err := r.step(step); err != nil {
 					return rules.Observation{}, err
 				}
@@ -748,6 +762,14 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				step.Status = "done"
 				step.Result = sp(result.Text)
 				seenCalls[key] = result
+				if result.Observed && result.EvidenceLabel != "" {
+					if name := d.labelEvidence[result.EvidenceLabel]; name != "" {
+						d.observedEvidence[name] = true
+						if call.Name == "evidence.open_buyer_evidence" {
+							buyerFiles[name] = true
+						}
+					}
+				}
 				frParts = append(frParts, genai.NewPartFromFunctionResponseWithParts(call.Name,
 					map[string]any{"output": result.Text}, result.Parts))
 			}
@@ -762,6 +784,15 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		}
 		contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: frParts})
 	}
+}
+
+func missingRequiredBuyerEvidence(d *caseData) bool {
+	for _, evidence := range d.buyerEvidence {
+		if evidence.Type == "video" && !d.observedEvidence[evidence.Name] {
+			return true
+		}
+	}
+	return false
 }
 
 // modelContent mengembalikan isi kandidat pertama persis seperti dikirim model. Penting untuk model

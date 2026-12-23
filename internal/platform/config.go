@@ -85,7 +85,7 @@ func Load() (Config, error) {
 
 		GeminiAPIKey:         env("GEMINI_API_KEY", ""),
 		GeminiModel:          env("GEMINI_MODEL", ""),
-		GeminiVideoModel:     env("GEMINI_VIDEO_MODEL", "gemini-3.8-flash"),
+		GeminiVideoModel:     env("GEMINI_VIDEO_MODEL", ""),
 		GeminiMaxConcurrency: maxConc,
 		AnalyzeOnly:          analyzeOnly,
 		GeminiPriceInPerM:    priceIn,

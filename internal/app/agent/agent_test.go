@@ -278,6 +278,24 @@ var evidenceImg = []returns.EvidenceFile{{Name: "foto.svg", Type: "image"}}
 // --- test ---
 
 // Tool untuk model hanya baca: tidak ada confirm/offer/dispute/upload/accept_offer.
+func TestBuyerEvidenceToolAcceptsDisplayedListEntry(t *testing.T) {
+	var buyer []returns.EvidenceFile
+	buyer = append(buyer, returns.EvidenceFile{Name: "foto pembeli 1", Type: "image"})
+	var open tools.Tool
+	for _, tool := range tools.ForCase(tools.CaseData{
+		BuyerEvidence: buyer,
+		Evidence:      map[string][]byte{"foto pembeli 1": []byte("gambar")},
+	}) {
+		if tool.Name == "evidence.open_buyer_evidence" {
+			open = tool
+		}
+	}
+	result, err := open.Call(context.Background(), map[string]any{"name": "1. foto pembeli 1 (image)"})
+	if err != nil || !result.Observed || result.EvidenceLabel != "foto pembeli 1" {
+		t.Fatalf("baris daftar bukti tidak bisa dibuka: result=%+v err=%v", result, err)
+	}
+}
+
 func TestToolsReadOnly(t *testing.T) {
 	ts := tools.ForCase(tools.CaseData{})
 	names := map[string]bool{}
@@ -408,6 +426,67 @@ func TestSchemaInvalidRetryOnce(t *testing.T) {
 }
 
 // Jawaban selalu tidak sah: pemeriksaan gagal dengan pesan jelas, tidak ada saran yang dikarang.
+func TestBuyerVideoObservationFailureStopsAndRefundsQuota(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.a.Video = &fakeVideo{}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "buyer.mp4", Type: "video"}})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video pembeli yang tidak ada"}), nil
+		default:
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+		}
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status %s, mau check_failed", got)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("kuota sesudah bukti gagal = %d, err=%v", usage.Used, err)
+	}
+	found := false
+	for _, step := range h.trace("R-01") {
+		if step.ResultRingkas.Valid && strings.Contains(step.ResultRingkas.String, "Bukti pembeli tidak berhasil diamati") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("alasan bukti pembeli gagal tidak tercatat di trace")
+	}
+}
+
+func TestPrivacyGuardRetryDoesNotEchoEvidenceFilename(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "foto-rahasia.jpg", Type: "image"}})
+	fm.script = func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n == 1 {
+			return genText(`{"findings":[{"side":"buyer","text":"retak","source":"foto-rahasia.jpg","clarity":"high"}],"confidence":0.9}`), nil
+		}
+		for _, content := range contents {
+			for _, part := range content.Parts {
+				if strings.Contains(part.Text, "foto-rahasia.jpg") {
+					t.Fatalf("nama berkas disalin ke prompt retry: %q", part.Text)
+				}
+			}
+		}
+		if n == 2 {
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
+		}
+		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", got)
+	}
+	if fm.calls() != 3 {
+		t.Fatalf("panggilan model %d, mau 3", fm.calls())
+	}
+}
+
 func TestSchemaInvalidFails(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)

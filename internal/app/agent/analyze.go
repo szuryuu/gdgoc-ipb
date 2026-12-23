@@ -153,7 +153,11 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		}
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.log().Warn("pemeriksaan model gagal", "case", caseID, "err", err)
-		a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa diperiksa. Coba periksa ulang nanti.")
+		if errors.Is(err, errRequiredEvidence) {
+			a.failCase(ctx, q, shopID, caseID, "Bukti pembeli tidak bisa dibaca. Coba periksa ulang nanti.")
+		} else {
+			a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa diperiksa. Coba periksa ulang nanti.")
+		}
 		return
 	}
 

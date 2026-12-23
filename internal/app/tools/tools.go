@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"mime"
 	"path"
+	"strings"
 
 	"google.golang.org/genai"
 
@@ -17,8 +18,10 @@ import (
 
 // Result adalah keluaran satu tool: ringkasan teks untuk model, plus (untuk gambar) media yang ikut dikirim.
 type Result struct {
-	Text  string
-	Parts []*genai.FunctionResponsePart
+	Text          string
+	Parts         []*genai.FunctionResponsePart
+	EvidenceLabel string // neutral label successfully opened by this tool
+	Observed      bool   // media was actually attached to the model request
 }
 
 // Tool adalah satu tool baca yang boleh dipanggil model.
@@ -54,12 +57,13 @@ func ForCase(d CaseData) []Tool {
 
 	evidenceOf := func(args map[string]any) (returns.EvidenceFile, []byte, error) {
 		name, _ := args["name"].(string)
+		name = normalizeEvidenceLabel(name)
 		for _, f := range d.BuyerEvidence {
-			if f.Name == name {
-				return f, d.Evidence[name], nil
+			if strings.EqualFold(f.Name, name) {
+				return f, d.Evidence[f.Name], nil
 			}
 		}
-		return returns.EvidenceFile{}, nil, fmt.Errorf("berkas bukti %q tidak ada di daftar bukti kasus ini", name)
+		return returns.EvidenceFile{}, nil, fmt.Errorf("label bukti pembeli tidak dikenal")
 	}
 
 	// Data inti kasus dikembalikan dari memori (orkestrator mengambilnya dari marketplace sebelum loop);
@@ -119,9 +123,14 @@ func ForCase(d CaseData) []Tool {
 				}
 				if f.Type == "video" {
 					if d.OpenVideo == nil {
-						return Result{Text: "Video unboxing pembeli belum tersedia."}, nil
+						return Result{}, fmt.Errorf("video unboxing pembeli tidak tersedia untuk diperiksa")
 					}
-					return d.OpenVideo(ctx, f.Name)
+					result, err := d.OpenVideo(ctx, f.Name)
+					if err != nil {
+						return Result{}, err
+					}
+					result.EvidenceLabel, result.Observed = f.Name, true
+					return result, nil
 				}
 				if f.Type != "image" {
 					return Result{}, fmt.Errorf("jenis bukti %s tidak didukung", f.Type)
@@ -137,7 +146,7 @@ func ForCase(d CaseData) []Tool {
 					mediaType = "image/jpeg"
 				}
 				part := genai.NewFunctionResponsePartFromBytes(data, mediaType)
-				return Result{Text: fmt.Sprintf("Gambar %s dibuka.", f.Name), Parts: []*genai.FunctionResponsePart{part}}, nil
+				return Result{Text: "Gambar bukti pembeli dibuka.", Parts: []*genai.FunctionResponsePart{part}, EvidenceLabel: f.Name, Observed: true}, nil
 			},
 		},
 		{
@@ -149,10 +158,35 @@ func ForCase(d CaseData) []Tool {
 				if d.PackingVideo == "" || d.OpenVideo == nil {
 					return Result{Text: "Video packing belum tersedia."}, nil
 				}
-				return d.OpenVideo(ctx, d.PackingVideo)
+				result, err := d.OpenVideo(ctx, d.PackingVideo)
+				if err != nil {
+					return Result{}, err
+				}
+				result.EvidenceLabel, result.Observed = d.PackingVideo, true
+				return result, nil
 			},
 		},
 	}
+}
+
+func normalizeEvidenceLabel(name string) string {
+	name = strings.TrimSpace(name)
+	if dot := strings.Index(name, ". "); dot > 0 {
+		allDigits := true
+		for _, r := range name[:dot] {
+			if r < '0' || r > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			name = strings.TrimSpace(name[dot+2:])
+		}
+	}
+	if open := strings.LastIndex(name, " ("); open > 0 && strings.HasSuffix(name, ")") {
+		name = strings.TrimSpace(name[:open])
+	}
+	return name
 }
 
 func itemName(d returns.ReturnDetail) string {
