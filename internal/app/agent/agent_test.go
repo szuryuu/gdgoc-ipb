@@ -432,9 +432,123 @@ func TestSchemaInvalidFails(t *testing.T) {
 	if !failed {
 		t.Error("tidak ada langkah failed di trace")
 	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("percobaan gagal memakai kuota bulanan: %d, err=%v", usage.Used, err)
+	}
+}
+
+func TestWorkerRecoversPanicAndMarksCaseFailed(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		panic("panic uji tanpa bukti")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if !h.q.claimAndRun(context.Background()) {
+		t.Fatal("job tidak diklaim")
+	}
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status sesudah panic %s, mau check_failed", got)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("panic memakai kuota bulanan: %d, err=%v", usage.Used, err)
+	}
+}
+
+func TestOrdinaryModelErrorFailsAndRefundsQuota(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return nil, errors.New("model rusak biasa")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.run()
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status sesudah error biasa %s, mau check_failed", got)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("error biasa memakai kuota: %d, err=%v", usage.Used, err)
+	}
+}
+
+func TestTemporary429SchedulesMinuteRetry(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return nil, errors.New("Error 429 per minute")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if !h.q.claimAndRun(context.Background()) {
+		t.Fatal("job tidak diklaim")
+	}
+	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.CheckState != "waiting_quota_minute" || run.Status != "queued" || run.NextAt == nil {
+		t.Fatalf("state retry menit = status=%s state=%s next=%v err=%v", run.Status, run.CheckState, run.NextAt, err)
+	}
+}
+
+func TestDaily429SchedulesJakartaThreePM(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return nil, errors.New("Error 429 quota per day")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if !h.q.claimAndRun(context.Background()) {
+		t.Fatal("job tidak diklaim")
+	}
+	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.CheckState != "waiting_quota_daily" || run.NextAt == nil {
+		t.Fatalf("state retry harian = state=%s next=%v err=%v", run.CheckState, run.NextAt, err)
+	}
+	loc, _ := time.LoadLocation("Asia/Jakarta")
+	if got := run.NextAt.In(loc).Hour(); got != 15 {
+		t.Fatalf("retry harian jam %d WIB, mau 15", got)
+	}
+}
+
+func TestWatchdogFailsAfterFiveMinutes(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if _, err := store.New(h.pool).ClaimRun(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.q.RecoverStuck(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status sesudah watchdog %s, mau check_failed", got)
+	}
+	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.RecoveryAttempts != 1 || run.Status != "failed" {
+		t.Fatalf("run sesudah watchdog = status=%s attempts=%d err=%v", run.Status, run.RecoveryAttempts, err)
+	}
 }
 
 // Batas 8 putaran tool: model yang terus memanggil tool dihentikan dengan langkah gagal.
+func TestStartupMarksInterruptedRunFailed(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if _, err := store.New(h.pool).ClaimRun(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.q.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.getCase("R-01").Status == "check_failed" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("kasus sesudah startup = %s, mau check_failed", h.getCase("R-01").Status)
+}
+
 func TestToolRoundLimit(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
@@ -576,7 +690,7 @@ func TestCacheSharedAcrossShops(t *testing.T) {
 	}
 }
 
-// ANALYZE_ONLY: kasus di luar daftar tetap checking dengan langkah netral "Belum dijadwalkan".
+// ANALYZE_ONLY: kasus di luar daftar menjadi belum dicek dengan langkah netral "Belum dijadwalkan".
 func TestAnalyzeOnly(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
@@ -604,8 +718,8 @@ func TestAnalyzeOnly(t *testing.T) {
 	if !skip {
 		t.Error("R-02 harus punya langkah netral 'Belum dijadwalkan'")
 	}
-	if got := h.getCase("R-02").Status; got != "checking" {
-		t.Errorf("status R-02 %s, mau tetap checking", got)
+	if got := h.getCase("R-02").Status; got != "not_checked" {
+		t.Errorf("status R-02 %s, mau not_checked", got)
 	}
 }
 
@@ -675,12 +789,12 @@ func TestDemoUploadAfterGeminiStartsIsNotRefunded(t *testing.T) {
 	}
 }
 
-func TestMonthlyQuotaFirstRunOnlyAndCacheDoesNotCount(t *testing.T) {
+func TestMonthlyQuotaFirstRunAndRecheckKeepsOneCount(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
 	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
 	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
-		if n == 1 {
+		if n%2 == 1 {
 			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
 		}
 		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas.")), nil
@@ -700,8 +814,8 @@ func TestMonthlyQuotaFirstRunOnlyAndCacheDoesNotCount(t *testing.T) {
 	if err != nil || usage.Used != 1 {
 		t.Fatalf("pemakaian setelah cache = %d, err=%v; tetap mau 1", usage.Used, err)
 	}
-	if fm.calls() != calls {
-		t.Fatalf("cache memanggil model lagi: sebelum=%d sesudah=%d", calls, fm.calls())
+	if fm.calls() <= calls {
+		t.Fatalf("cek ulang tidak memanggil pemeriksa lagi: sebelum=%d sesudah=%d", calls, fm.calls())
 	}
 }
 
@@ -787,7 +901,9 @@ func TestQuotaBackoffThenRetry(t *testing.T) {
 		}
 		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
 	}
-	time.Sleep(10 * time.Millisecond) // lewati next_at (backoff test = 1 ms)
+	if _, err := h.pool.Exec(context.Background(), `UPDATE agent_runs SET next_at = now() WHERE shop_id = 'shop_uji' AND case_id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
 	h.q.claimAndRun(context.Background())
 	if got := h.getCase("R-01").Status; got != "needs_decision" {
 		t.Fatalf("setelah jadwal ulang status %s, mau needs_decision", got)
@@ -908,8 +1024,7 @@ func TestClaimRunOneAtATime(t *testing.T) {
 	}
 }
 
-// RecoverStuck mengembalikan pekerjaan 'running' yang lebih tua dari cutoff ke 'queued',
-// sehingga pemeriksaan yang macet setelah crash bisa dijalankan ulang.
+// RecoverStuck menggagalkan pekerjaan 'running' yang lebih tua dari cutoff.
 func TestRecoverStuckRuns(t *testing.T) {
 	fm := &fakeModel{script: func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
 		return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
@@ -932,19 +1047,16 @@ func TestRecoverStuckRuns(t *testing.T) {
 		t.Errorf("RecoverStuck terlalu agresif: %d dikembalikan, mau 0", n)
 	}
 
-	// RecoverStuck dengan usia 0 (semua yang sudah mulai dianggap macet) memulihkan pekerjaan.
+	// RecoverStuck dengan usia 0 (semua yang sudah mulai dianggap macet) menggagalkan pekerjaan.
 	n, err = h.q.RecoverStuck(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n != 1 {
-		t.Errorf("RecoverStuck: %d dipulihkan, mau 1", n)
+		t.Errorf("RecoverStuck: %d digagalkan, mau 1", n)
 	}
-
-	// Setelah dipulihkan, pekerjaan bisa diklaim dan dijalankan ulang.
-	h.q.claimAndRun(context.Background())
-	if got := h.getCase("R-01").Status; got != "needs_decision" {
-		t.Fatalf("setelah pemulihan status %s, mau needs_decision", got)
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("setelah watchdog status %s, mau check_failed", got)
 	}
 }
 
@@ -1295,9 +1407,8 @@ func TestExplanationWrongAmountDiscarded(t *testing.T) {
 	}
 }
 
-// TestRestartMidAnalysis: kasus checking tanpa run (seperti setelah demo-reset + restart app)
-// diambil oleh Enqueue dan diproses sampai selesai; tidak perlu menunggu ticker 30 detik.
-func TestRestartMidAnalysis(t *testing.T) {
+// Kasus belum dicek tidak otomatis masuk antrean; tombol Cek sekarang memakai jalur eksplisit.
+func TestNotCheckedNeedsExplicitEnqueue(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
 	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
@@ -1310,18 +1421,21 @@ func TestRestartMidAnalysis(t *testing.T) {
 		t.Fatal("run tidak boleh ada sebelum Enqueue")
 	}
 
-	// Enqueue (setara startup enqueueAll): membuat run baru untuk kasus checking tanpa run.
-	h.q.Enqueue(ctx, h.shop)
-
+	if _, err := store.New(h.pool).SetCaseNotChecked(ctx, store.SetCaseNotCheckedParams{ShopID: h.shop, ID: "R-01"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.getCase("R-01").Status; got != "not_checked" {
+		t.Fatalf("status %s, mau not_checked", got)
+	}
+	if err := h.q.EnqueueCase(ctx, h.shop, "R-01"); err != nil {
+		t.Fatalf("enqueue eksplisit: %v", err)
+	}
 	run, err := store.New(h.pool).GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if err != nil {
-		t.Fatalf("run harus dibuat setelah Enqueue: %v", err)
-	}
-	if run.Status != "queued" {
-		t.Fatalf("run.Status %s, mau queued", run.Status)
+	if err != nil || run.Status != "queued" {
+		t.Fatalf("run sesudah Cek sekarang = %s, err=%v; mau queued", run.Status, err)
 	}
 
-	// Setelah Enqueue, kasus bisa diproses normal.
+	// Setelah Cek sekarang, kasus bisa diproses normal.
 	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
 		if n == 1 {
 			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil

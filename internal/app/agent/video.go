@@ -45,7 +45,7 @@ func (a *Analyzer) uploadVideo(ctx context.Context, data []byte, mimeType, neutr
 			return names, "", "", err
 		}
 	}
-	return names, "", "", fmt.Errorf("%w: %v", ErrRetryExhausted, lastErr)
+	return names, "", "", fmt.Errorf("%w: %w", ErrRetryExhausted, lastErr)
 }
 
 func (g *Gemini) UploadVideo(ctx context.Context, r io.Reader, mimeType, neutralName string) (string, string, error) {

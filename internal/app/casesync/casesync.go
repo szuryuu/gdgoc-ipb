@@ -193,8 +193,8 @@ func mapReturn(r returns.Return) mapped {
 	return m
 }
 
-// appStatus memetakan status marketplace ke status antarmuka. Retur baru (REQUESTED) selalu mulai dari
-// "checking": keputusan "needs_decision" baru ada setelah agen menganalisisnya.
+// appStatus memetakan status marketplace ke status antarmuka. Retur baru menunggu
+// persetujuan seller untuk mulai diperiksa; jalur Uji Kasus mengubahnya ke checking secara eksplisit.
 func appStatus(mp string) string {
 	switch mp {
 	case "SELLER_DISPUTE", "JUDGING", "PROCESSING":
@@ -202,7 +202,7 @@ func appStatus(mp string) string {
 	case "ACCEPTED", "AUTO_ACCEPTED", "CLOSED", "CANCELLED":
 		return "done"
 	default:
-		return "checking"
+		return "not_checked"
 	}
 }
 

@@ -12,17 +12,20 @@ import (
 )
 
 type AgentRun struct {
-	ShopID     string
-	CaseID     string
-	Status     string
-	Attempt    int32
-	NextAt     *time.Time
-	InputHash  pgtype.Text
-	Model      pgtype.Text
-	Error      pgtype.Text
-	StartedAt  *time.Time
-	FinishedAt *time.Time
-	CreatedAt  time.Time
+	ShopID           string
+	CaseID           string
+	Status           string
+	Attempt          int32
+	NextAt           *time.Time
+	InputHash        pgtype.Text
+	Model            pgtype.Text
+	Error            pgtype.Text
+	StartedAt        *time.Time
+	FinishedAt       *time.Time
+	CreatedAt        time.Time
+	CheckState       string
+	CheckStep        string
+	RecoveryAttempts int32
 }
 
 type AnalysisCache struct {
@@ -165,6 +168,7 @@ type MockShopState struct {
 	UpdatedAt         time.Time
 	Disputes          json.RawMessage
 	Proofs            json.RawMessage
+	DemoReturns       json.RawMessage
 }
 
 type ModelCall struct {

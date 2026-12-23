@@ -863,7 +863,7 @@ func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, conten
 			return nil, err
 		}
 	}
-	return nil, fmt.Errorf("%w: %v", ErrRetryExhausted, lastErr)
+	return nil, fmt.Errorf("%w: %w", ErrRetryExhausted, lastErr)
 }
 
 func (a *Analyzer) backoffBase() time.Duration {

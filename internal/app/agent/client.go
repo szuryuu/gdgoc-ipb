@@ -77,6 +77,31 @@ func IsRetryableModelError(err error) bool {
 	return strings.Contains(s, "Error 503") || strings.Contains(s, "status 503") || strings.Contains(s, "UNAVAILABLE")
 }
 
+// retryState mengubah gangguan sementara menjadi state seller dan waktu percobaan berikutnya.
+func retryState(now time.Time, err error) (string, time.Time) {
+	text := ""
+	if err != nil {
+		text = strings.ToLower(err.Error())
+	}
+	if strings.Contains(text, "per day") || strings.Contains(text, "perday") || strings.Contains(text, "daily") || strings.Contains(text, "harian") {
+		loc, locErr := time.LoadLocation("Asia/Jakarta")
+		if locErr != nil {
+			return "waiting_quota_daily", now.Add(24 * time.Hour)
+		}
+		local := now.In(loc)
+		next := time.Date(local.Year(), local.Month(), local.Day(), 15, 0, 0, 0, loc)
+		if !local.Before(next) {
+			next = next.Add(24 * time.Hour)
+		}
+		return "waiting_quota_daily", next
+	}
+	d := retryAfter(err)
+	if d < time.Minute {
+		d = time.Minute
+	}
+	return "waiting_quota_minute", now.Add(d)
+}
+
 // retryAfter membaca Retry-After dari detail error Gemini (google.rpc.RetryInfo retryDelay, mis. "22s").
 func retryAfter(err error) time.Duration {
 	var apiErr *genai.APIError
