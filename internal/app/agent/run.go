@@ -309,20 +309,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 	}
 
 	_, err = r.readStep(1, "Ambil daftar bukti pembeli", "returns.get_return_detail",
-		"return_sn "+c.ReturnSn+", bagian bukti", func() error {
-			var list string
-			if len(d.detail.Evidence) == 0 {
-				list = "Pembeli tidak melampirkan berkas bukti."
-			} else {
-				names := make([]string, 0, len(d.detail.Evidence))
-				for _, f := range d.detail.Evidence {
-					names = append(names, f.Name)
-				}
-				list = strings.Join(names, ", ")
-			}
-			_ = list
-			return nil
-		})
+		"return_sn "+c.ReturnSn+", bagian bukti", func() error { return nil })
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +434,6 @@ func isPackingEvidenceName(name string) bool {
 	return name == "packing.mp4" || name == "packing.mov" || strings.HasPrefix(name, "packing-")
 }
 
-// readStep menjalankan langkah baca tahap 1 dengan hasil ringkas dari fn.
 func videoMIME(name string) string {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".mov":
@@ -460,12 +446,7 @@ func videoMIME(name string) string {
 func (r *runner) readStep(stage int, label, toolName, params string, fn func() error) (TraceStep, error) {
 	s := TraceStep{Round: 1, Stage: stage, Step: r.nextStep(stage), Kind: "read",
 		Label: label, Tool: sp(toolName), Params: sp(params)}
-	err := r.doStep(s, func() error {
-		if err := fn(); err != nil {
-			return err
-		}
-		return nil
-	})
+	err := r.doStep(s, fn)
 	return s, err
 }
 

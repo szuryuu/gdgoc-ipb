@@ -138,8 +138,6 @@ func qtyOf(d *caseData) int {
 // failCase menandai pemeriksaan gagal: langkah failed, kasus check_failed, SSE failed.
 func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseID, msg string) {
 	r := a.newRunner(ctx, shopID, caseID, 1)
-	stage := 1
-	_ = stage
 	step := TraceStep{Round: 1, Stage: 1, Step: 1, Kind: "analyze", Status: "failed",
 		Label: "Pemeriksaan berhenti", Result: sp(msg)}
 	now := a.now()
@@ -318,8 +316,6 @@ func normalizeLabel(s string) string {
 	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
 }
 
-func sameLabel(a, b string) bool { return normalizeLabel(a) == normalizeLabel(b) }
-
 // suggestionFromDecision menyusun suggestion CaseSummary dari keputusan dan kalimat pertama penjelasan.
 func suggestionFromDecision(dec rules.Decision, verdictText string) json.RawMessage {
 	reason := verdictText
@@ -457,7 +453,6 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 	v, _ := analysis["verdict"].(map[string]any)
 	title, _ := v["title"].(string)
 	conf, _ := v["confidence"].(string)
-	var opts []rules.Option
 	dec := rules.Decision{Title: title, Confidence: conf}
 	if list, ok := analysis["options"].([]any); ok {
 		for _, raw := range list {
@@ -470,10 +465,8 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 			if rec {
 				dec.Option = key
 			}
-			opts = append(opts, rules.Option{Key: key, Recommended: rec})
 		}
 	}
-	_ = opts
 	return dec
 }
 

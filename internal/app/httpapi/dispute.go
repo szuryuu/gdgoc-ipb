@@ -48,13 +48,6 @@ type disputeApprovalReq struct {
 	Frames   []disputeFrameReq `json:"frames"`
 }
 
-// frameEntry adalah satu entri evidence.frames di cases.analysis.
-type frameEntry struct {
-	T      string `json:"t"`
-	Source string `json:"source"`
-	Media  string `json:"media"`
-}
-
 // findingEntry adalah satu entri findings di cases.analysis.
 type findingEntry struct {
 	Side    string `json:"side"`
