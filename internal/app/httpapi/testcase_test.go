@@ -194,7 +194,7 @@ func TestCreateTestCaseResolvesEveryMockEndpointPerShopBeforeModel(t *testing.T)
 		return `{"option":"partial","text":"Video packing tersedia untuk ditinjau. Menawarkan refund sebagian adalah pilihan yang terukur."}`
 	}}
 	queue := agent.NewQueue(&agent.Analyzer{
-		Pool: pool, Model: model, ModelName: "gemini-palsu", MediaDir: dir,
+		Pool: pool, Model: model, ModelName: "gemini-palsu",
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
 		},
@@ -265,24 +265,43 @@ func TestCreateTestCaseResolvesEveryMockEndpointPerShopBeforeModel(t *testing.T)
 		t.Fatalf("bukti toko lain: err=%v, want HTTP 404", err)
 	}
 
-	if !queue.RunOne(context.Background()) {
+	var stored store.Case
+	var ran bool
+	for i := 0; i < 20; i++ {
+		if !queue.RunOne(context.Background()) {
+			break
+		}
+		ran = true
+		stored, err = store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: shopID, ID: caseID})
+		if err != nil || stored.Status != "checking" {
+			break
+		}
+	}
+	if !ran {
 		t.Fatal("worker tidak menjalankan kasus uji")
 	}
-	if model.calls() == 0 {
-		t.Fatal("model fake tidak dipanggil setelah pengambilan data berhasil")
+	if err != nil {
+		t.Fatalf("baca kasus sesudah worker: status=%q err=%v", stored.Status, err)
 	}
-	stored, err := store.New(pool).GetCase(context.Background(), store.GetCaseParams{ShopID: shopID, ID: caseID})
-	if err != nil || stored.Status == "check_failed" {
-		t.Fatalf("kasus gagal di tahap ambil data: status=%q err=%v", stored.Status, err)
+	if model.calls() == 0 {
+		t.Fatalf("model fake tidak dipanggil setelah pengambilan data berhasil: status=%q", stored.Status)
 	}
 	trace, err := store.New(pool).ListTrace(context.Background(), store.ListTraceParams{ShopID: shopID, CaseID: caseID})
 	if err != nil {
 		t.Fatal(err)
 	}
+	fetchDone := map[string]bool{}
 	for _, step := range trace {
-		if step.Stage == 1 && step.Status == "failed" {
-			t.Fatalf("tahap 1 gagal: %+v", step)
+		switch step.Label {
+		case "Ambil detail retur", "Ambil data pesanan", "Ambil daftar bukti pembeli":
+			if step.Status != "done" {
+				t.Fatalf("langkah pengambilan data gagal: %+v", step)
+			}
+			fetchDone[step.Label] = true
 		}
+	}
+	if len(fetchDone) != 3 {
+		t.Fatalf("langkah pengambilan data tidak lengkap: %+v", trace)
 	}
 }
 
