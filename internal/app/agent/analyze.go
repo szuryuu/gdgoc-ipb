@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/plans"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/events"
+	"clockwork/internal/app/plans"
+	"clockwork/internal/app/rules"
+	"clockwork/internal/app/store"
 )
 
 // marketplaceShop membawa shop_id marketplace untuk membuat klien returns/orders per toko.

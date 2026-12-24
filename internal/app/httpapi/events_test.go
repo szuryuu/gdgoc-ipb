@@ -19,15 +19,15 @@ import (
 
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/agent"
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"clockwork/internal/app/agent"
+	"clockwork/internal/app/events"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
+	"clockwork/internal/testdb"
+	"clockwork/web"
 )
 
 type scriptedModel struct {

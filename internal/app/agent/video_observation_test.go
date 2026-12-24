@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/rules"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/rules"
 )
 
 func checklistAnswer(answer, at, text string) rules.VideoAnswer {

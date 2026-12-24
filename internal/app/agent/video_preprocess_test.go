@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
 )
 
 func TestTranscodeVideoDownscalesAndPreservesDuration(t *testing.T) {

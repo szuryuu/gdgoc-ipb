@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
 )
 
 const (

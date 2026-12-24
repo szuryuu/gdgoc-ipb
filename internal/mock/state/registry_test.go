@@ -16,9 +16,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/mock/state"
-	"returjaga/internal/platform"
-	"returjaga/seed"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/platform"
+	"clockwork/seed"
 )
 
 // newTestDB membuat database sementara yang sudah dimigrasi untuk tes registry.

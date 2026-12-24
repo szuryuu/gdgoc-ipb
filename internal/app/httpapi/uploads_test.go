@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/testdb"
+	"clockwork/web"
 )
 
 const packingOrder = "261209HC4P7R1D"

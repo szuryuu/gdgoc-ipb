@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"returjaga/internal/mock/sign"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/platform"
+	"clockwork/internal/mock/sign"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/platform"
 )
 
 type Config struct {

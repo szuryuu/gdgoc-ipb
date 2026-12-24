@@ -4,15 +4,15 @@ services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_USER: returjaga
+      POSTGRES_USER: clockwork
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env (jalankan make env)}
-      POSTGRES_DB: returjaga
+      POSTGRES_DB: clockwork
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U returjaga -d returjaga"]
+      test: ["CMD-SHELL", "pg_isready -U clockwork -d clockwork"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -24,7 +24,7 @@ services:
       context: .
       dockerfile: deploy/mock.Dockerfile
     environment:
-      DATABASE_URL: postgres://returjaga:${POSTGRES_PASSWORD}@postgres:5432/returjaga?sslmode=disable
+      DATABASE_URL: postgres://clockwork:${POSTGRES_PASSWORD}@postgres:5432/clockwork?sslmode=disable
       MARKETPLACE_PARTNER_ID: ${MARKETPLACE_PARTNER_ID:?isi di .env}
       MARKETPLACE_PARTNER_KEY: ${MARKETPLACE_PARTNER_KEY:?isi di .env}
       DEMO_MODE: ${DEMO_MODE:-false}
@@ -49,7 +49,7 @@ services:
       dockerfile: deploy/app.Dockerfile
     env_file: .env
     environment:
-      DATABASE_URL: postgres://returjaga:${POSTGRES_PASSWORD}@postgres:5432/returjaga?sslmode=disable
+      DATABASE_URL: postgres://clockwork:${POSTGRES_PASSWORD}@postgres:5432/clockwork?sslmode=disable
       MARKETPLACE_BASE_URL: http://mock:8081
       # make demo-warm clears ANALYZE_ONLY so every seeded case is cache-warmed.
       ANALYZE_ONLY: ${ANALYZE_ONLY-}

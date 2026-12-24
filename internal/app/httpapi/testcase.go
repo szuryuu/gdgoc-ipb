@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
 )
 
 const maxUploadBytes = 100 << 20

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/plans"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/plans"
+	"clockwork/internal/app/store"
 )
 
 type currentPlanUsage struct {
