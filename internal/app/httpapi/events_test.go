@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"clockwork/internal/app/orders"
 	"clockwork/internal/app/returns"
 	"clockwork/internal/app/store"
+	"clockwork/internal/platform"
 	"clockwork/internal/testdb"
 	"clockwork/web"
 )
@@ -444,5 +446,53 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 	run, err = store.New(pool).GetRun(context.Background(), store.GetRunParams{ShopID: shopID, CaseID: "R-01"})
 	if err != nil || run.Status != "queued" {
 		t.Fatalf("setelah recheck run: %v %v", run.Status, err)
+	}
+}
+
+// Server berhenti: aliran SSE kasus yang masih terbuka harus selesai, tidak menunggu klien putus.
+func TestCaseEventsEndWhenServerShutsDown(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false) // sinkron
+	if _, err := e.pool.Exec(context.Background(), `UPDATE cases SET status = 'checking' WHERE id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
+
+	stop := make(chan struct{})
+	srv := httptest.NewUnstartedServer(e.h)
+	srv.Config.BaseContext = func(net.Listener) context.Context {
+		return platform.WithShutdownSignal(context.Background(), stop)
+	}
+	srv.Start()
+	defer srv.Close()
+
+	req, _ := http.NewRequest("GET", srv.URL+"/api/cases/R-01/events", nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("SSE: %d", resp.StatusCode)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := io.Copy(io.Discard, resp.Body); done <- err }()
+	select {
+	case err := <-done:
+		t.Fatalf("aliran berakhir sebelum shutdown: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	close(stop)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("aliran harus berakhir bersih: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("aliran SSE tidak selesai saat server berhenti")
 	}
 }
