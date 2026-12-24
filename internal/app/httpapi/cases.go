@@ -17,9 +17,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"returjaga/internal/app/agent"
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/app/rules"
 	"returjaga/internal/app/store"
 	"returjaga/internal/platform"
 )
@@ -35,20 +37,41 @@ type caseSummary struct {
 		Name  string `json:"name"`
 		Price int64  `json:"price"`
 	} `json:"item"`
-	Thumb        *string         `json:"thumb"`
-	Status       string          `json:"status"`
-	DeadlineAt   *string         `json:"deadline_at"`
-	Suggestion   json.RawMessage `json:"suggestion"` // null selama belum dianalisis
-	Outcome      json.RawMessage `json:"outcome"`
-	QuotaBlocked bool            `json:"quota_blocked"`
-	CheckState   string          `json:"check_state,omitempty"`
-	CheckRetryAt *string         `json:"check_retry_at,omitempty"`
+	Thumb         *string         `json:"thumb"`
+	Status        string          `json:"status"`
+	DeadlineAt    *string         `json:"deadline_at"`
+	Suggestion    json.RawMessage `json:"suggestion"` // null selama belum dianalisis
+	Outcome       json.RawMessage `json:"outcome"`
+	QuotaBlocked  bool            `json:"quota_blocked"`
+	CheckState    string          `json:"check_state,omitempty"`
+	CheckRetryAt  *string         `json:"check_retry_at,omitempty"`
+	AnalysisStale bool            `json:"analysis_stale,omitempty"`
+}
+
+func isStaleAnalysis(rulesVersion, promptVersion string) bool {
+	return rulesVersion != "" && (rulesVersion != rules.Version || promptVersion != agent.PromptVersion)
+}
+
+func (s *server) caseAnalysisStale(ctx context.Context, shopID, caseID string) (bool, error) {
+	versions, err := store.New(s.Pool).GetAnalysisVersions(ctx, store.GetAnalysisVersionsParams{ShopID: shopID, CaseID: caseID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return isStaleAnalysis(versions.RulesVersion, versions.PromptVersion), nil
 }
 
 func newCaseSummary(c store.ListCasesRow) caseSummary {
+	stale := c.Status == "needs_decision" && isStaleAnalysis(c.RulesVersion, c.PromptVersion)
 	out := caseSummary{
 		ID: c.ID, ReturnSN: c.ReturnSn, OrderSN: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
 		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked, CheckState: c.CheckState,
+		AnalysisStale: stale,
+	}
+	if stale {
+		out.Suggestion = json.RawMessage("null")
 	}
 	out.Item.Name, out.Item.Price = c.ItemName, c.ItemPrice
 	if c.ThumbUrl.Valid {
@@ -182,17 +205,22 @@ type analysisJSON struct {
 	Findings   json.RawMessage `json:"findings"`
 }
 
-func detailSummary(c store.Case) caseSummary {
-	return newCaseSummary(store.ListCasesRow{
+func detailSummary(c store.Case, analysisStale bool) caseSummary {
+	out := newCaseSummary(store.ListCasesRow{
 		ID: c.ID, ReturnSn: c.ReturnSn, OrderSn: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
 		ItemName: c.ItemName, ItemPrice: c.ItemPrice, ThumbUrl: c.ThumbUrl, DeadlineAt: c.DeadlineAt,
 		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked,
 	})
+	out.AnalysisStale = analysisStale
+	if analysisStale {
+		out.Suggestion = json.RawMessage("null")
+	}
+	return out
 }
 
-func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
+func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bool) caseDetail {
 	d := caseDetail{
-		caseSummary: detailSummary(c),
+		caseSummary: detailSummary(c, analysisStale),
 		Revision:    c.Revision,
 		Buyer:       buyer{Masked: c.BuyerMasked},
 		Verdict:     json.RawMessage("null"),
@@ -359,7 +387,14 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 		s.serverError(w, "baca langkah kasus", err)
 		return
 	}
-	d := newCaseDetail(c, steps)
+	analysisStale := false
+	if versions, versionsErr := store.New(s.Pool).GetAnalysisVersions(ctx, store.GetAnalysisVersionsParams{ShopID: sess.Shop.ID, CaseID: c.ID}); versionsErr == nil {
+		analysisStale = c.Status == "needs_decision" && isStaleAnalysis(versions.RulesVersion, versions.PromptVersion)
+	} else if !errors.Is(versionsErr, pgx.ErrNoRows) {
+		s.serverError(w, "baca versi analisis", versionsErr)
+		return
+	}
+	d := newCaseDetail(c, steps, analysisStale)
 	if run, runErr := store.New(s.Pool).GetRun(ctx, store.GetRunParams{ShopID: sess.Shop.ID, CaseID: c.ID}); runErr == nil {
 		d.CheckState, d.CheckStep = run.CheckState, run.CheckStep
 		if run.NextAt != nil {

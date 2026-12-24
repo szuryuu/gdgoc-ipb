@@ -41,9 +41,11 @@ SELECT c.id, c.return_sn, c.order_sn, c.title, c.reason, c.item_name, c.item_pri
                   AND jsonb_typeof(c.analysis) = 'object'
                   AND c.analysis ? 'verdict' AND c.analysis ? 'options'
              THEN c.suggestion ELSE NULL::jsonb END) AS suggestion,
-       c.outcome, c.quota_blocked, COALESCE(r.check_state, '') AS check_state, r.next_at AS check_retry_at
+       c.outcome, c.quota_blocked, COALESCE(r.check_state, '') AS check_state, r.next_at AS check_retry_at,
+       COALESCE(ac.rules_version, '') AS rules_version, COALESCE(ac.prompt_version, '') AS prompt_version
 FROM cases c
 LEFT JOIN agent_runs r ON r.shop_id = c.shop_id AND r.case_id = c.id
+LEFT JOIN analysis_cache ac ON ac.content_hash = r.input_hash
 WHERE c.shop_id = $1
 ORDER BY c.seq;
 

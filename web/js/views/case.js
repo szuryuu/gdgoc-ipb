@@ -257,7 +257,12 @@ export async function render(ctx, app) {
         <p>${esc(c.check_error || 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.')} Belum ada saran, dan tidak ada yang dikirim ke marketplace.</p>
         <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button></div></div>`;
     } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
-      if (c.status === 'needs_decision' && deadlinePassed(c)) {
+      if (c.status === 'needs_decision' && c.analysis_stale) {
+        right = `<div class="panel yel"><div class="k">Hasil pemeriksaan lama</div>
+          <h2>Periksa ulang sebelum memutuskan</h2>
+          <p>Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.</p>
+          <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button></div></div>${historyList(c)}`;
+      } else if (c.status === 'needs_decision' && deadlinePassed(c)) {
         right = `<div class="panel muted"><div class="k">Waktu habis</div><h2>Retur akan disetujui otomatis</h2>
           <p>Batas waktu respons sudah lewat. Jangan kirim keputusan; sinkron berikutnya akan menampilkan hasil dari marketplace.</p></div>${historyList(c)}`;
       } else {
@@ -330,6 +335,8 @@ export async function render(ctx, app) {
     }));
     const re = $('#recheck') || $('#startCheck');
     if (re) re.addEventListener('click', async () => {
+      const action = re.id === 'recheck' ? 'Periksa ulang' : 'Pemeriksaan';
+      if (!window.confirm(`${action} akan memakai kuota pemeriksa. Lanjutkan?`)) return;
       re.setAttribute('aria-busy', 'true'); re.disabled = true;
       try { await ctx.api.recheck(c.id); load(true); }
       catch (e) { if (!ctx.handleError(e)) { toast(e.message, 'err'); re.disabled = false; re.removeAttribute('aria-busy'); } }
@@ -341,7 +348,7 @@ export async function render(ctx, app) {
     }
 
     // panel bawah
-    if (c.status === 'needs_decision' && !deadlinePassed(c)) {
+    if (c.status === 'needs_decision' && !c.analysis_stale && !deadlinePassed(c)) {
       const countered = c.offer && c.offer.counter;
       const lowConfidence = !countered && c.verdict && c.verdict.confidence === 'low';
       const first = lowConfidence ? null : countered ? (c.suggestion && c.suggestion.option) || 'accept_offer' : (c.options.find(o => o.recommended) || c.options[0] || {}).key;

@@ -328,6 +328,30 @@ func (q *Queries) GetAnalysisCache(ctx context.Context, contentHash string) (Ana
 	return i, err
 }
 
+const getAnalysisVersions = `-- name: GetAnalysisVersions :one
+SELECT ac.rules_version, ac.prompt_version
+FROM agent_runs r
+JOIN analysis_cache ac ON ac.content_hash = r.input_hash
+WHERE r.shop_id = $1 AND r.case_id = $2
+`
+
+type GetAnalysisVersionsParams struct {
+	ShopID string
+	CaseID string
+}
+
+type GetAnalysisVersionsRow struct {
+	RulesVersion  string
+	PromptVersion string
+}
+
+func (q *Queries) GetAnalysisVersions(ctx context.Context, arg GetAnalysisVersionsParams) (GetAnalysisVersionsRow, error) {
+	row := q.db.QueryRow(ctx, getAnalysisVersions, arg.ShopID, arg.CaseID)
+	var i GetAnalysisVersionsRow
+	err := row.Scan(&i.RulesVersion, &i.PromptVersion)
+	return i, err
+}
+
 const getRun = `-- name: GetRun :one
 SELECT shop_id, case_id, status, attempt, next_at, input_hash, model, error, started_at, finished_at, created_at, check_state, check_step, recovery_attempts FROM agent_runs WHERE shop_id = $1 AND case_id = $2
 `

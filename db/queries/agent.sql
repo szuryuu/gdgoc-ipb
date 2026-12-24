@@ -174,6 +174,12 @@ ON CONFLICT (content_hash) DO NOTHING;
 -- name: GetAnalysisCache :one
 SELECT * FROM analysis_cache WHERE content_hash = $1;
 
+-- name: GetAnalysisVersions :one
+SELECT ac.rules_version, ac.prompt_version
+FROM agent_runs r
+JOIN analysis_cache ac ON ac.content_hash = r.input_hash
+WHERE r.shop_id = $1 AND r.case_id = $2;
+
 -- --- menulis hasil pemeriksaan ke kasus ---
 
 -- name: SetCaseAnalysis :exec

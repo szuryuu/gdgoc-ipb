@@ -115,6 +115,13 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.", false)
 		return
 	}
+	if stale, staleErr := s.caseAnalysisStale(ctx, sess.Shop.ID, caseID); staleErr != nil {
+		s.serverError(w, "baca versi analisis", staleErr)
+		return
+	} else if stale {
+		writeError(w, http.StatusConflict, "analysis_stale", "Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.", false)
+		return
+	}
 	if c.Status == "not_checked" || c.Status == "checking" || c.Status == "check_failed" || !validAnalysis(c) {
 		writeError(w, http.StatusConflict, "check_pending", "Tunggu hasil cek bukti.", false)
 		return
@@ -311,6 +318,13 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 		s.serverError(w, "baca kasus", err)
 		return
 	}
+	if stale, staleErr := s.caseAnalysisStale(ctx, sess.Shop.ID, apr.CaseID); staleErr != nil {
+		s.serverError(w, "baca versi analisis", staleErr)
+		return
+	} else if stale {
+		writeError(w, http.StatusConflict, "analysis_stale", "Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.", false)
+		return
+	}
 	if c.DeadlineAt != nil && !now.Before(*c.DeadlineAt) {
 		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.", false)
 		return
@@ -482,7 +496,7 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "sent",
 		"message": sentMessageForOption(row.Option),
-		"case":    newCaseDetail(updatedCase, nil),
+		"case":    newCaseDetail(updatedCase, nil, false),
 	})
 }
 
