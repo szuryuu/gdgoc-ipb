@@ -27,7 +27,7 @@ export async function render(ctx, app) {
         limited=true;
         const message = 'Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.';
         $('#result').innerHTML=`<div class="res err" role="alert">${I('circleAlert')}<div>${esc(message)}</div></div>`;
-        send.disabled=true; send.textContent=message;
+        send.disabled=true;
       } else if(!ctx.handleError(err)) $('#result').innerHTML=`<div class="res err">${I('circleAlert')}<div>${esc(errorText(err).text)}</div></div>`;
     }
     finally { if (!limited) send.disabled=false; }
