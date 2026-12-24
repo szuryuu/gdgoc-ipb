@@ -17,9 +17,12 @@ import (
 	"clockwork/internal/app/returns"
 )
 
+// Sasaran pra-proses: sisi panjang <= 720, 15 fps, durasi sama, dan bitrate di sekitar targetnya. Ukuran relatif
+// terhadap sumber tidak dipakai: bergantung pada encoder dan isi video sumber (libx264 vs libopenh264).
+// Sumbernya testsrc2 (banyak detail), supaya batas bitrate benar-benar tercapai dan teruji.
 func TestTranscodeVideoDownscalesAndPreservesDuration(t *testing.T) {
 	dir := t.TempDir()
-	input := makeSyntheticVideo(t, dir, "source.mp4", "testsrc=size=1920x1080:rate=30:duration=30", "20M")
+	input := makeSyntheticVideo(t, dir, "source.mp4", "testsrc2=size=1920x1080:rate=30:duration=30", "8M")
 	originalInfo := probeVideo(t, input)
 	prepared, err := transcodeVideo(context.Background(), mustReadFile(t, input), "source.mp4", dir)
 	if err != nil {
@@ -42,10 +45,30 @@ func TestTranscodeVideoDownscalesAndPreservesDuration(t *testing.T) {
 	if diff := preparedInfo.duration - originalInfo.duration; diff < -0.1 || diff > 0.1 {
 		t.Fatalf("durasi berubah dari %.3fs menjadi %.3fs", originalInfo.duration, preparedInfo.duration)
 	}
-	if len(prepared) >= len(mustReadFile(t, input))/2 {
-		t.Fatalf("hasil tidak jauh lebih kecil: sebelum=%d sesudah=%d", len(mustReadFile(t, input)), len(prepared))
+	target := targetBitrateKbps(t)
+	kbps := float64(len(prepared)) * 8 / preparedInfo.duration / 1000
+	if limit := target * 1.15; kbps > limit {
+		t.Fatalf("bitrate hasil %.0f kbps > %.0f kbps (target %.0f + 15%%)", kbps, limit, target)
 	}
-	t.Logf("ukuran sintetis sebelum=%d sesudah=%d bytes", len(mustReadFile(t, input)), len(prepared))
+	t.Logf("sumber %d byte; hasil %d byte, %dx%d, %.2f fps, %.1f dtk, %.0f kbps (target %.0f)",
+		len(mustReadFile(t, input)), len(prepared), preparedInfo.width, preparedInfo.height, preparedInfo.fps, preparedInfo.duration, kbps, target)
+}
+
+// targetBitrateKbps membaca -b:v dari perintah yang sungguh dijalankan, jadi tes ikut berubah bila targetnya diubah.
+func targetBitrateKbps(t *testing.T) float64 {
+	t.Helper()
+	args := transcodeArgs("libx264", "in.mp4", "out.mp4")
+	for i, a := range args {
+		if a == "-b:v" && i+1 < len(args) {
+			v, err := strconv.ParseFloat(strings.TrimSuffix(args[i+1], "k"), 64)
+			if err != nil || !strings.HasSuffix(args[i+1], "k") {
+				t.Fatalf("-b:v %q bukan satuan k", args[i+1])
+			}
+			return v
+		}
+	}
+	t.Fatal("transcodeArgs tidak memuat -b:v")
+	return 0
 }
 
 func TestTranscodeVideoAppliesRotation(t *testing.T) {
