@@ -599,16 +599,40 @@ func TestListCasesMarketplaceDown(t *testing.T) {
 		t.Errorf("harus retryable")
 	}
 
-	// sudah pernah sinkron: data lama tetap tampil
-	e2 := newEnv(t, "http")
+	// sudah pernah sinkron: data lama tetap tampil. Antrean hanya sinkron bila sinkron terakhir > 30 dtk, jadi jam
+	// dimajukan supaya jalur gagal benar-benar dilewati (dihitung dari panggilan daftar retur yang dicoba).
+	e2 := newSyncEnv(t)
 	c2 := e2.login(t)
 	if rec := e2.do("GET", "/api/cases", c2, false); rec.Code != 200 {
 		t.Fatal(rec.Body)
 	}
 	e2.mock.Close()
+	attempts := func() int64 { return e2.calls.list.Load() }
+	base := attempts()
+
 	rec = e2.do("GET", "/api/cases", c2, false)
+	if rec.Code != 200 || attempts() != base {
+		t.Fatalf("di bawah 30 dtk antrean tidak menyinkron: %d, percobaan %d", rec.Code, attempts()-base)
+	}
+
+	e2.advance(31 * time.Second)
+	rec = e2.do("GET", "/api/cases", c2, false)
+	if attempts() != base+1 {
+		t.Fatalf("setelah 30 dtk sinkron harus dicoba (dan gagal): %d percobaan", attempts()-base)
+	}
 	if rec.Code != 200 || len(decode(t, rec)["cases"].([]any)) != 8 {
-		t.Errorf("harus menyajikan 8 kasus tersimpan: %d %s", rec.Code, rec.Body)
+		t.Errorf("marketplace mati: harus menyajikan 8 kasus tersimpan: %d %s", rec.Code, rec.Body)
+	}
+
+	// marketplace yang masih mati tidak dihujani percobaan di setiap permintaan, tetapi data lama tetap tampil
+	rec = e2.do("GET", "/api/cases", c2, false)
+	if attempts() != base+1 || rec.Code != 200 || len(decode(t, rec)["cases"].([]any)) != 8 {
+		t.Errorf("masa tunggu setelah gagal: %d, percobaan %d, %s", rec.Code, attempts()-base, rec.Body)
+	}
+	e2.advance(6 * time.Second)
+	rec = e2.do("GET", "/api/cases", c2, false)
+	if attempts() != base+2 || rec.Code != 200 || len(decode(t, rec)["cases"].([]any)) != 8 {
+		t.Errorf("setelah masa tunggu dicoba lagi: %d, percobaan %d, %s", rec.Code, attempts()-base, rec.Body)
 	}
 }
 
