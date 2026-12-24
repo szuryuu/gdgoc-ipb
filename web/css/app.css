@@ -279,6 +279,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .clock strong{font-size:22px;font-weight:700;color:var(--n800)}
 .cpage .clock small{font-size:12px;color:var(--muted)}
 .cpage .clock .badge{margin-top:6px;align-self:flex-start}
+.cpage .clock .b-yel,.cpage .clock .b-blue{color:var(--n800)}
 .cpage .clock:has(strong.lv-kritis){border-color:var(--color-clock-border-late)}
 .cpage .clock:has(strong.lv-kritis) strong{color:var(--redT)}
 .cpage .clock:has(strong.lv-dekat){border-color:var(--color-clock-border-soon)}
@@ -382,7 +383,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .check-progress__step.is-active{color:var(--ink);font-weight:600}
 .check-progress__step-name{min-width:0}
 .check-progress__detail{grid-column:2;color:var(--muted);font-size:var(--text-xs);font-weight:400}
-.check-progress__message{margin:0;padding:10px 12px;border-radius:var(--radius-md);font-size:var(--text-sm);line-height:1.5;background:var(--yelTint);color:var(--yelT)}
+.check-progress__message{margin:0;padding:10px 12px;border-radius:var(--radius-md);font-size:var(--text-sm);line-height:1.5;background:var(--yelTint);color:var(--n800)}
 .check-progress__message--failed{background:var(--redTint);color:var(--redT)}
 .check-progress__actions{display:flex;flex-wrap:wrap;gap:8px}
 .check-progress__actions .btn.pri{background:var(--blueT);border-color:var(--blueT)}

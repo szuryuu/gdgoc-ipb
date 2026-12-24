@@ -164,26 +164,116 @@ export function evidenceCardStatus(side, c, steps) {
   return viewedStatus(side === 'seller' ? 'packing' : 'buyer', c, steps);
 }
 
+function panelTitle(p) {
+  return p.state === 'running'
+    ? (p.currentStep && p.currentStep.label) || 'Menyiapkan pemeriksaan'
+    : p.state === 'waiting' ? 'Menunggu pemeriksa tersedia'
+      : p.state === 'failed' ? (p.currentStep && p.currentStep.label) || 'Pemeriksaan berhenti di tengah jalan'
+        : 'Bukti belum dicek';
+}
+
+function panelEyebrow(state) {
+  return { running: 'Sedang dicek', waiting: 'Pemeriksaan tertunda', failed: 'Pemeriksaan berhenti', idle: 'Belum dicek' }[state];
+}
+
+function panelMessage(c, p) {
+  const retryAt = formatRetryTime(c.check_retry_at);
+  return p.state === 'waiting'
+    ? retryAt ? `Pemeriksa sedang sibuk. Dicoba lagi otomatis sekitar pukul ${retryAt}.` : (c.check_error || 'Pemeriksaan tertunda. Akan dicoba lagi otomatis.')
+    : p.state === 'failed' ? (c.check_error || 'Pemeriksaan tidak berhasil. Coba periksa ulang.') : '';
+}
+
+function updateSegmentNode(node, segment, index, activeIndex) {
+  node.className = `check-progress__seg check-progress__seg--${segment.status}${index === activeIndex ? ' is-active' : ''}`;
+  node.setAttribute('aria-hidden', 'true');
+}
+
+function updateStepNode(node, segment, index, activeIndex) {
+  node.className = `check-progress__step check-progress__step--${segment.status}${index === activeIndex ? ' is-active' : ''}`;
+  node.querySelector('[data-progress-step-name]').textContent = segment.name;
+  const detail = node.querySelector('[data-progress-detail]');
+  if (segment.detail) {
+    if (detail) detail.textContent = segment.detail;
+    else {
+      const el = node.ownerDocument.createElement('span');
+      el.setAttribute('data-progress-detail', '');
+      el.className = 'check-progress__detail';
+      el.textContent = segment.detail;
+      node.append(el);
+    }
+  } else if (detail) detail.remove();
+}
+
+function syncCollection(container, rows, selector, create, update) {
+  let nodes = [...container.querySelectorAll(selector)];
+  while (nodes.length < rows.length) {
+    const node = create(container.ownerDocument);
+    container.append(node);
+    nodes.push(node);
+  }
+  while (nodes.length > rows.length) nodes.pop().remove();
+  rows.forEach((row, i) => update(nodes[i], row, i));
+}
+
+export function patchCheckProgress(root, c, steps = []) {
+  const p = progressSegments(c, steps);
+  root.dataset.checkState = p.state;
+  root.querySelector('.check-progress__eyebrow').textContent = panelEyebrow(p.state);
+  root.querySelector('h2').textContent = panelTitle(p);
+  const tape = root.querySelector('.check-progress__tape');
+  tape.setAttribute('aria-valuenow', String(p.valueNow));
+  tape.setAttribute('aria-valuemax', String(p.segments.length));
+  tape.setAttribute('aria-valuetext', p.valueText);
+  root.querySelector('.check-progress__count').textContent = p.state === 'idle' ? `0/${p.segments.length}` : `${p.activeIndex + 1}/${p.segments.length}`;
+  syncCollection(root.querySelector('.check-progress__segments'), p.segments, '[data-progress-segment]', doc => {
+    const el = doc.createElement('span');
+    el.setAttribute('data-progress-segment', '');
+    return el;
+  }, (node, segment, i) => updateSegmentNode(node, segment, i, p.activeIndex));
+  syncCollection(root.querySelector('.check-progress__steps'), p.segments, '[data-progress-step]', doc => {
+    const li = doc.createElement('li');
+    li.setAttribute('data-progress-step', '');
+    li.innerHTML = '<span class="check-progress__dot" aria-hidden="true"></span><span class="check-progress__step-name" data-progress-step-name></span>';
+    return li;
+  }, (node, segment, i) => updateStepNode(node, segment, i, p.activeIndex));
+
+  const messageText = panelMessage(c, p);
+  let message = root.querySelector('.check-progress__message');
+  if (messageText) {
+    if (!message) {
+      message = root.ownerDocument.createElement('p');
+      const before = root.querySelector('.check-progress__actions') || root.querySelector('.check-progress__note');
+      if (before) before.before(message); else root.append(message);
+    }
+    message.className = `check-progress__message check-progress__message--${p.state}`;
+    message.textContent = messageText;
+    if (p.state === 'failed') message.setAttribute('role', 'alert'); else message.removeAttribute('role');
+  } else if (message) message.remove();
+  return p;
+}
+
+export function patchEvidenceStatuses(root, c, steps = []) {
+  for (const side of ['buyer', 'seller']) {
+    const el = root.querySelector(`[data-evidence-status="${side}"]`);
+    if (!el) continue;
+    el.textContent = evidenceCardStatus(side, c, steps);
+    el.classList.add('capsub--status');
+  }
+}
+
 export function renderCheckProgress(c, steps = []) {
   const p = progressSegments(c, steps);
   const { state } = p;
   const running = state === 'running' && p.startedAt;
-  const title = state === 'running'
-    ? (p.currentStep && p.currentStep.label) || 'Menyiapkan pemeriksaan'
-    : state === 'waiting' ? 'Menunggu pemeriksa tersedia'
-      : state === 'failed' ? (p.currentStep && p.currentStep.label) || 'Pemeriksaan berhenti di tengah jalan'
-        : 'Bukti belum dicek';
-  const eyebrow = { running: 'Sedang dicek', waiting: 'Pemeriksaan tertunda', failed: 'Pemeriksaan berhenti', idle: 'Belum dicek' }[state];
+  const title = panelTitle(p);
+  const eyebrow = panelEyebrow(state);
   const count = state === 'idle' ? `0/${p.segments.length}` : `${p.activeIndex + 1}/${p.segments.length}`;
   const tapeClass = state === 'idle' ? ' check-progress__tape--idle' : '';
-  const segmentHTML = p.segments.map((s, i) => `<span class="check-progress__seg check-progress__seg--${s.status}${i === p.activeIndex ? ' is-active' : ''}" aria-hidden="true"></span>`).join('');
-  const stepsHTML = p.segments.map((s, i) => `<li class="check-progress__step check-progress__step--${s.status}${i === p.activeIndex ? ' is-active' : ''}">
-    <span class="check-progress__dot" aria-hidden="true"></span><span class="check-progress__step-name">${esc(s.name)}</span>${s.detail ? `<span class="check-progress__detail">${esc(s.detail)}</span>` : ''}
+  const segmentHTML = p.segments.map((s, i) => `<span data-progress-segment class="check-progress__seg check-progress__seg--${s.status}${i === p.activeIndex ? ' is-active' : ''}" aria-hidden="true"></span>`).join('');
+  const stepsHTML = p.segments.map((s, i) => `<li data-progress-step class="check-progress__step check-progress__step--${s.status}${i === p.activeIndex ? ' is-active' : ''}">
+    <span class="check-progress__dot" aria-hidden="true"></span><span class="check-progress__step-name" data-progress-step-name>${esc(s.name)}</span>${s.detail ? `<span class="check-progress__detail" data-progress-detail>${esc(s.detail)}</span>` : ''}
   </li>`).join('');
-  const retryAt = formatRetryTime(c.check_retry_at);
-  const msg = state === 'waiting'
-    ? retryAt ? `Pemeriksa sedang sibuk. Dicoba lagi otomatis sekitar pukul ${retryAt}.` : (c.check_error || 'Pemeriksaan tertunda. Akan dicoba lagi otomatis.')
-    : state === 'failed' ? (c.check_error || 'Pemeriksaan tidak berhasil. Coba periksa ulang.') : '';
+  const msg = panelMessage(c, p);
   const action = state === 'failed'
     ? '<button class="btn pri" id="recheck">Periksa ulang</button>'
     : state === 'idle' ? '<button class="btn pri" id="startCheck">Cek sekarang</button>' : '';

@@ -3,7 +3,7 @@ import { createDock } from '../approval.js';
 import { setCases } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { createProses } from './proses.js';
-import { evidenceCardStatus, renderCheckProgress } from '../check-progress.js';
+import { evidenceCardStatus, patchCheckProgress, patchEvidenceStatuses, renderCheckProgress } from '../check-progress.js';
 
 const RESULT = {
   accepted: c => ({ tone: 'neutral', title: 'Retur diterima', text: `${rp(c.outcome.amount)} dikembalikan penuh ke pembeli pada ${fmtDate(c.outcome.at)}.` }),
@@ -59,12 +59,12 @@ function fig(ev, which, c, statusText = '') {
   }
   const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
   const media = ev.media
-    ? (video ? `<video controls preload="metadata" data-evidence="${esc(ev.kind || which)}"><source src="${esc(ev.media)}"></video>` : `<img src="${esc(ev.media)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`)
+    ? (video ? `<video controls preload="metadata" data-evidence="${esc(ev.kind || which)}"><source src="${esc(ev.media)}"></video>` : `<img src="${esc(ev.media)}" data-evidence="${esc(ev.kind || which)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`)
     : `<div class="shot-ph">${I(which === 'seller' ? 'video' : 'info')}<span>${esc(ev.sub)}</span></div>`;
   return `<figure><figcaption><span>${esc(ev.label)}</span><span class="mono">${esc(ev.meta || '')}</span></figcaption>
     <div class="shot${ev.referenced ? ' ref' : ''}">${media}</div>
     <p class="cap">${esc(ev.caption)}</p>
-    <p class="capsub${statusText ? ' capsub--status' : ''}">${esc(statusText || ev.sub)}</p></figure>`;
+    <p class="capsub${statusText ? ' capsub--status' : ''}" data-evidence-status="${esc(which)}">${esc(statusText || ev.sub)}</p></figure>`;
 }
 
 // Lakban garis waktu: satu penanda per frame. Posisi = detik/durasi video; kalau durasi belum
@@ -88,6 +88,29 @@ function layoutMarks() {
     const v = $(`video[data-evidence="${m.dataset.video}"]`);
     if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
     m.style.left = Math.min(100, Math.max(0, t / v.duration * 100)) + '%';
+  });
+}
+
+function mediaSource(el) {
+  if (el.tagName === 'VIDEO') return el.currentSrc || el.querySelector('source')?.src || '';
+  return el.currentSrc || el.src || '';
+}
+
+function mediaKey(el) {
+  return `${el.dataset.evidence || ''}|${el.tagName}|${mediaSource(el)}`;
+}
+
+function captureMedia(root) {
+  const saved = new Map();
+  root.querySelectorAll('video[data-evidence],img[data-evidence]').forEach(el => saved.set(mediaKey(el), el));
+  return saved;
+}
+
+function restoreMedia(root, saved) {
+  if (!saved || !saved.size) return;
+  root.querySelectorAll('video[data-evidence],img[data-evidence]').forEach(el => {
+    const old = saved.get(mediaKey(el));
+    if (old && old !== el) el.replaceWith(old);
   });
 }
 
@@ -162,7 +185,8 @@ export async function render(ctx, app) {
   const id = ctx.params[0].toUpperCase();
   let dock = null, unwatch = null, deadlineTimer = null, pollTimer = null, elapsedTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
   let lastProgressSignature = '';
-  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); clearTimeout(deadlineTimer); clearInterval(pollTimer); clearInterval(elapsedTimer); });
+  let elapsedStartedAt = '';
+  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); stopCheckUpdates(); clearTimeout(deadlineTimer); clearInterval(elapsedTimer); document.removeEventListener('visibilitychange', onVisibilityChange); });
 
   async function loadTrace(c) {
     try { steps = (await ctx.api.getTrace(c.id, c)).steps; traceError = null; }
@@ -193,6 +217,11 @@ export async function render(ctx, app) {
     await loadTrace(c);
     if (!ctx.isCurrent()) return;
     ctx.netOk();
+    if (soft && currentCase && currentCase.status === 'checking' && c.status === 'checking' && !traceError) {
+      currentCase = c;
+      patchProgress(c);
+      return;
+    }
     draw(c);
   }
 
@@ -203,6 +232,12 @@ export async function render(ctx, app) {
     if (ctx.isCurrent() && proses) proses.set(steps);
   }
   let currentCase = null;
+
+  function onVisibilityChange() {
+    if (document.hidden) stopCheckUpdates();
+    else if (currentCase && currentCase.status === 'checking' && !currentCase.quota_blocked) load(true).then(() => startCheckUpdates(currentCase));
+  }
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   function scheduleDeadline(c) {
     clearTimeout(deadlineTimer);
@@ -217,26 +252,77 @@ export async function render(ctx, app) {
     return panel;
   }
 
-  function syncProgress(c, panel) {
-    const mount = $('#checkProgressMount');
-    if (!mount) return;
-    mount.innerHTML = panel.html;
-    const live = mount.querySelector('[data-check-live]');
+  function updateElapsed(panel, restart = false) {
+    const elapsed = panel && panel.querySelector('#checkElapsed');
+    if (!elapsed || !panel.startedAt || panel.state !== 'running') {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+      elapsedStartedAt = '';
+      return;
+    }
+    const tick = () => {
+      const at = Date.parse(panel.startedAt);
+      const seconds = Number.isFinite(at) ? Math.max(0, Math.floor((Date.now() - at) / 1000)) : 0;
+      elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    };
+    if (restart || elapsedStartedAt !== panel.startedAt || !elapsedTimer) {
+      clearInterval(elapsedTimer);
+      elapsedStartedAt = panel.startedAt;
+      elapsedTimer = setInterval(tick, 1000);
+    }
+    tick();
+  }
+
+  function announceProgress(root, panel) {
+    const live = root && root.querySelector('[data-check-live]');
     if (live && panel.signature !== lastProgressSignature) {
       live.textContent = panel.valueText;
       lastProgressSignature = panel.signature;
     }
-    clearInterval(elapsedTimer);
-    const elapsed = $('#checkElapsed');
-    if (elapsed && panel.startedAt && panel.state === 'running') {
-      const tick = () => {
-        const at = Date.parse(panel.startedAt);
-        const seconds = Number.isFinite(at) ? Math.max(0, Math.floor((Date.now() - at) / 1000)) : 0;
-        elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-      };
-      tick();
-      elapsedTimer = setInterval(tick, 1000);
+  }
+
+  function syncProgress(c, panel) {
+    const mount = $('#checkProgressMount');
+    if (!mount) return;
+    mount.innerHTML = panel.html;
+    const root = mount.querySelector('.check-progress');
+    if (!root) return;
+    announceProgress(root, panel);
+    updateElapsed({ ...panel, querySelector: selector => root.querySelector(selector) }, true);
+  }
+
+  function patchProgress(c) {
+    const root = $('#checkProgressMount .check-progress');
+    if (root) {
+      const panel = patchCheckProgress(root, c, steps);
+      announceProgress(root, panel);
+      updateElapsed({ ...panel, querySelector: selector => root.querySelector(selector) });
     }
+    patchEvidenceStatuses(app, c, steps);
+  }
+
+  function stopCheckUpdates() {
+    clearInterval(pollTimer);
+    pollTimer = null;
+    if (unwatch) { unwatch(); unwatch = null; }
+  }
+
+  function startCheckUpdates(c) {
+    if (document.hidden || !(c.status === 'checking' && !c.quota_blocked) || pollTimer || unwatch) return;
+    pollTimer = setInterval(() => load(true), 2500);
+    unwatch = ctx.api.watchCase(c.id, {
+      trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); else if (currentCase && currentCase.status === 'checking') patchProgress(currentCase); },
+      done: async () => {
+        try {
+          const latest = await ctx.api.getCase(c.id);
+          if (latest.status === 'check_failed') toast(latest.check_error || 'Pemeriksaan gagal.', 'err');
+          else if (latest.status === 'needs_decision') toast('Pemeriksaan selesai. Saran sudah siap.');
+        } catch (e) { /* polling berikutnya tetap memuat status kanonis */ }
+        reloadCaseAndList();
+      },
+      failed: f => { if (currentCase) currentCase.check_error = f.message; toast(f.message || 'Pemeriksaan gagal.', 'err'); reloadCaseAndList(); },
+      error: () => toast('Pembaruan otomatis terputus. Muat ulang halaman untuk melihat hasil terbaru.', 'err')
+    });
   }
 
   function bindCheckAction(c) {
@@ -253,7 +339,7 @@ export async function render(ctx, app) {
 
   function draw(c) {
     currentCase = c;
-    if (unwatch) { unwatch(); unwatch = null; }
+    stopCheckUpdates();
     if (!dock) dock = createDock(ctx, {
       onSent: async (res, option) => {
         await loadTrace(res.case);
@@ -324,10 +410,12 @@ export async function render(ctx, app) {
     const prosesBox = showProses && traceError
       ? `<h3 class="sec">Proses</h3>${stateBlock({ icon: 'server', tone: 'err', title: 'Proses belum bisa dimuat', text: 'Datamu tetap aman, dan tidak ada yang berubah di marketplace.',
           actions: `<button class="btn pri" id="traceRetry">Coba lagi</button>` })}` : '';
+    const preservedMedia = captureMedia(app);
     app.innerHTML = `<div class="content">${head(c)}
       <div class="grid"><section class="card evidence" aria-label="Bukti">${left}</section>
       <section class="card decision${progressState ? ' decision--progress' : ''}" aria-label="Keputusan">${right}</section></div>
       <div id="prosesMount">${prosesBox}</div></div>`;
+    restoreMedia(app, preservedMedia);
     if (progressPanel) syncProgress(c, progressPanel);
 
     const tr = $('#traceRetry');
@@ -388,25 +476,8 @@ export async function render(ctx, app) {
 
     scheduleDeadline(c);
 
-    clearInterval(pollTimer);
-    pollTimer = null;
     // Pemeriksaan berjalan: SSE memberi langkah detail, polling membaca state job kanonis.
-    if (c.status === 'checking' && !c.quota_blocked) {
-      pollTimer = setInterval(() => load(true), 2500);
-      unwatch = ctx.api.watchCase(c.id, {
-        trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); else if (progressState) syncProgress(c, decorateProgress(c, renderCheckProgress(c, steps))); },
-        done: async () => {
-          try {
-            const latest = await ctx.api.getCase(c.id);
-            if (latest.status === 'check_failed') toast(latest.check_error || 'Pemeriksaan gagal.', 'err');
-            else if (latest.status === 'needs_decision') toast('Pemeriksaan selesai. Saran sudah siap.');
-          } catch (e) { /* polling berikutnya tetap memuat status kanonis */ }
-          reloadCaseAndList();
-        },
-        failed: f => { c.check_error = f.message; toast(f.message || 'Pemeriksaan gagal.', 'err'); reloadCaseAndList(); },
-        error: () => toast('Pembaruan otomatis terputus. Muat ulang halaman untuk melihat hasil terbaru.', 'err')
-      });
-    }
+    startCheckUpdates(c);
   }
 
   function reloadCaseAndList() {
