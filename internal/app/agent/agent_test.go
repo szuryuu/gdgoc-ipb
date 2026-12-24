@@ -356,11 +356,12 @@ func TestLocalDemoKeepsBuyerAndPackingVideoOwnership(t *testing.T) {
 	}
 }
 
-func TestPackingObservationFeedsComparisonAndRules(t *testing.T) {
+func runPackingFinding(t *testing.T, finding rules.Finding, option, explanation string) store.Case {
+	t.Helper()
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
 	h.a.Video = &fakeVideo{}
-	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{
+	h.seedCase("R-01", "MISSING_ITEM", 89000, "barang kurang", []returns.EvidenceFile{
 		{Name: "buyer.svg", Type: "image"}, {Name: "packing.mp4", Type: "video"},
 	})
 	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
@@ -368,12 +369,9 @@ func TestPackingObservationFeedsComparisonAndRules(t *testing.T) {
 		case 1:
 			return genToolCall("evidence.open_packing_video", nil), nil
 		case 2:
-			return genText(obsJSON(0.9,
-				rules.Finding{Side: "buyer", Text: "bukti pembeli", Source: "foto pembeli 1", Clarity: "high"},
-				rules.Finding{Side: "neutral", Text: "bukti packing", Source: "video packing", Clarity: "high"},
-			)), nil
+			return genText(obsJSON(0.9, finding)), nil
 		default:
-			return genText(explJSON("accept", "Video pembeli dan video packing memperlihatkan bukti yang jelas. Menerima retur ini paling cepat selesai.")), nil
+			return genText(explJSON(option, explanation)), nil
 		}
 	}
 	h.run()
@@ -381,25 +379,67 @@ func TestPackingObservationFeedsComparisonAndRules(t *testing.T) {
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s, mau needs_decision", c.Status)
 	}
+	return c
+}
+
+func packingDecision(t *testing.T, c store.Case) (string, string, bool) {
+	t.Helper()
 	var analysis struct {
-		Comparison map[string]any `json:"comparison"`
-		Verdict    struct {
-			Facts []struct {
-				Value string `json:"value"`
-				Label string `json:"label"`
-			} `json:"facts"`
+		Findings []rules.Finding `json:"findings"`
+		Verdict  struct {
+			Option string `json:"option"`
 		} `json:"verdict"`
+		Options []struct {
+			Key string `json:"key"`
+		} `json:"options"`
 	}
 	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
 		t.Fatal(err)
 	}
-	if analysis.Comparison["Label"] != "Sedang dicek" {
-		t.Fatalf("comparison = %v, want video comparison", analysis.Comparison)
-	}
-	for _, fact := range analysis.Verdict.Facts {
-		if fact.Label == "bukti kamu" && fact.Value == "Tidak ada" {
-			t.Fatal("packing observation tidak masuk strength seller")
+	side := ""
+	for _, finding := range analysis.Findings {
+		if strings.Contains(strings.ToLower(finding.Source), "packing") {
+			side = finding.Side
+			break
 		}
+	}
+	hasDispute := false
+	for _, option := range analysis.Options {
+		if option.Key == "dispute" {
+			hasDispute = true
+			break
+		}
+	}
+	return side, analysis.Verdict.Option, hasDispute
+}
+
+func TestPackingIntactFindingSupportsBanding(t *testing.T) {
+	c := runPackingFinding(t,
+		rules.Finding{Side: "seller", Text: "Semua barang terlihat utuh dan lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"},
+		"dispute", "Video packing memperlihatkan barang utuh dan lengkap sebelum paket ditutup. Banding layak diajukan.")
+	side, option, hasDispute := packingDecision(t, c)
+	if side != "seller" || option != "dispute" || !hasDispute {
+		t.Fatalf("packing utuh: side=%q option=%q hasDispute=%t", side, option, hasDispute)
+	}
+}
+
+func TestPackingPreShippingDamageSupportsBuyer(t *testing.T) {
+	c := runPackingFinding(t,
+		rules.Finding{Side: "buyer", Text: "Barang sudah sobek sebelum dikirim.", Source: "video packing", Clarity: "high"},
+		"partial", "Video packing memperlihatkan barang sudah sobek sebelum dikirim. Menawarkan refund sebagian lebih sesuai.")
+	side, option, hasDispute := packingDecision(t, c)
+	if side != "buyer" || option == "dispute" || hasDispute {
+		t.Fatalf("packing rusak sebelum kirim: side=%q option=%q hasDispute=%t", side, option, hasDispute)
+	}
+}
+
+func TestPackingWithoutVisibleContentsStaysNeutral(t *testing.T) {
+	c := runPackingFinding(t,
+		rules.Finding{Side: "neutral", Text: "Isi barang tidak terlihat dari video.", Source: "video packing", Clarity: "high"},
+		"partial", "Video packing tidak memperlihatkan isi barang. Menawarkan refund sebagian lebih terukur.")
+	side, option, hasDispute := packingDecision(t, c)
+	if side != "neutral" || option == "dispute" || hasDispute {
+		t.Fatalf("packing tanpa isi terlihat: side=%q option=%q hasDispute=%t", side, option, hasDispute)
 	}
 }
 

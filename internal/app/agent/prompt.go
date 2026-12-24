@@ -14,7 +14,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v9"
+const PromptVersion = "prompt-v10"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ` + brand.ProductName + ` yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -33,7 +33,8 @@ BAHASA TEMUAN:
 - Bahasa Indonesia, faktual, tidak menuduh ("pembeli berbohong" dilarang).
 - Tanpa kata "agen" atau "AI", tanpa "pasti", tanpa "dijamin".
 - side: "buyer" bila menguatkan klaim pembeli, "seller" bila menguatkan posisi penjual, "neutral" bila netral.
-- Video packing yang berhasil dibuka adalah bukti kamu: temuan yang bersumber dari video itu harus memakai side "seller".
+- Tentukan side temuan dari ISI video packing, bukan dari sumbernya saja: jika barang terlihat utuh/lengkap sebelum paket ditutup, pakai side "seller"; jika barang terlihat rusak atau kurang sebelum dikirim, pakai side "buyer"; jika barang atau isinya tidak terlihat, pakai side "neutral".
+- Contoh: "video packing memperlihatkan semua barang utuh sebelum paket ditutup" adalah side "seller"; "video packing memperlihatkan barang sudah sobek sebelum dikirim" adalah side "buyer"; "video packing hanya memperlihatkan paket dari luar" adalah side "neutral".
 - Video packing yang TIDAK tersedia adalah fakta netral, bukan bukti yang menguatkan sisi mana pun: beri side "neutral".
 - clarity: "high" bila terlihat jelas, "medium" cukup jelas, "low" kurang jelas.
 - confidence 0-1: keyakinanmu pada keseluruhan pembacaan bukti.`

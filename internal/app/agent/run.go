@@ -666,7 +666,6 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			}
 			if perr == nil {
 				translateObservationEvidence(&obs, d.labelEvidence, d.evidenceLabels, buyerFiles, knownFiles)
-				enforcePackingOwnership(&obs, d)
 				if missingRequiredBuyerEvidence(d) {
 					analyzeStep.Status = "failed"
 					analyzeStep.Result = sp("Bukti pembeli tidak berhasil diamati; pemeriksaan dihentikan.")
@@ -791,17 +790,6 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			frParts = append(frParts, &genai.Part{Text: "Hasil tool tidak akan berubah bila dipanggil lagi dengan parameter yang sama. Jangan ulangi panggilan; sekarang jawab dengan JSON temuan sesuai skema."})
 		}
 		contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: frParts})
-	}
-}
-
-func enforcePackingOwnership(obs *rules.Observation, d *caseData) {
-	if d.packingVideo == "" || !d.observedEvidence[d.packingVideo] {
-		return
-	}
-	for i := range obs.Findings {
-		if strings.Contains(strings.ToLower(obs.Findings[i].Source), "packing") {
-			obs.Findings[i].Side = "seller"
-		}
 	}
 }
 
