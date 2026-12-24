@@ -33,6 +33,7 @@ BAHASA TEMUAN:
 - Bahasa Indonesia, faktual, tidak menuduh ("pembeli berbohong" dilarang).
 - Tanpa kata "agen" atau "AI", tanpa "pasti", tanpa "dijamin".
 - side: "buyer" bila menguatkan klaim pembeli, "seller" bila menguatkan posisi penjual, "neutral" bila netral.
+- Video packing yang berhasil dibuka adalah bukti kamu: temuan yang bersumber dari video itu harus memakai side "seller".
 - Video packing yang TIDAK tersedia adalah fakta netral, bukan bukti yang menguatkan sisi mana pun: beri side "neutral".
 - clarity: "high" bila terlihat jelas, "medium" cukup jelas, "low" kurang jelas.
 - confidence 0-1: keyakinanmu pada keseluruhan pembacaan bukti.`

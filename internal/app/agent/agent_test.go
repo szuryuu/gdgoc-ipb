@@ -356,6 +356,53 @@ func TestLocalDemoKeepsBuyerAndPackingVideoOwnership(t *testing.T) {
 	}
 }
 
+func TestPackingObservationFeedsComparisonAndRules(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.a.Video = &fakeVideo{}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{
+		{Name: "buyer.svg", Type: "image"}, {Name: "packing.mp4", Type: "video"},
+	})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil), nil
+		case 2:
+			return genText(obsJSON(0.9,
+				rules.Finding{Side: "buyer", Text: "bukti pembeli", Source: "foto pembeli 1", Clarity: "high"},
+				rules.Finding{Side: "neutral", Text: "bukti packing", Source: "video packing", Clarity: "high"},
+			)), nil
+		default:
+			return genText(explJSON("accept", "Video pembeli dan video packing memperlihatkan bukti yang jelas. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	c := h.getCase("R-01")
+	if c.Status != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", c.Status)
+	}
+	var analysis struct {
+		Comparison map[string]any `json:"comparison"`
+		Verdict    struct {
+			Facts []struct {
+				Value string `json:"value"`
+				Label string `json:"label"`
+			} `json:"facts"`
+		} `json:"verdict"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	if analysis.Comparison["label"] != "Sedang dicek" {
+		t.Fatalf("comparison = %v, want video comparison", analysis.Comparison)
+	}
+	for _, fact := range analysis.Verdict.Facts {
+		if fact.Label == "bukti kamu" && fact.Value == "Tidak ada" {
+			t.Fatal("packing observation tidak masuk strength seller")
+		}
+	}
+}
+
 func TestPackingEvidenceNameIsNotBuyerVideo(t *testing.T) {
 	for _, name := range []string{"packing.mp4", "packing.mov", "packing-video.mp4"} {
 		if !isPackingEvidenceName(name) {
