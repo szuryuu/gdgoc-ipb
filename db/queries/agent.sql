@@ -48,6 +48,10 @@ WHERE shop_id = $1 AND case_id = $2;
 UPDATE agent_runs SET status = 'queued', attempt = attempt + 1, next_at = $3, error = $4
 WHERE shop_id = $1 AND case_id = $2;
 
+-- name: DelayRunAtAttempt :exec
+UPDATE agent_runs SET status = 'delayed', attempt = $3, next_at = $4, error = $5
+WHERE shop_id = $1 AND case_id = $2;
+
 -- name: BlockRunForQuota :exec
 UPDATE agent_runs SET status = 'delayed',
     next_at = ((date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') + interval '1 month') AT TIME ZONE 'Asia/Jakarta'),

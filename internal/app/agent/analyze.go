@@ -76,7 +76,8 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	if c.DemoUploadGeminiStarted {
 		d.geminiFileSent = true
 	}
-	// Gemini Files are evidence copies, never retained after this single case run.
+	// Gemini Files and preprocessing derivatives are evidence copies, never retained after this single case run.
+	defer a.cleanupVideoWork(d, caseID)
 	defer func() {
 		for _, name := range d.videoFiles {
 			if a.Video != nil {
@@ -144,11 +145,18 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	a.setRunState(ctx, q, shopID, caseID, "running", "matching", nil, "")
 	obs, err := a.observe(r, d, mp)
 	if err != nil {
+		if errors.Is(err, ErrRetryLimit) {
+			if !d.geminiFileSent {
+				a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved)
+			}
+			a.failCase(ctx, q, shopID, caseID, busyFailureMessage())
+			return
+		}
 		if errors.Is(err, ErrQuotaExhausted) {
 			if !d.geminiFileSent {
 				a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved)
 			}
-			a.delayCase(ctx, r, q, err, "Kuota model penuh. Dicoba lagi otomatis.")
+			a.delayCase(ctx, r, q, err, "Pemeriksaan sementara tertunda.")
 			return
 		}
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
@@ -172,9 +180,13 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 
 	verdictText, err := a.explain(r, d, obs, dec)
 	if err != nil {
-		if errors.Is(err, ErrRetryExhausted) {
+		if errors.Is(err, ErrRetryLimit) {
 			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
-			a.delayCase(ctx, r, q, err, "Layanan pemeriksaan sementara tidak tersedia. Dicoba lagi otomatis.")
+			a.failCase(ctx, q, shopID, caseID, busyFailureMessage())
+			return
+		}
+		if errors.Is(err, ErrRetryExhausted) {
+			a.delayCase(ctx, r, q, err, "Pemeriksaan sementara tertunda.")
 			return
 		}
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
@@ -217,6 +229,11 @@ func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseI
 		ctx = persist
 		q = store.New(a.Pool)
 	}
+	// Release before terminal writes so a database error in trace/case persistence
+	// cannot leave a monthly reservation stuck after any terminal failure path.
+	if _, err := q.ReleaseMonthlyCheck(ctx, store.ReleaseMonthlyCheckParams{ShopID: shopID, CaseID: caseID}); err != nil {
+		a.log().Warn("lepaskan kuota pemeriksaan gagal", "case", caseID, "err", err)
+	}
 	r := a.newRunner(ctx, shopID, caseID, 1)
 	step := TraceStep{Round: 1, Stage: 1, Step: 1, Kind: "analyze", Status: "failed",
 		Label: "Pemeriksaan berhenti", Result: sp(msg)}
@@ -229,24 +246,47 @@ func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseI
 		Analysis: json.RawMessage("null"), CheckError: pgtext(msg),
 	})
 	_ = q.FailRun(ctx, store.FailRunParams{ShopID: shopID, CaseID: caseID, Error: pgtext(msg)})
-	_, _ = q.ReleaseMonthlyCheck(ctx, store.ReleaseMonthlyCheckParams{ShopID: shopID, CaseID: caseID})
 	r.publish(events.Event{Type: "failed", Data: map[string]any{"index": 1, "message": msg}})
 	a.log().Warn("pemeriksaan gagal", "case", caseID, "pesan", msg)
 }
 
-// delayCase menjadwalkan ulang gangguan sementara tanpa mengubah kasus menjadi gagal.
-func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, cause error, msg string) {
-	state, next := retryState(a.now(), cause)
-	_ = q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext("Menunggu kuota pemeriksa")})
+// delayCase menjadwalkan ulang gangguan sementara tanpa menahan worker atau watchdog.
+func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, cause error, _ string) {
+	now := a.now()
+	state, next := retryState(now, cause)
+	used, daily, hasRetryInfo := retryErrorInfo(cause)
+	if !hasRetryInfo {
+		daily = isDailyQuotaError(cause)
+		used = retryCount(r)
+	}
+	if !daily {
+		backoffStep := (used - 1) / 2
+		if backoffStep < 0 {
+			backoffStep = 0
+		}
+		delay := quotaDelay(backoffStep, a.backoffBase())
+		if retry := retryAfter(cause); retry > delay {
+			delay = retry
+		}
+		next = now.Add(delay)
+	}
+	message := "Menunggu kuota pemeriksa"
+	if !daily {
+		message = busyRetryMessage(next)
+	}
 	step := TraceStep{Round: 1, Stage: 2, Step: r.nextStep(2), Kind: "wait", Status: "queued",
-		Label: "Pemeriksaan tertunda, dicoba lagi otomatis", Result: sp(msg)}
+		Label: "Pemeriksaan tertunda, dicoba lagi otomatis", Result: sp(message)}
 	_ = r.step(step)
-	if err := q.DelayRun(ctx, store.DelayRunParams{ShopID: r.shopID, CaseID: r.caseID, NextAt: timePtr(next), Error: pgtext(msg)}); err != nil {
+	retries := used
+	if err := q.DelayRunAtAttempt(ctx, store.DelayRunAtAttemptParams{
+		ShopID: r.shopID, CaseID: r.caseID, Attempt: int32(retries), NextAt: timePtr(next), Error: pgtext(message),
+	}); err != nil {
 		a.log().Error("jadwal ulang gagal", "case", r.caseID, "err", err)
 	}
+	_ = q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext(message)})
 	_ = q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: r.shopID, CaseID: r.caseID,
-		CheckState: state, CheckStep: "matching", NextAt: timePtr(next), Error: pgtext(msg)})
-	a.log().Warn("pemeriksaan tertunda", "case", r.caseID, "pesan", msg, "jadwal_ulang", next)
+		CheckState: state, CheckStep: "matching", NextAt: timePtr(next), Error: pgtext(message)})
+	a.log().Warn("pemeriksaan tertunda", "case", r.caseID, "pesan", message, "jadwal_ulang", next)
 }
 
 func (a *Analyzer) setRunState(ctx context.Context, q *store.Queries, shopID, caseID, state, step string, next *time.Time, errText string) {
