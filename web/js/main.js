@@ -11,10 +11,12 @@ import * as loginView from './views/login.js';
 import * as connectView from './views/connect.js';
 import * as telegramView from './views/telegram.js';
 import * as notFoundView from './views/notfound.js';
-import * as conditionsView from './views/conditions.js';
 import * as pricingView from './views/pricing.js';
 import { PRODUCT_NAME } from './brand.js';
 import { autoStartIfNeeded } from './onboarding.js';
+
+// Daftar kondisi uji hanya ada di mode fixture; produksi tidak mengunduhnya.
+const conditionsView = api.mode === 'fixture' ? await import('./views/conditions.js') : null;
 
 // layout: app = header + footer, focus = tanpa header (onboarding), auth = halaman masuk
 // capability: nama fitur di store.caps; kalau false, tampilkan halaman "Segera hadir".
