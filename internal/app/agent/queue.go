@@ -110,7 +110,7 @@ func (q *Queue) claimAndRun(ctx context.Context) (ran bool) {
 	default:
 		// Konkurensi penuh: kembalikan ke antrean, jalankan nanti. RunCase hanya boleh berjalan
 		// dalam batas GEMINI_MAX_CONCURRENCY supaya RPM model tidak terlampaui.
-		_ = store.New(q.Pool).DelayRun(ctx, store.DelayRunParams{ShopID: row.ShopID, CaseID: row.CaseID, NextAt: timePtr(q.now().Add(3 * time.Second))})
+		q.warnIf("kembalikan kasus ke antrean", row.CaseID, store.New(q.Pool).DelayRun(ctx, store.DelayRunParams{ShopID: row.ShopID, CaseID: row.CaseID, NextAt: timePtr(q.now().Add(3 * time.Second))}))
 		return true
 	}
 	defer func() { <-q.sem }()
@@ -130,7 +130,9 @@ func (q *Queue) claimAndRun(ctx context.Context) (ran bool) {
 // kasus biasa di luar daftar tetap not_checked; kasus Uji Kasus selalu boleh diperiksa.
 func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 	s := store.New(q.Pool)
-	_, _ = s.ReleaseQuotaBlockedCases(ctx, shopID)
+	if _, err := s.ReleaseQuotaBlockedCases(ctx, shopID); err != nil && !errors.Is(err, context.Canceled) {
+		q.log().Warn("lepas kasus yang menunggu kuota", "shop", shopID, "err", err)
+	}
 	rows, err := s.ListCheckingCases(ctx, shopID)
 	if err != nil {
 		q.log().Warn("daftar kasus checking", "err", err)
