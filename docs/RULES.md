@@ -41,14 +41,15 @@ Before the table: empty findings → the check **fails** (`check_failed`), there
 ### Video observation rules
 
 - The unboxing video is always buyer evidence and the packing video is always seller evidence; the server determines ownership from the upload type, not the model.
-- `observe_video` answers a fixed checklist for each opened video. Every answer is `ya`, `tidak`, or `tidak terlihat`, with a timestamp when visible and a short finding. Code validates timestamps against the measured video duration.
+- `observe_video` answers a fixed checklist for each opened video as `video.checklist` items with only `{id, jawaban, detik}`. Every answer is `ya`, `tidak`, or `tidak terlihat`; `detik` is a number or `null`, and code validates it against the measured video duration.
+- Free-form evidence sentences stay in the separate `findings` field, as in prompt-v10. Code validates each checklist item independently, so a partial checklist never discards valid free-form findings; rules count those findings normally.
 - Code maps checklist answers to sides: packing that shows the item intact through an uncut recording and sealed at the end supports **seller**; packing that shows damage or shortage before shipment supports **buyer**; an unseen condition stays **neutral**.
 - In unboxing, a cutting tool touching the contents with damage aligned to its path supports **seller**; a package that was already damaged/unsealed at the start supports **buyer**. All `tidak terlihat` answers remain neutral and do not create a claim.
-- If the checklist is incomplete, the model gets one follow-up. A second incomplete response produces neutral findings only.
+- Every buyer video that was opened must have its own source-labelled finding; the prompt gives separate checklist ids when there is more than one buyer video. If both the checklist and free-form findings are empty or invalid, the model gets one follow-up and the second failure produces neutral findings only.
 - R14 uses only the buyer video observation: a complete visible item makes it a **dispute** candidate with `low` confidence (yellow), not an automatic decision.
 - R15 uses a buyer video that shows damage **and** the absence of a packing video; the result is `accept` with `low` confidence.
 - Compare the label number only when it is fully visible. A complete number that differs from the order number is a neutral finding for frame review; a partially visible/unreadable number is also neutral and is not compared as a mismatch.
-- `low` confidence means a yellow result that **needs your decision** — including every case without seller evidence (a packing video).
+- `low` confidence means a yellow result that **needs your decision** — including every case without seller evidence (a packing video). The case detail links to `#/unggah?order={order_sn}` so the seller can add packing evidence for a later recheck.
 
 ## Calculations (always by code)
 

@@ -3,6 +3,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 )
@@ -66,13 +67,45 @@ type UnboxingChecklist struct {
 	KerusakanSejalur   VideoAnswer     `json:"kerusakan_sejalur"`
 }
 
+type VideoChecklistAnswer struct {
+	ID      string   `json:"id"`
+	Jawaban string   `json:"jawaban"`
+	Detik   *float64 `json:"detik"`
+}
+
+// UnmarshalJSON keeps one malformed checklist answer from discarding findings
+// that are still usable. normalizeVideoChecklist turns the malformed answer neutral.
+func (a *VideoChecklistAnswer) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		ID      string          `json:"id"`
+		Jawaban string          `json:"jawaban"`
+		Detik   json.RawMessage `json:"detik"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	a.ID, a.Jawaban, a.Detik = raw.ID, raw.Jawaban, nil
+	if len(raw.Detik) == 0 || string(raw.Detik) == "null" {
+		return nil
+	}
+	var seconds float64
+	if err := json.Unmarshal(raw.Detik, &seconds); err != nil {
+		a.Jawaban = "__invalid__"
+		return nil
+	}
+	a.Detik = &seconds
+	return nil
+}
+
 type VideoObservation struct {
-	Packing  *PackingChecklist  `json:"packing,omitempty"`
-	Unboxing *UnboxingChecklist `json:"unboxing,omitempty"`
+	Checklist         []VideoChecklistAnswer `json:"checklist,omitempty"`
+	ChecklistValidity map[string]bool        `json:"-"`
 
 	// Legacy fields remain readable for old cached analyses and API fixtures. New
-	// observe_video responses use the checklist fields above.
-	Barang    []VideoItem `json:"barang,omitempty"`
+	// observe_video responses use the checklist field above.
+	Packing   *PackingChecklist  `json:"packing,omitempty"`
+	Unboxing  *UnboxingChecklist `json:"unboxing,omitempty"`
+	Barang    []VideoItem        `json:"barang,omitempty"`
 	SegelAwal struct {
 		MulaiTertutup string  `json:"video_mulai_dari_paket_tertutup"`
 		Detik         *string `json:"detik_untuk_diperiksa"`
@@ -81,6 +114,43 @@ type VideoObservation struct {
 		Teks  *string `json:"teks"`
 		Detik *string `json:"detik"`
 	} `json:"nomor_di_label,omitempty"`
+}
+
+// UnmarshalJSON skips malformed checklist entries while retaining legacy video
+// fields and the observation findings around them.
+func (v *VideoObservation) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Checklist json.RawMessage    `json:"checklist"`
+		Packing   *PackingChecklist  `json:"packing"`
+		Unboxing  *UnboxingChecklist `json:"unboxing"`
+		Barang    []VideoItem        `json:"barang"`
+		SegelAwal struct {
+			MulaiTertutup string  `json:"video_mulai_dari_paket_tertutup"`
+			Detik         *string `json:"detik_untuk_diperiksa"`
+		} `json:"segel_awal"`
+		NomorLabel struct {
+			Teks  *string `json:"teks"`
+			Detik *string `json:"detik"`
+		} `json:"nomor_di_label"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*v = VideoObservation{Packing: raw.Packing, Unboxing: raw.Unboxing, Barang: raw.Barang, SegelAwal: raw.SegelAwal, NomorLabel: raw.NomorLabel}
+	if len(raw.Checklist) == 0 || string(raw.Checklist) == "null" {
+		return nil
+	}
+	var items []json.RawMessage
+	if json.Unmarshal(raw.Checklist, &items) != nil {
+		return nil
+	}
+	for _, item := range items {
+		var answer VideoChecklistAnswer
+		if json.Unmarshal(item, &answer) == nil {
+			v.Checklist = append(v.Checklist, answer)
+		}
+	}
+	return nil
 }
 
 // Observation is the model's observation. Confidence is deliberately not a decision input.

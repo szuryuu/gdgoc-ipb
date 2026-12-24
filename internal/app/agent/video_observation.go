@@ -3,73 +3,232 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"returjaga/internal/app/rules"
 )
 
-func sanitizeVideoChecklistText(obs *rules.Observation) {
+const (
+	packingVisibleID = "packing_barang_terlihat"
+	packingIntactID  = "packing_kondisi_utuh"
+	packingChainID   = "packing_satu_rekaman"
+	packingSealID    = "packing_tersegel_akhir"
+
+	unboxingSealID    = "unboxing_tersegel_awal"
+	unboxingToolID    = "unboxing_alat_pembuka"
+	unboxingTouchID   = "unboxing_alat_menyentuh_isi"
+	unboxingDamageID  = "unboxing_kerusakan_pertama"
+	unboxingAlignedID = "unboxing_kerusakan_sejalur"
+)
+
+var checklistIDs = map[string]bool{
+	packingVisibleID: true, packingIntactID: true, packingChainID: true, packingSealID: true,
+	unboxingSealID: true, unboxingToolID: true, unboxingTouchID: true, unboxingDamageID: true, unboxingAlignedID: true,
+}
+
+var packingChecklistIDs = []string{packingVisibleID, packingIntactID, packingChainID, packingSealID}
+var unboxingChecklistIDs = []string{unboxingSealID, unboxingToolID, unboxingTouchID, unboxingDamageID, unboxingAlignedID}
+
+func unboxingChecklistIDsFor(index int) []string {
+	if index <= 1 {
+		return append([]string{}, unboxingChecklistIDs...)
+	}
+	ids := make([]string, 0, len(unboxingChecklistIDs))
+	for _, id := range unboxingChecklistIDs {
+		ids = append(ids, fmt.Sprintf("unboxing_%d_%s", index, strings.TrimPrefix(id, "unboxing_")))
+	}
+	return ids
+}
+
+func canonicalChecklistID(id string) (string, int, bool) {
+	id = strings.TrimSpace(id)
+	if checklistIDs[id] {
+		if strings.HasPrefix(id, "unboxing_") {
+			return id, 1, true
+		}
+		return id, 0, true
+	}
+	if !strings.HasPrefix(id, "unboxing_") {
+		return "", 0, false
+	}
+	rest := strings.TrimPrefix(id, "unboxing_")
+	parts := strings.SplitN(rest, "_", 2)
+	if len(parts) != 2 {
+		return "", 0, false
+	}
+	index, err := strconv.Atoi(parts[0])
+	if err != nil || index < 2 {
+		return "", 0, false
+	}
+	canonical := "unboxing_" + parts[1]
+	if !checklistIDs[canonical] {
+		return "", 0, false
+	}
+	return canonical, index, true
+}
+
+func isChecklistID(id string) bool {
+	_, _, ok := canonicalChecklistID(id)
+	return ok
+}
+
+func hasRecognizedChecklist(obs rules.Observation) bool {
+	if obs.Video == nil {
+		return false
+	}
+	for _, answer := range obs.Video.Checklist {
+		if isChecklistID(strings.TrimSpace(answer.ID)) {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeVideoChecklist(obs *rules.Observation) {
 	if obs == nil || obs.Video == nil {
 		return
 	}
-	clean := func(answer *rules.VideoAnswer) {
-		answer.Temuan = truncateFindingText(sanitizeText(answer.Temuan))
+	if len(obs.Video.Checklist) == 0 {
+		obs.Video.Checklist = legacyChecklist(obs.Video)
 	}
-	if p := obs.Video.Packing; p != nil {
-		clean(&p.BarangTerlihatSebelumDimasukkan)
-		clean(&p.KondisiUtuh)
-		clean(&p.SatuRekamanTanpaPotongan)
-		clean(&p.KardusTersegelAkhir)
+	validity := make(map[string]bool, len(obs.Video.Checklist))
+	answers := make(map[string]rules.VideoChecklistAnswer, len(obs.Video.Checklist))
+	order := append([]string{}, packingChecklistIDs...)
+	seenOrder := make(map[string]bool, len(order))
+	for _, id := range order {
+		seenOrder[id] = true
 	}
-	if u := obs.Video.Unboxing; u != nil {
-		u.AlatPembuka.Temuan = truncateFindingText(sanitizeText(u.AlatPembuka.Temuan))
-		clean(&u.KardusTersegelAwal)
-		clean(&u.KerusakanPertama)
-		clean(&u.KerusakanSejalur)
+	for _, raw := range obs.Video.Checklist {
+		canonical, index, ok := canonicalChecklistID(raw.ID)
+		if !ok {
+			continue
+		}
+		id := canonical
+		if index > 1 {
+			id = fmt.Sprintf("unboxing_%d_%s", index, strings.TrimPrefix(canonical, "unboxing_"))
+		}
+		raw.ID = id
+		if !seenOrder[id] {
+			order = append(order, id)
+			seenOrder[id] = true
+		}
+		valid := raw.Jawaban == rules.VideoAnswerYes || raw.Jawaban == rules.VideoAnswerNo || raw.Jawaban == rules.VideoAnswerNotVisible
+		if raw.Detik != nil && (math.IsNaN(*raw.Detik) || math.IsInf(*raw.Detik, 0) || *raw.Detik < 0) {
+			valid = false
+		}
+		if raw.Jawaban == rules.VideoAnswerNotVisible {
+			raw.Detik = nil
+		} else if raw.Detik == nil {
+			valid = false
+		}
+		if !valid {
+			raw.Jawaban, raw.Detik = rules.VideoAnswerNotVisible, nil
+		}
+		if previous, exists := answers[id]; !exists || (!validity[id] && valid) {
+			answers[id] = raw
+			validity[id] = valid
+		} else if exists && previous.Jawaban == rules.VideoAnswerNotVisible && raw.Jawaban != rules.VideoAnswerNotVisible {
+			answers[id] = raw
+			validity[id] = valid
+		}
 	}
+	obs.Video.Checklist = obs.Video.Checklist[:0]
+	for _, id := range order {
+		if answer, ok := answers[id]; ok {
+			obs.Video.Checklist = append(obs.Video.Checklist, answer)
+		}
+	}
+	obs.Video.ChecklistValidity = validity
 }
+
+func legacyChecklist(video *rules.VideoObservation) []rules.VideoChecklistAnswer {
+	out := make([]rules.VideoChecklistAnswer, 0, len(packingChecklistIDs)+len(unboxingChecklistIDs))
+	if video.Packing != nil {
+		p := video.Packing
+		out = append(out,
+			legacyAnswer(packingVisibleID, p.BarangTerlihatSebelumDimasukkan),
+			legacyAnswer(packingIntactID, p.KondisiUtuh),
+			legacyAnswer(packingChainID, p.SatuRekamanTanpaPotongan),
+			legacyAnswer(packingSealID, p.KardusTersegelAkhir),
+		)
+	}
+	if video.Unboxing != nil {
+		u := video.Unboxing
+		out = append(out,
+			legacyAnswer(unboxingSealID, u.KardusTersegelAwal),
+			legacyAnswer(unboxingToolID, rules.VideoAnswer{Jawaban: u.AlatPembuka.Jawaban, Detik: u.AlatPembuka.Detik}),
+			legacyAnswer(unboxingTouchID, rules.VideoAnswer{Jawaban: u.AlatPembuka.MenyentuhIsi, Detik: u.AlatPembuka.Detik}),
+			legacyAnswer(unboxingDamageID, u.KerusakanPertama),
+			legacyAnswer(unboxingAlignedID, u.KerusakanSejalur),
+		)
+	}
+	return out
+}
+
+func legacyAnswer(id string, answer rules.VideoAnswer) rules.VideoChecklistAnswer {
+	var at *float64
+	if seconds, ok := timestampSeconds(answer.Detik); secondsValid(seconds, ok) {
+		at = &seconds
+	}
+	return rules.VideoChecklistAnswer{ID: id, Jawaban: answer.Jawaban, Detik: at}
+}
+
+func secondsValid(seconds float64, ok bool) bool { return ok && seconds >= 0 }
 
 func sanitizeVideoChecklistTimestamps(obs *rules.Observation, d *caseData) {
 	if obs == nil || obs.Video == nil {
 		return
 	}
-	if p := obs.Video.Packing; p != nil {
-		sanitizeChecklistAnswerTimestamp(&p.BarangTerlihatSebelumDimasukkan, "video packing", d)
-		sanitizeChecklistAnswerTimestamp(&p.KondisiUtuh, "video packing", d)
-		sanitizeChecklistAnswerTimestamp(&p.SatuRekamanTanpaPotongan, "video packing", d)
-		sanitizeChecklistAnswerTimestamp(&p.KardusTersegelAkhir, "video packing", d)
-	}
-	if u := obs.Video.Unboxing; u != nil {
-		sanitizeChecklistAnswerTimestamp(&u.KardusTersegelAwal, "video unboxing pembeli", d)
-		tool := rules.VideoAnswer{Jawaban: u.AlatPembuka.Jawaban, Detik: u.AlatPembuka.Detik, Temuan: u.AlatPembuka.Temuan}
-		sanitizeChecklistAnswerTimestamp(&tool, "video unboxing pembeli", d)
-		u.AlatPembuka.Jawaban, u.AlatPembuka.Detik = tool.Jawaban, tool.Detik
-		if tool.Jawaban == rules.VideoAnswerNotVisible {
-			u.AlatPembuka.MenyentuhIsi = rules.VideoAnswerNotVisible
+	normalizeVideoChecklist(obs)
+	for i := range obs.Video.Checklist {
+		answer := &obs.Video.Checklist[i]
+		if answer.Jawaban == rules.VideoAnswerNotVisible || answer.Detik == nil {
+			answer.Detik = nil
+			continue
 		}
-		sanitizeChecklistAnswerTimestamp(&u.KerusakanPertama, "video unboxing pembeli", d)
-		sanitizeChecklistAnswerTimestamp(&u.KerusakanSejalur, "video unboxing pembeli", d)
+		name := observedVideoNameForChecklist(d, answer.ID)
+		if duration, known := d.videoDurations[name]; known && (!d.observedEvidence[name] || *answer.Detik >= duration) {
+			answer.Jawaban, answer.Detik = rules.VideoAnswerNotVisible, nil
+			obs.Video.ChecklistValidity[answer.ID] = false
+		}
 	}
 }
 
-func sanitizeChecklistAnswerTimestamp(answer *rules.VideoAnswer, source string, d *caseData) {
-	if answer.Jawaban == rules.VideoAnswerNotVisible {
-		answer.Detik = ""
-		return
+func checklistVideoIndex(id string) int {
+	_, index, ok := canonicalChecklistID(id)
+	if !ok || strings.HasPrefix(id, "packing_") {
+		return 0
 	}
-	at := timestampFromText(answer.Detik)
-	if at == "" {
-		answer.Jawaban = rules.VideoAnswerNotVisible
-		answer.Detik = ""
-		return
+	return index
+}
+
+func observedVideoNameForChecklist(d *caseData, id string) string {
+	if strings.HasPrefix(id, "packing_") {
+		return observedVideoName(d, "video packing")
 	}
-	name := observedVideoName(d, source)
-	if duration, known := d.videoDurations[name]; known && (!d.observedEvidence[name] || !validObservedVideoTimestamp(d, source, at) || duration <= 0) {
-		answer.Jawaban = rules.VideoAnswerNotVisible
-		answer.Detik = ""
-		return
+	index := checklistVideoIndex(id)
+	videos := observedBuyerVideos(d)
+	if index < 1 || index > len(videos) {
+		return ""
 	}
-	answer.Detik = at
+	return videos[index-1].name
+}
+
+type observedBuyerVideo struct {
+	name  string
+	label string
+}
+
+func observedBuyerVideos(d *caseData) []observedBuyerVideo {
+	videos := make([]observedBuyerVideo, 0, len(d.buyerEvidence))
+	for _, evidence := range d.buyerEvidence {
+		if evidence.Type == "video" && d.observedEvidence[evidence.Name] {
+			videos = append(videos, observedBuyerVideo{name: evidence.Name, label: d.evidenceLabels[evidence.Name]})
+		}
+	}
+	return videos
 }
 
 func requiredVideoChecklist(d *caseData) (packing, unboxing bool) {
@@ -83,19 +242,20 @@ func requiredVideoChecklist(d *caseData) (packing, unboxing bool) {
 	return packing, unboxing
 }
 
+type incompleteVideoChecklistError struct{ err error }
+
+func (e *incompleteVideoChecklistError) Error() string {
+	return "checklist video tidak lengkap: " + e.err.Error()
+}
+func (e *incompleteVideoChecklistError) Unwrap() error { return e.err }
+
 func validateObservedVideoChecklist(d *caseData, obs rules.Observation) error {
 	packing, unboxing := requiredVideoChecklist(d)
 	if !packing && !unboxing {
 		return nil
 	}
-	if obs.Video == nil {
-		return &incompleteVideoChecklistError{err: fmt.Errorf("objek video tidak ada")}
-	}
-	if packing && obs.Video.Packing == nil {
-		return &incompleteVideoChecklistError{err: fmt.Errorf("checklist packing tidak ada")}
-	}
-	if unboxing && obs.Video.Unboxing == nil {
-		return &incompleteVideoChecklistError{err: fmt.Errorf("checklist unboxing tidak ada")}
+	if !hasRecognizedChecklist(obs) {
+		return &incompleteVideoChecklistError{err: fmt.Errorf("checklist tidak ada")}
 	}
 	return nil
 }
@@ -106,38 +266,116 @@ func isIncompleteVideoChecklist(err error) bool {
 }
 
 func videoChecklistFollowUpPrompt(d *caseData) string {
-	var b strings.Builder
-	b.WriteString("Jawaban checklist video belum lengkap. Jawab ulang hanya JSON sesuai skema dan isi SEMUA pertanyaan yang videonya sudah dibuka. Setiap jawaban harus memiliki jawaban ya/tidak/tidak terlihat, detik (kosong hanya bila tidak terlihat), dan temuan pendek.")
+	b := strings.Builder{}
+	b.WriteString("Checklist video belum lengkap. Jawab ulang JSON dengan video.checklist sebagai array; setiap item wajib memiliki id, jawaban ya/tidak/tidak terlihat, dan detik angka atau null. Temuan bebas tetap isi di findings.")
 	if d.packingObserved() {
-		b.WriteString(" Packing: barang terlihat sebelum dimasukkan; kondisi utuh atau rusak/kurang; satu rekaman tanpa potongan; kardus tersegel di akhir.")
+		b.WriteString(" ID packing: packing_barang_terlihat, packing_kondisi_utuh, packing_satu_rekaman, packing_tersegel_akhir.")
 	}
-	if _, unboxing := requiredVideoChecklist(d); unboxing {
-		b.WriteString(" Unboxing: kardus tersegel utuh di awal; alat gunting/pisau/cutter dan apakah menyentuh isi; kerusakan pertama terlihat; kerusakan sejalur dengan alat.")
+	for index, video := range observedBuyerVideos(d) {
+		b.WriteString(fmt.Sprintf(" ID unboxing %s: %s.", video.label, strings.Join(unboxingChecklistIDsFor(index+1), ", ")))
 	}
 	return b.String()
 }
 
 func neutralObservationAfterChecklistFailure(d *caseData, obs rules.Observation) rules.Observation {
-	stripVideoFindings(&obs)
-	obs.Video = nil
-	if d.packingObserved() {
-		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: "Video packing belum cukup terlihat untuk menarik kesimpulan.", Source: "video packing", Clarity: "low"})
-	}
-	if label := firstObservedBuyerVideoLabel(d); label != "" {
-		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: "Video unboxing belum cukup terlihat untuk menarik kesimpulan.", Source: label, Clarity: "low"})
-	}
+	normalizeVideoChecklist(&obs)
+	mapVideoChecklistFindings(d, &obs)
 	if len(obs.Findings) == 0 {
-		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: "Data retur tersedia untuk diperiksa.", Source: "data retur", Clarity: "low"})
+		appendNeutralVideoFindings(d, &obs)
 	}
 	obs.Confidence = 0
 	return obs
 }
 
-func stripVideoFindings(obs *rules.Observation) {
+func appendNeutralVideoFindings(d *caseData, obs *rules.Observation) {
+	if d.packingObserved() {
+		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: "Video packing belum cukup terlihat untuk menarik kesimpulan.", Source: "video packing", Clarity: "low"})
+	}
+	for _, video := range observedBuyerVideos(d) {
+		if video.label == "" {
+			continue
+		}
+		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: "Video unboxing belum cukup terlihat untuk menarik kesimpulan.", Source: video.label, Clarity: "low"})
+	}
+	if len(obs.Findings) == 0 {
+		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: "Data retur tersedia untuk diperiksa.", Source: "data retur", Clarity: "low"})
+	}
+}
+
+func answerFor(obs *rules.Observation, id string) (rules.VideoChecklistAnswer, bool) {
+	if obs == nil || obs.Video == nil {
+		return rules.VideoChecklistAnswer{}, false
+	}
+	for _, answer := range obs.Video.Checklist {
+		if answer.ID == id {
+			return answer, true
+		}
+	}
+	return rules.VideoChecklistAnswer{}, false
+}
+
+func checklistComplete(obs *rules.Observation, ids []string) bool {
+	if obs == nil || obs.Video == nil {
+		return false
+	}
+	for _, id := range ids {
+		if _, ok := answerFor(obs, id); !ok || !obs.Video.ChecklistValidity[id] {
+			return false
+		}
+	}
+	return true
+}
+
+func checklistPresent(obs *rules.Observation, ids []string) bool {
+	for _, id := range ids {
+		if _, ok := answerFor(obs, id); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func checklistFindingSource(label string, answer rules.VideoChecklistAnswer) string {
+	if answer.Detik != nil {
+		return label + ", detik " + formatChecklistSecond(*answer.Detik)
+	}
+	return label
+}
+
+func formatChecklistSecond(seconds float64) string {
+	whole := int(math.Floor(seconds))
+	return fmt.Sprintf("%02d:%02d", whole/60, whole%60)
+}
+
+func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
+	if obs == nil || obs.Video == nil {
+		return
+	}
+	normalizeVideoChecklist(obs)
+	if d.packingObserved() && checklistPresent(obs, packingChecklistIDs) {
+		f := mapPackingChecklist(obs)
+		if checklistComplete(obs, packingChecklistIDs) {
+			removeVideoFindings(obs, "video packing")
+		}
+		obs.Findings = append(obs.Findings, f)
+	}
+	for index, video := range observedBuyerVideos(d) {
+		ids := unboxingChecklistIDsFor(index + 1)
+		if video.label == "" || !checklistPresent(obs, ids) {
+			continue
+		}
+		f := mapUnboxingChecklist(obs, video.label, ids)
+		if checklistComplete(obs, ids) {
+			removeVideoFindings(obs, video.label)
+		}
+		obs.Findings = append(obs.Findings, f)
+	}
+}
+
+func removeVideoFindings(obs *rules.Observation, label string) {
 	kept := obs.Findings[:0]
 	for _, finding := range obs.Findings {
-		low := strings.ToLower(finding.Source)
-		if strings.Contains(low, "video packing") || strings.Contains(low, "video unboxing") {
+		if strings.Contains(strings.ToLower(finding.Source), strings.ToLower(label)) {
 			continue
 		}
 		kept = append(kept, finding)
@@ -145,87 +383,59 @@ func stripVideoFindings(obs *rules.Observation) {
 	obs.Findings = kept
 }
 
-func firstObservedBuyerVideoLabel(d *caseData) string {
-	for _, evidence := range d.buyerEvidence {
-		if evidence.Type == "video" && d.observedEvidence[evidence.Name] {
-			return d.evidenceLabels[evidence.Name]
-		}
+func mapPackingChecklist(obs *rules.Observation) rules.Finding {
+	visible, _ := answerFor(obs, packingVisibleID)
+	intact, _ := answerFor(obs, packingIntactID)
+	chain, _ := answerFor(obs, packingChainID)
+	seal, _ := answerFor(obs, packingSealID)
+	side, clarity, text, at := "neutral", "low", "Video packing tidak cukup memperlihatkan kondisi barang.", intact
+	switch {
+	case intact.Jawaban == rules.VideoAnswerNo:
+		side, clarity, text, at = "buyer", "high", "Video packing memperlihatkan barang rusak atau kurang sebelum dikirim.", intact
+	case visible.Jawaban == rules.VideoAnswerYes && intact.Jawaban == rules.VideoAnswerYes && chain.Jawaban == rules.VideoAnswerYes && seal.Jawaban == rules.VideoAnswerYes:
+		side, clarity, text, at = "seller", "high", "Video packing memperlihatkan barang utuh dan kardus tersegel di akhir.", intact
+	case chain.Jawaban == rules.VideoAnswerNo:
+		text, at = "Video packing tidak menunjukkan satu rekaman utuh tanpa potongan.", chain
+	case seal.Jawaban == rules.VideoAnswerNo:
+		text, at = "Video packing tidak memperlihatkan kardus tersegel di akhir.", seal
 	}
-	return ""
+	return rules.Finding{Side: side, Text: text, Source: checklistFindingSource("video packing", at), Clarity: clarity}
 }
 
-func checklistFindingSource(label, rawAt string) string {
-	if at := timestampFromText(rawAt); at != "" {
-		return label + ", detik " + at
+func mapUnboxingChecklist(obs *rules.Observation, label string, ids []string) rules.Finding {
+	if len(ids) != len(unboxingChecklistIDs) {
+		ids = unboxingChecklistIDs
 	}
-	return label
+	sealed, _ := answerFor(obs, ids[0])
+	tool, _ := answerFor(obs, ids[1])
+	touch, _ := answerFor(obs, ids[2])
+	damage, _ := answerFor(obs, ids[3])
+	aligned, _ := answerFor(obs, ids[4])
+	side, clarity, text, at := "neutral", "low", "Hubungan alat pembuka dengan kerusakan belum terlihat cukup jelas.", aligned
+	switch {
+	case sealed.Jawaban == rules.VideoAnswerNo:
+		side, clarity, text, at = "buyer", "high", "Kardus sudah tidak tersegel utuh di awal video.", sealed
+	case tool.Jawaban == rules.VideoAnswerYes && touch.Jawaban == rules.VideoAnswerYes && damage.Jawaban == rules.VideoAnswerYes && aligned.Jawaban == rules.VideoAnswerYes:
+		side, clarity, text, at = "seller", "high", "Alat pembuka menyentuh isi dan kerusakan terlihat sejalur dengan alat.", aligned
+	case tool.Jawaban == rules.VideoAnswerYes && touch.Jawaban != rules.VideoAnswerYes:
+		text, at = "Alat pembuka terlihat, tetapi sentuhan ke isi tidak terlihat cukup jelas.", tool
+	case sealed.Jawaban == rules.VideoAnswerNotVisible && tool.Jawaban == rules.VideoAnswerNotVisible && touch.Jawaban == rules.VideoAnswerNotVisible && damage.Jawaban == rules.VideoAnswerNotVisible && aligned.Jawaban == rules.VideoAnswerNotVisible:
+		text, at = "Kondisi awal, alat pembuka, dan kerusakan tidak terlihat cukup jelas.", sealed
+	}
+	setVideoItemFromDamageAnswer(obs, damage)
+	return rules.Finding{Side: side, Text: text, Source: checklistFindingSource(label, at), Clarity: clarity}
 }
 
-func checklistFindingText(answer rules.VideoAnswer, fallback string) string {
-	if text := strings.TrimSpace(answer.Temuan); text != "" && answer.Jawaban != rules.VideoAnswerNotVisible {
-		return text
-	}
-	return fallback
-}
-
-func toolFindingText(answer rules.VideoToolAnswer, fallback string) string {
-	return checklistFindingText(rules.VideoAnswer{Jawaban: answer.Jawaban, Detik: answer.Detik, Temuan: answer.Temuan}, fallback)
-}
-
-func combineChecklistFindings(first, second string) string {
-	first, second = strings.TrimSpace(first), strings.TrimSpace(second)
-	if first == "" {
-		return truncateFindingText(second)
-	}
-	if second == "" || strings.EqualFold(first, second) {
-		return truncateFindingText(first)
-	}
-	return truncateFindingText(first + " " + second)
-}
-
-// mapVideoChecklistFindings is the trust boundary for video sides. It ignores the
-// model's video findings and derives side solely from checklist answers.
-func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
-	stripVideoFindings(obs)
-	if obs.Video == nil {
+func setVideoItemFromDamageAnswer(obs *rules.Observation, damage rules.VideoChecklistAnswer) {
+	if obs == nil || obs.Video == nil || (damage.Jawaban != rules.VideoAnswerYes && damage.Jawaban != rules.VideoAnswerNo) {
 		return
 	}
-	if d.packingObserved() && obs.Video.Packing != nil {
-		p := obs.Video.Packing
-		side, clarity, text, answer := "neutral", "low", "Video packing belum cukup memperlihatkan kondisi barang.", p.KondisiUtuh
-		switch {
-		case p.BarangTerlihatSebelumDimasukkan.Jawaban == rules.VideoAnswerYes &&
-			p.KondisiUtuh.Jawaban == rules.VideoAnswerYes &&
-			p.SatuRekamanTanpaPotongan.Jawaban == rules.VideoAnswerYes &&
-			p.KardusTersegelAkhir.Jawaban == rules.VideoAnswerYes:
-			side, clarity, answer, text = "seller", "high", p.KondisiUtuh, checklistFindingText(p.KondisiUtuh, "Video packing memperlihatkan barang utuh dan kardus tersegel di akhir.")
-		case p.BarangTerlihatSebelumDimasukkan.Jawaban == rules.VideoAnswerYes && p.KondisiUtuh.Jawaban == rules.VideoAnswerNo:
-			side, clarity, answer, text = "buyer", "high", p.KondisiUtuh, checklistFindingText(p.KondisiUtuh, "Video packing memperlihatkan barang rusak atau kurang sebelum dikirim.")
-		case p.KondisiUtuh.Jawaban == rules.VideoAnswerNotVisible || p.BarangTerlihatSebelumDimasukkan.Jawaban == rules.VideoAnswerNotVisible:
-			text = "Video packing tidak cukup memperlihatkan kondisi barang."
-		case p.SatuRekamanTanpaPotongan.Jawaban == rules.VideoAnswerNo:
-			text = "Video packing tidak menunjukkan satu rekaman utuh tanpa potongan."
-		case p.KardusTersegelAkhir.Jawaban == rules.VideoAnswerNo:
-			text = "Video packing tidak memperlihatkan kardus tersegel di akhir."
-		}
-		obs.Findings = append(obs.Findings, rules.Finding{Side: side, Text: text, Source: checklistFindingSource("video packing", answer.Detik), Clarity: clarity})
+	item := rules.VideoItem{Nama: "Barang", Terlihat: "ya", Kondisi: "baik"}
+	if damage.Jawaban == rules.VideoAnswerYes {
+		item.Kondisi = "rusak"
 	}
-	if label := firstObservedBuyerVideoLabel(d); label != "" && obs.Video.Unboxing != nil {
-		u := obs.Video.Unboxing
-		side, clarity, text, answer := "neutral", "low", "Hubungan alat pembuka dengan kerusakan belum terlihat cukup jelas.", u.KerusakanSejalur
-		switch {
-		case u.KardusTersegelAwal.Jawaban == rules.VideoAnswerNo:
-			side, clarity, answer, text = "buyer", "high", u.KardusTersegelAwal, checklistFindingText(u.KardusTersegelAwal, "Kardus sudah tidak tersegel utuh di awal video.")
-		case u.AlatPembuka.Jawaban == rules.VideoAnswerYes && u.AlatPembuka.MenyentuhIsi == rules.VideoAnswerYes &&
-			u.KerusakanPertama.Jawaban == rules.VideoAnswerYes && u.KerusakanSejalur.Jawaban == rules.VideoAnswerYes:
-			side, clarity, answer = "seller", "high", u.KerusakanSejalur
-			text = combineChecklistFindings(toolFindingText(u.AlatPembuka, "Alat pembuka menyentuh isi."), checklistFindingText(u.KerusakanSejalur, "Kerusakan terlihat sejalur dengan alat pembuka."))
-		case u.KardusTersegelAwal.Jawaban == rules.VideoAnswerNotVisible && u.AlatPembuka.Jawaban == rules.VideoAnswerNotVisible &&
-			u.KerusakanPertama.Jawaban == rules.VideoAnswerNotVisible && u.KerusakanSejalur.Jawaban == rules.VideoAnswerNotVisible:
-			text = "Kondisi awal, alat pembuka, dan kerusakan tidak terlihat cukup jelas."
-		case u.AlatPembuka.Jawaban == rules.VideoAnswerYes && u.AlatPembuka.MenyentuhIsi != rules.VideoAnswerYes:
-			text = combineChecklistFindings(toolFindingText(u.AlatPembuka, "Alat pembuka terlihat."), "Sentuhan ke isi tidak terlihat cukup jelas.")
-		}
-		obs.Findings = append(obs.Findings, rules.Finding{Side: side, Text: text, Source: checklistFindingSource(label, answer.Detik), Clarity: clarity})
+	if damage.Detik != nil {
+		item.Detik = formatChecklistSecond(*damage.Detik)
 	}
+	obs.Video.Barang = append(obs.Video.Barang, item)
 }

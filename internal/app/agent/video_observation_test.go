@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"returjaga/internal/app/orders"
 	"returjaga/internal/app/returns"
 	"returjaga/internal/app/rules"
 )
@@ -13,25 +14,42 @@ func checklistAnswer(answer, at, text string) rules.VideoAnswer {
 	return rules.VideoAnswer{Jawaban: answer, Detik: at, Temuan: text}
 }
 
-func observationJSONWithVideo(conf float64, video any, findings ...rules.Finding) string {
-	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf, "video": video})
-	return string(b)
-}
-
-func packingObservationJSON(conf float64, p *rules.PackingChecklist, findings ...rules.Finding) string {
-	return observationJSONWithVideo(conf, map[string]any{"packing": p}, findings...)
-}
-
-func unboxingObservationJSON(conf float64, u *rules.UnboxingChecklist, findings ...rules.Finding) string {
-	return observationJSONWithVideo(conf, map[string]any{"unboxing": u}, findings...)
-}
-
 func completePacking(answer string) *rules.PackingChecklist {
 	return &rules.PackingChecklist{
 		BarangTerlihatSebelumDimasukkan: checklistAnswer(answer, "00:01", "Barang terlihat."),
 		KondisiUtuh:                     checklistAnswer(answer, "00:02", "Kondisi barang terlihat."),
 		SatuRekamanTanpaPotongan:        checklistAnswer(answer, "00:03", "Rekaman terlihat berlanjut."),
 		KardusTersegelAkhir:             checklistAnswer(answer, "00:04", "Kardus terlihat tersegel."),
+	}
+}
+
+func checklist(id, answer string, at *float64) rules.VideoChecklistAnswer {
+	return rules.VideoChecklistAnswer{ID: id, Jawaban: answer, Detik: at}
+}
+
+func observationJSONWithVideo(conf float64, video any, findings ...rules.Finding) string {
+	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf, "video": video})
+	return string(b)
+}
+
+func packingChecklist(answer string) []rules.VideoChecklistAnswer {
+	at := func(v float64) *float64 { return &v }
+	return []rules.VideoChecklistAnswer{
+		checklist(packingVisibleID, answer, at(1)),
+		checklist(packingIntactID, answer, at(2)),
+		checklist(packingChainID, answer, at(3)),
+		checklist(packingSealID, answer, at(4)),
+	}
+}
+
+func unboxingChecklist(answer string) []rules.VideoChecklistAnswer {
+	at := func(v float64) *float64 { return &v }
+	return []rules.VideoChecklistAnswer{
+		checklist(unboxingSealID, answer, at(1)),
+		checklist(unboxingToolID, answer, at(2)),
+		checklist(unboxingTouchID, answer, at(2)),
+		checklist(unboxingDamageID, answer, at(3)),
+		checklist(unboxingAlignedID, answer, at(4)),
 	}
 }
 
@@ -46,22 +64,35 @@ func completeUnboxing(answer string) *rules.UnboxingChecklist {
 	}
 }
 
+func packingObservationJSON(conf float64, p *rules.PackingChecklist, findings ...rules.Finding) string {
+	// Keep the old fixture shape for callers that exercise cached v11 responses.
+	return observationJSONWithVideo(conf, map[string]any{"packing": p}, findings...)
+}
+
+func unboxingObservationJSON(conf float64, u *rules.UnboxingChecklist, findings ...rules.Finding) string {
+	return observationJSONWithVideo(conf, map[string]any{"unboxing": u}, findings...)
+}
+
+func checklistObservationJSON(conf float64, checks []rules.VideoChecklistAnswer, findings ...rules.Finding) string {
+	return observationJSONWithVideo(conf, map[string]any{"checklist": checks}, findings...)
+}
+
 func TestPackingChecklistMapsToSellerFinding(t *testing.T) {
 	d := &caseData{packingVideo: "packing.mp4", observedEvidence: map[string]bool{"packing.mp4": true}}
-	o := rules.Observation{Findings: []rules.Finding{{Side: "seller", Text: "model", Source: "video packing", Clarity: "high"}}, Video: &rules.VideoObservation{Packing: completePacking(rules.VideoAnswerYes)}}
+	o := rules.Observation{Video: &rules.VideoObservation{Checklist: packingChecklist(rules.VideoAnswerYes)}}
 	mapVideoChecklistFindings(d, &o)
-	if len(o.Findings) != 1 || o.Findings[0].Side != "seller" || !strings.Contains(o.Findings[0].Text, "Kondisi barang") {
+	if len(o.Findings) != 1 || o.Findings[0].Side != "seller" {
 		t.Fatalf("temuan packing seller = %#v", o.Findings)
 	}
 }
 
 func TestPackingDamageMapsToBuyerFinding(t *testing.T) {
-	p := completePacking(rules.VideoAnswerYes)
-	p.KondisiUtuh = checklistAnswer(rules.VideoAnswerNo, "00:02", "Barang terlihat rusak.")
+	checks := packingChecklist(rules.VideoAnswerYes)
+	checks[1].Jawaban = rules.VideoAnswerNo
 	d := &caseData{packingVideo: "packing.mp4", observedEvidence: map[string]bool{"packing.mp4": true}}
-	o := rules.Observation{Findings: []rules.Finding{{Side: "seller", Text: "model", Source: "video packing", Clarity: "high"}}, Video: &rules.VideoObservation{Packing: p}}
+	o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
 	mapVideoChecklistFindings(d, &o)
-	if len(o.Findings) != 1 || o.Findings[0].Side != "buyer" || o.Findings[0].Text != "Barang terlihat rusak." {
+	if len(o.Findings) != 1 || o.Findings[0].Side != "buyer" {
 		t.Fatalf("temuan packing buyer = %#v", o.Findings)
 	}
 }
@@ -72,52 +103,123 @@ func TestUnboxingToolPathMapsToSellerFinding(t *testing.T) {
 		observedEvidence: map[string]bool{"unboxing.mp4": true},
 		evidenceLabels:   map[string]string{"unboxing.mp4": "video unboxing pembeli"},
 	}
-	o := rules.Observation{Findings: []rules.Finding{{Side: "buyer", Text: "model", Source: "video unboxing pembeli", Clarity: "high"}}, Video: &rules.VideoObservation{Unboxing: completeUnboxing(rules.VideoAnswerYes)}}
+	o := rules.Observation{Video: &rules.VideoObservation{Checklist: unboxingChecklist(rules.VideoAnswerYes)}}
 	mapVideoChecklistFindings(d, &o)
-	if len(o.Findings) != 1 || o.Findings[0].Side != "seller" || !strings.Contains(o.Findings[0].Text, "Cutter") || !strings.Contains(o.Findings[0].Text, "Kerusakan terlihat sejalur") {
+	if len(o.Findings) != 1 || o.Findings[0].Side != "seller" {
 		t.Fatalf("temuan unboxing seller = %#v", o.Findings)
 	}
 }
 
-func TestUnboxingUnsealedStartMapsToBuyerFinding(t *testing.T) {
-	u := completeUnboxing(rules.VideoAnswerYes)
-	u.KardusTersegelAwal = checklistAnswer(rules.VideoAnswerNo, "00:01", "Kardus sudah rusak sebelum dibuka.")
+func TestUnboxingChecklistFeedsBuyerVideoRules(t *testing.T) {
 	d := &caseData{
 		buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
 		observedEvidence: map[string]bool{"unboxing.mp4": true},
 		evidenceLabels:   map[string]string{"unboxing.mp4": "video unboxing pembeli"},
 	}
-	o := rules.Observation{Findings: []rules.Finding{{Side: "seller", Text: "model", Source: "video unboxing pembeli", Clarity: "high"}}, Video: &rules.VideoObservation{Unboxing: u}}
+	checks := unboxingChecklist(rules.VideoAnswerYes)
+	checks[3].Jawaban = rules.VideoAnswerNo
+	o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
 	mapVideoChecklistFindings(d, &o)
-	if len(o.Findings) != 1 || o.Findings[0].Side != "buyer" || o.Findings[0].Text != "Kardus sudah rusak sebelum dibuka." {
+	decision := rules.Evaluate(o, rules.Case{ReasonCode: "MISSING_ITEM", BuyerVideoAvailable: true})
+	if decision.Option != "dispute" {
+		t.Fatalf("video pembeli utuh tidak menjadi kandidat banding: %+v", decision)
+	}
+
+	checks[3].Jawaban = rules.VideoAnswerYes
+	o = rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
+	mapVideoChecklistFindings(d, &o)
+	decision = rules.Evaluate(o, rules.Case{ReasonCode: "ITEM_DAMAGED", BuyerVideoAvailable: true})
+	if decision.Option != "accept" {
+		t.Fatalf("kerusakan video pembeli tidak menjadi terima: %+v", decision)
+	}
+}
+
+func TestUnboxingUnsealedStartMapsToBuyerFinding(t *testing.T) {
+	checks := unboxingChecklist(rules.VideoAnswerYes)
+	checks[0].Jawaban = rules.VideoAnswerNo
+	d := &caseData{
+		buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
+		observedEvidence: map[string]bool{"unboxing.mp4": true},
+		evidenceLabels:   map[string]string{"unboxing.mp4": "video unboxing pembeli"},
+	}
+	o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
+	mapVideoChecklistFindings(d, &o)
+	if len(o.Findings) != 1 || o.Findings[0].Side != "buyer" {
 		t.Fatalf("temuan unboxing buyer = %#v", o.Findings)
 	}
 }
 
-func TestAllNotVisibleStaysNeutralWithoutSuggestion(t *testing.T) {
+func TestPartialChecklistKeepsValidFreeFinding(t *testing.T) {
+	at := 2.0
+	free := rules.Finding{Side: "seller", Text: "Cutter menyentuh sisi isi pada detik 00:02.", Source: "video packing", Clarity: "high"}
+	o := rules.Observation{Findings: []rules.Finding{free}, Video: &rules.VideoObservation{Checklist: []rules.VideoChecklistAnswer{
+		checklist(packingVisibleID, rules.VideoAnswerYes, &at),
+		checklist(packingIntactID, "jawaban-rusak", &at),
+	}}}
+	parsed, err := parseObservation(mustJSON(o), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.Findings) != 1 || parsed.Findings[0].Text != free.Text {
+		t.Fatalf("temuan bebas hilang = %#v", parsed.Findings)
+	}
 	d := &caseData{packingVideo: "packing.mp4", observedEvidence: map[string]bool{"packing.mp4": true}}
-	o := rules.Observation{Findings: []rules.Finding{{Side: "seller", Text: "model", Source: "video packing", Clarity: "high"}}, Video: &rules.VideoObservation{Packing: completePacking(rules.VideoAnswerNotVisible)}}
-	mapVideoChecklistFindings(d, &o)
-	decision := rules.Evaluate(o, rules.Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true})
-	if len(o.Findings) != 1 || o.Findings[0].Side != "neutral" || string(suggestionFromDecision(decision, "Tidak terlihat.")) != "null" {
-		t.Fatalf("hasil netral = findings=%#v decision=%+v", o.Findings, decision)
+	mapVideoChecklistFindings(d, &parsed)
+	if !hasFindingText(parsed.Findings, free.Text) {
+		t.Fatalf("temuan bebas tidak dihitung = %#v", parsed.Findings)
+	}
+}
+
+func TestMalformedChecklistTimestampDoesNotDiscardFreeFinding(t *testing.T) {
+	free := rules.Finding{Side: "seller", Text: "Barang terlihat utuh.", Source: "video packing", Clarity: "high"}
+	parsed, err := parseObservation(`{"findings":[{"side":"seller","text":"Barang terlihat utuh.","source":"video packing","clarity":"high"}],"confidence":0.8,"video":{"checklist":[{"id":"packing_barang_terlihat","jawaban":"ya","detik":"00:02"}]}}`, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.Findings) != 1 || parsed.Findings[0].Text != free.Text {
+		t.Fatalf("temuan bebas hilang saat detik checklist salah = %#v", parsed.Findings)
+	}
+}
+
+func TestFindingsOnlyObservationRemainsValid(t *testing.T) {
+	free := rules.Finding{Side: "buyer", Text: "Kerusakan terlihat pada bukti pembeli.", Source: "foto pembeli", Clarity: "medium"}
+	parsed, err := parseObservation(mustJSON(rules.Observation{Findings: []rules.Finding{free}, Confidence: .8}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.Findings) != 1 || parsed.Findings[0].Text != free.Text {
+		t.Fatalf("findings-only berubah = %#v", parsed.Findings)
+	}
+}
+
+func TestFullyInvalidObservationFallsBackNeutral(t *testing.T) {
+	d := &caseData{packingVideo: "packing.mp4", observedEvidence: map[string]bool{"packing.mp4": true}}
+	obs, err := parseObservation(`{"findings":[],"confidence":0.8,"video":{"checklist":[{"id":"unknown","jawaban":"ya","detik":2}]}}`, true)
+	if err == nil {
+		t.Fatal("observasi kosong seharusnya ditolak")
+	}
+	fallback := neutralObservationAfterChecklistFailure(d, obs)
+	if len(fallback.Findings) != 1 || fallback.Findings[0].Side != "neutral" {
+		t.Fatalf("fallback bukan netral = %#v", fallback.Findings)
 	}
 }
 
 func TestChecklistTimestampBeyondDurationBecomesNotVisible(t *testing.T) {
+	at := 4.0
+	o := rules.Observation{Video: &rules.VideoObservation{Checklist: []rules.VideoChecklistAnswer{
+		checklist(packingVisibleID, rules.VideoAnswerYes, &at),
+	}}}
 	d := &caseData{
 		packingVideo:     "packing.mp4",
 		observedEvidence: map[string]bool{"packing.mp4": true},
 		videoDurations:   map[string]float64{"packing.mp4": 4},
 	}
-	o := rules.Observation{Video: &rules.VideoObservation{Packing: completePacking(rules.VideoAnswerYes)}}
-	o.Video.Packing.KondisiUtuh.Detik = "00:04"
 	sanitizeVideoChecklistTimestamps(&o, d)
-	if got := o.Video.Packing.KondisiUtuh.Jawaban; got != rules.VideoAnswerNotVisible {
+	if got := o.Video.Checklist[0].Jawaban; got != rules.VideoAnswerNotVisible {
 		t.Fatalf("jawaban di luar durasi = %q", got)
 	}
-	if o.Video.Packing.KondisiUtuh.Detik != "" {
-		t.Fatalf("detik di luar durasi = %q", o.Video.Packing.KondisiUtuh.Detik)
+	if o.Video.Checklist[0].Detik != nil {
+		t.Fatalf("detik di luar durasi = %v", *o.Video.Checklist[0].Detik)
 	}
 }
 
@@ -129,22 +231,49 @@ func TestObservedChecklistMissingGetsTypedIncompleteError(t *testing.T) {
 	}
 }
 
-func TestObservationSchemaContainsChecklistQuestions(t *testing.T) {
+func TestObservePromptListsEveryBuyerVideo(t *testing.T) {
+	d := &caseData{
+		detail:         returns.ReturnDetail{Return: returns.Return{ReturnSN: "R-01", OrderSN: "O-01", Reason: "ITEM_DAMAGED", TextReason: "retak"}},
+		order:          orders.Order{TotalAmount: 1000},
+		buyerEvidence:  []returns.EvidenceFile{{Name: "buyer-1.mp4", Type: "video"}, {Name: "buyer-2.mp4", Type: "video"}},
+		evidenceLabels: map[string]string{"buyer-1.mp4": "video unboxing pembeli 1", "buyer-2.mp4": "video unboxing pembeli 2"},
+	}
+	prompt := observeUserPrompt(d)
+	for _, want := range []string{"Video unboxing 1", "Video unboxing 2", "unboxing_2_tersegel_awal", "video unboxing pembeli 2"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("prompt tidak lengkap, kurang %q: %s", want, prompt)
+		}
+	}
+}
+
+func TestObservationSchemaUsesSimpleChecklistAnswers(t *testing.T) {
 	schema := observationSchema()
 	video := schema.Properties["video"]
-	packing := video.Properties["packing"]
-	unboxing := video.Properties["unboxing"]
-	for _, field := range []string{"barang_terlihat_sebelum_dimasukkan", "kondisi_utuh", "satu_rekaman_tanpa_potongan", "kardus_tersegel_akhir"} {
-		if packing.Properties[field] == nil {
-			t.Fatalf("field packing %q tidak ada", field)
+	checklistSchema := video.Properties["checklist"]
+	item := checklistSchema.Items
+	for _, field := range []string{"id", "jawaban", "detik"} {
+		if item.Properties[field] == nil {
+			t.Fatalf("field checklist %q tidak ada", field)
 		}
 	}
-	for _, field := range []string{"kardus_tersegel_awal", "alat_pembuka", "kerusakan_pertama", "kerusakan_sejalur"} {
-		if unboxing.Properties[field] == nil {
-			t.Fatalf("field unboxing %q tidak ada", field)
+	if item.Properties["temuan"] != nil {
+		t.Fatal("temuan tidak boleh berada di item checklist")
+	}
+}
+
+func hasFindingText(findings []rules.Finding, text string) bool {
+	for _, finding := range findings {
+		if finding.Text == text {
+			return true
 		}
 	}
-	if got := packing.Properties["kondisi_utuh"].Properties["jawaban"].Enum; len(got) != 3 || got[2] != rules.VideoAnswerNotVisible {
-		t.Fatalf("enum checklist = %v", got)
+	return false
+}
+
+func mustJSON(o rules.Observation) string {
+	b, err := json.Marshal(o)
+	if err != nil {
+		panic(err)
 	}
+	return strings.TrimSpace(string(b))
 }
