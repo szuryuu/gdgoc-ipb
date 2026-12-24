@@ -48,6 +48,10 @@ export function parseHash(hash = location.hash) {
   return { path: path || '', query: Object.fromEntries(new URLSearchParams(qs)) };
 }
 
+function currentNavPath() {
+  return !location.hash && location.pathname !== '/' ? '' : parseHash().path;
+}
+
 export const go = (path, replace = false) => {
   const target = '#' + path;
   if (replace) history.replaceState(null, '', target); else location.hash = target;
@@ -102,6 +106,7 @@ export async function route() {
   const seq = ++renderSeq;
   const appDiv = $('#app');
   if (cleanup) { try { cleanup(); } catch (e) { /* abaikan */ } cleanup = null; }
+  appDiv.classList.remove('not-found-host');
   closeModal();
 
   const { path, query } = parseHash();
@@ -141,9 +146,10 @@ export async function route() {
   }
 
   const view = r ? r.view : notFoundView;
+  appDiv.classList.toggle('not-found-host', !r);
   setLayout(r ? r.layout : (store.session ? 'app' : 'focus'));
   document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · ${PRODUCT_NAME}`;
-  updateHeader(path);
+  updateHeader(r ? path : '');
 
   const ctx = {
     path, query, params, api, store, go, handleError, netOk: () => showNet(false),
@@ -184,12 +190,12 @@ function tick() {
     el.classList.remove('lv-kritis', 'lv-dekat', 'lv-normal');
     el.classList.add('lv-' + t.level);
   });
-  updateHeader(parseHash().path);
+  updateHeader(currentNavPath());
 }
 
 async function boot() {
   mountHeader();
-  subscribe(() => updateHeader(parseHash().path));
+  subscribe(() => updateHeader(currentNavPath()));
   // Pemisah header muncul hanya saat halaman sudah digulir (sentinel, tanpa listener scroll).
   const tw = $('#topwatch');
   if (tw && 'IntersectionObserver' in window) {

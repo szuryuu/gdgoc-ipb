@@ -15,9 +15,6 @@ function requestedAddress(ctx) {
 
 export async function render(ctx, app) {
   const loggedIn = !!ctx.store.session;
-  app.classList.add('not-found-host');
-  ctx.onCleanup(() => app.classList.remove('not-found-host'));
-
   app.innerHTML = `${loggedIn ? '' : `<header class="not-found-topbar"><div class="not-found-topbar__in">${brand('#/masuk')}</div></header>`}
     <div class="not-found-page">
       ${band()}
