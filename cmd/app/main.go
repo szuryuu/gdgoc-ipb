@@ -69,13 +69,14 @@ func main() {
 	}
 	hub := events.NewHub()
 	queue := agent.NewQueue(&agent.Analyzer{
-		Pool:       pool,
-		Model:      gemini,
-		ModelName:  cfg.GeminiModel,
-		VideoModel: cfg.GeminiVideoModel,
-		Video:      gemini,
-		MediaDir:   cfg.MediaDir,
-		ReturnsFor: returnsFor,
+		Pool:          pool,
+		Model:         gemini,
+		ModelName:     cfg.GeminiModel,
+		VideoModel:    cfg.GeminiVideoModel,
+		VideoThinking: cfg.GeminiVideoThinking,
+		Video:         gemini,
+		MediaDir:      cfg.MediaDir,
+		ReturnsFor:    returnsFor,
 		OrdersFor: func(marketplaceShopID string) orders.Client {
 			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
 			return orders.NewMockClient(cfg.MarketplaceBaseURL, creds)

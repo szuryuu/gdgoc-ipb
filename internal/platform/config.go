@@ -17,6 +17,7 @@ type Config struct {
 	GeminiAPIKey         string
 	GeminiModel          string
 	GeminiVideoModel     string
+	GeminiVideoThinking  string   // level ThinkingConfig untuk observe_video; default LOW
 	GeminiMaxConcurrency int      // batas panggilan model serentak (hormati RPM model)
 	AnalyzeOnly          []string // daftar ID kasus yang boleh dianalisis; kosong = semua
 	GeminiPriceInPerM    float64  // perkiraan harga per 1 juta token masuk (USD)
@@ -73,6 +74,12 @@ func Load() (Config, error) {
 	if err != nil || priceOut < 0 {
 		return Config{}, fmt.Errorf("GEMINI_PRICE_OUT_PER_M harus angka >= 0")
 	}
+	videoThinking := strings.ToUpper(strings.TrimSpace(env("GEMINI_VIDEO_THINKING", "LOW")))
+	switch videoThinking {
+	case "MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH":
+	default:
+		return Config{}, fmt.Errorf("GEMINI_VIDEO_THINKING harus MINIMAL, LOW, MEDIUM, HIGH, atau XHIGH")
+	}
 	var analyzeOnly []string
 	for _, id := range strings.Split(env("ANALYZE_ONLY", ""), ",") {
 		id = strings.ToUpper(strings.TrimSpace(id))
@@ -86,6 +93,7 @@ func Load() (Config, error) {
 		GeminiAPIKey:         env("GEMINI_API_KEY", ""),
 		GeminiModel:          env("GEMINI_MODEL", ""),
 		GeminiVideoModel:     env("GEMINI_VIDEO_MODEL", ""),
+		GeminiVideoThinking:  videoThinking,
 		GeminiMaxConcurrency: maxConc,
 		AnalyzeOnly:          analyzeOnly,
 		GeminiPriceInPerM:    priceIn,

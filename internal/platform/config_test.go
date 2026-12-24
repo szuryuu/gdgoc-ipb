@@ -50,3 +50,15 @@ func TestSecureCookies(t *testing.T) {
 		t.Fatal("SecureCookies harus mengikuti skema APP_BASE_URL")
 	}
 }
+
+func TestLoadVideoThinking(t *testing.T) {
+	t.Setenv("GEMINI_VIDEO_THINKING", "low")
+	cfg, err := Load()
+	if err != nil || cfg.GeminiVideoThinking != "LOW" {
+		t.Fatalf("GEMINI_VIDEO_THINKING low: cfg=%q err=%v", cfg.GeminiVideoThinking, err)
+	}
+	t.Setenv("GEMINI_VIDEO_THINKING", "not-a-level")
+	if _, err := Load(); err == nil {
+		t.Fatal("level thinking tidak sah harus ditolak")
+	}
+}

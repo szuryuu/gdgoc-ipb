@@ -186,8 +186,8 @@ func TestCreateTestCaseQueuesAfterTheBrowserLoadsIt(t *testing.T) {
 
 type testcaseVideo struct{}
 
-func (testcaseVideo) UploadVideo(context.Context, io.Reader, string, string) (string, string, error) {
-	return "files/testcase-video", "https://files.example/testcase-video", nil
+func (testcaseVideo) UploadVideo(context.Context, io.Reader, string, string) (agent.VideoUploadResult, error) {
+	return agent.VideoUploadResult{Name: "files/testcase-video", URI: "https://files.example/testcase-video"}, nil
 }
 
 func (testcaseVideo) DeleteVideo(context.Context, string) error { return nil }

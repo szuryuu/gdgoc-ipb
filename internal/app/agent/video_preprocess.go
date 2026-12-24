@@ -47,7 +47,7 @@ func (a *Analyzer) prepareVideo(ctx context.Context, d *caseData, caseID, origin
 	}
 
 	d.preprocessFailed[originalName] = true
-	a.log().Warn("pra-proses video gagal, pakai berkas asli", "case", caseID, "video", originalName, "err", err)
+	a.log().Warn("pra-proses video gagal, pakai berkas asli", "case", caseID, "err", err)
 	return original, false
 }
 

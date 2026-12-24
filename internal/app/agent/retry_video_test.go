@@ -35,6 +35,9 @@ func TestVideoObservationUsesMediumResolutionAndPerCallTimeouts(t *testing.T) {
 	if len(fm.configs) < 1 || fm.configs[0].MediaResolution != genai.MediaResolutionMedium {
 		t.Fatalf("media resolution observasi video = %#v, mau MEDIUM", fm.configs[0].MediaResolution)
 	}
+	if fm.configs[0].ThinkingConfig == nil || fm.configs[0].ThinkingConfig.ThinkingLevel != genai.ThinkingLevelLow {
+		t.Fatalf("thinking observasi video = %#v, mau LOW", fm.configs[0].ThinkingConfig)
+	}
 	if len(fm.timeouts) < 3 {
 		t.Fatalf("timeout tercatat %d, mau minimal 3: %v", len(fm.timeouts), fm.timeouts)
 	}
