@@ -13,24 +13,25 @@ import (
 	"strings"
 )
 
-const assetCacheControl = "public, max-age=3600"
+// Semua berkas statis (index.html juga) divalidasi ulang tiap muat: no-cache berarti boleh disimpan, tetapi wajib
+// dicek ke server dulu, dan 304 membuat pengecekan itu murah. URL tanpa sidik jari plus max-age bisa mencampur modul
+// JS lama dan baru setelah deploy.
+const cacheControl = "no-cache"
 
 // asset adalah satu berkas statis yang disiapkan sekali saat start: ETag dari hash isinya, plus versi gzip
 // untuk teks. Berkas ter-embed tidak berubah selama proses hidup, jadi tidak perlu dibaca atau dikompres ulang.
-// shortcut: tanpa sidik jari di URL, jadi setelah deploy JS/CSS lama bisa dipakai sampai satu jam; beri versi
-// di nama berkas bila itu mengganggu.
 type asset struct {
-	ctype, cache string
+	ctype        string
 	etag, gzETag string
 	raw, gz      []byte // gz nil bila tidak dikompres (bukan teks, atau tidak lebih kecil)
 }
 
 var compressible = map[string]bool{".js": true, ".css": true, ".svg": true, ".html": true, ".json": true, ".webmanifest": true}
 
-func newAsset(ext string, data []byte, cache string) *asset {
+func newAsset(ext string, data []byte) *asset {
 	sum := sha256.Sum256(data)
 	tag := hex.EncodeToString(sum[:16])
-	a := &asset{ctype: contentType(ext, data), cache: cache, etag: `"` + tag + `"`, gzETag: `"` + tag + `-gzip"`, raw: data}
+	a := &asset{ctype: contentType(ext, data), etag: `"` + tag + `"`, gzETag: `"` + tag + `-gzip"`, raw: data}
 	if compressible[ext] {
 		var buf bytes.Buffer
 		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
@@ -60,7 +61,7 @@ func newAssets(fsys fs.FS) (map[string]*asset, error) {
 		if err != nil {
 			return err
 		}
-		assets[name] = newAsset(strings.ToLower(path.Ext(name)), data, assetCacheControl)
+		assets[name] = newAsset(strings.ToLower(path.Ext(name)), data)
 		return nil
 	})
 	return assets, err
@@ -79,7 +80,7 @@ func (a *asset) serve(w http.ResponseWriter, r *http.Request, status int) {
 		}
 	}
 	h.Set("Content-Type", a.ctype)
-	h.Set("Cache-Control", a.cache)
+	h.Set("Cache-Control", cacheControl)
 	if status == http.StatusOK {
 		h.Set("ETag", etag)
 		if etagMatches(r.Header.Get("If-None-Match"), etag) {

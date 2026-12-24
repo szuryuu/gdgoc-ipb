@@ -83,7 +83,7 @@ type server struct {
 	Deps
 	auth   *auth.Manager
 	syncer *casesync.Syncer
-	index  *asset            // index.html dengan meta mode API; selalu divalidasi ulang (no-cache)
+	index  *asset            // index.html dengan meta mode API
 	assets map[string]*asset // berkas statis lain, kunci: path tanpa "/" di depan
 }
 
@@ -125,7 +125,7 @@ func New(d Deps) (http.Handler, error) {
 		Deps:   d,
 		auth:   &auth.Manager{Pool: d.Pool, Secret: []byte(d.SessionSecret), Secure: d.SecureCookies, Now: d.Now},
 		syncer: d.Syncer,
-		index:  newAsset(".html", bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="clockwork-api" content="`+d.WebAPIMode+`">`), 1), "no-cache"),
+		index:  newAsset(".html", bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="clockwork-api" content="`+d.WebAPIMode+`">`), 1)),
 		assets: assets,
 	}
 

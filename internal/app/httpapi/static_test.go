@@ -57,8 +57,8 @@ func TestStaticAssetsHaveCacheHeadersAndETag(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("status %d", rec.Code)
 	}
-	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=3600" {
-		t.Errorf("Cache-Control = %q", got)
+	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("Cache-Control = %q, mau no-cache (URL tanpa sidik jari: validasi ulang tiap muat)", got)
 	}
 	etag := rec.Header().Get("ETag")
 	if !strings.HasPrefix(etag, `"`) || !strings.HasSuffix(etag, `"`) || len(etag) < 10 {
@@ -73,6 +73,26 @@ func TestStaticAssetsHaveCacheHeadersAndETag(t *testing.T) {
 	// ETag stabil antar permintaan dan antar server (hash isi, bukan waktu)
 	if again := get(staticHandler(t, "http"), "GET", "/js/main.js", nil).Header().Get("ETag"); again != etag {
 		t.Errorf("ETag berubah: %q != %q", again, etag)
+	}
+}
+
+// URL tanpa sidik jari: tidak satu pun berkas boleh memakai max-age, supaya JS/CSS lama dan baru tidak bercampur.
+func TestEveryStaticAssetRevalidatesOnEveryLoad(t *testing.T) {
+	h := staticHandler(t, "http")
+	n := 0
+	err := fs.WalkDir(web.FS, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || name == "index.html" {
+			return err
+		}
+		n++
+		rec := get(h, "GET", "/"+name, nil)
+		if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-cache" || rec.Header().Get("ETag") == "" {
+			t.Errorf("/%s: %d Cache-Control=%q ETag=%q", name, rec.Code, rec.Header().Get("Cache-Control"), rec.Header().Get("ETag"))
+		}
+		return nil
+	})
+	if err != nil || n < 30 {
+		t.Fatalf("hanya %d berkas diperiksa: %v", n, err)
 	}
 }
 
@@ -119,7 +139,7 @@ func TestStaticConditionalGetReturns304(t *testing.T) {
 		if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
 			t.Fatalf("encoding=%q: If-None-Match cocok = %d (%d byte), mau 304 kosong", enc, rec.Code, rec.Body.Len())
 		}
-		if rec.Header().Get("ETag") != etag || rec.Header().Get("Cache-Control") != "public, max-age=3600" {
+		if rec.Header().Get("ETag") != etag || rec.Header().Get("Cache-Control") != "no-cache" {
 			t.Errorf("encoding=%q: 304 harus membawa ETag dan Cache-Control: %v", enc, rec.Header())
 		}
 		hdr["If-None-Match"] = `"basi"`
