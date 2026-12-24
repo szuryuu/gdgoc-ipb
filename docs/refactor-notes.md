@@ -126,7 +126,7 @@ Urutan dari yang paling lama. Setiap commit lulus `make lint`, `make test-web`, 
 | `9cc81a4` perf(sync): stop syncing marketplace on every case read | Lihat bagian Sinkron di bawah. Ada migrasi baru `00014_marketplace_update_time.sql`. |
 | `d747f6c` perf(case): slower fallback polling while events stream is healthy | `web/js/poller.js`: polling 15 dtk selama SSE tersambung (`onopen`), 2,5 dtk begitu putus (`onerror`) sampai tersambung lagi. |
 | `d378296` fix(queue): keep filters and avoid full re-render on live updates | Setelah SSE `done`/`failed`, daftar, hitungan chip, dan ringkasan diganti di tempat dari `listCases()`; kata kunci dan status berasal dari keadaan tampilan yang hidup, bukan `ctx.query` yang basi. Tidak ada kilatan skeleton. |
-| `db9ae0d` perf(web): gzip and etag for static assets | `internal/app/httpapi/static.go`: ETag dari hash isi (dihitung sekali saat start), gzip untuk js/css/svg/html/manifest, 304 untuk `If-None-Match`, `Cache-Control` `no-cache` untuk index dan `public, max-age=3600` untuk aset lain. Respons `/api/` bawaannya `no-store`. |
+| `db9ae0d` perf(web): gzip and etag for static assets | `internal/app/httpapi/static.go`: ETag dari hash isi (dihitung sekali saat start), gzip untuk js/css/svg/html/manifest, 304 untuk `If-None-Match`, `Cache-Control` `no-cache` untuk index dan (awalnya) `public, max-age=3600` untuk aset lain; aturan itu diganti `no-cache` untuk semua berkas oleh `3d5b3e7` (lihat Susulan). Respons `/api/` bawaannya `no-store`. |
 | `d4e020f` fix(platform): close event streams on shutdown | `Serve` memasang sinyal shutdown di `BaseContext`; `caseEvents` selesai begitu `Shutdown` dimulai. Request biasa tetap diselesaikan. |
 
 ## Poin 0: pra-proses video di container
@@ -140,7 +140,7 @@ Dijalankan di dalam container `app` (ffmpeg 6.1.2 Alpine, libx264), video sintet
 
 Rotasi: video 1920x1080 bertanda rotasi 90° menjadi 406x720 (tegak), jadi rotasi tetap diterapkan. Sebelum perbaikan, perintah yang sama di container gagal dengan `Option autorotate ... cannot be applied to output url`.
 
-Tes Go yang sama dijalankan di container (biner tes statis dari `go test -c`, disalin ke `/tmp` container lalu dihapus): `TestTranscodeVideoAppliesRotation`, `TestPrepareVideoDoesNotFallBackForNormalSyntheticVideo`, `TestTranscodeArgsAvoidAutorotateFlag`, dan tes fallback lainnya lulus. **Satu tes lama gagal di container**: `TestTranscodeVideoDownscalesAndPreservesDuration` mengharuskan hasil di bawah separuh ukuran sumber, padahal sumber sintetis dari libx264 dengan `-b:v 20M` hanya 5 MB (di host encodernya `libopenh264`, yang membuat sumber jauh lebih besar). Itu masalah asumsi tes, bukan transcode (resolusi, fps, dan durasinya lulus); tidak diubah karena di luar permintaan.
+Tes Go yang sama dijalankan di container (biner tes statis dari `go test -c`, disalin ke `/tmp` container lalu dihapus): `TestTranscodeVideoAppliesRotation`, `TestPrepareVideoDoesNotFallBackForNormalSyntheticVideo`, `TestTranscodeArgsAvoidAutorotateFlag`, dan tes fallback lainnya lulus. **Satu tes lama gagal di container**: `TestTranscodeVideoDownscalesAndPreservesDuration` mengharuskan hasil di bawah separuh ukuran sumber, padahal sumber sintetis dari libx264 dengan `-b:v 20M` hanya 5 MB (di host encodernya `libopenh264`, yang membuat sumber jauh lebih besar). Itu masalah asumsi tes, bukan transcode (resolusi, fps, dan durasinya lulus); diperbaiki di susulan `dccd452` (lihat Susulan).
 
 ## Poin 1: sinkron marketplace
 
@@ -163,7 +163,7 @@ Toko yang belum pernah disinkron membayar satu sinkron penuh (1 daftar + 8 detai
 ## Poin 3 dan 4: verifikasi
 
 - Browser mode fixture, 1280 dan 390 (tangkapan di `var/`, tidak di-commit): halaman kasus (progres lakban), antrean setelah SSE `done` (dengan `api.mode` dipaksa `http` lewat konsol karena antrean sengaja tidak mengawasi SSE di mode fixture): kata kunci `sandal` dan hash `#/antrean?q=sandal` tetap, 0 skeleton, baris R-02 berubah ke "Perlu keputusanmu", chip dan ringkasan ikut berubah; filter "Sedang dicek" tetap terpilih dan menampilkan keadaan kosong. 0 error konsol. Pengujian browser menemukan `Illegal invocation` pada `poller.js` (`clearInterval` dipanggil sebagai method objek); diperbaiki sebelum commit poin 2 dan dijaga tes.
-- Container `app` dibangun ulang (`docker compose up -d --build --no-deps app`, tanpa `down` atau volume). Mode http sungguhan di `localhost:8080`: `main.js` 9.422 -> 3.562 byte, `app.css` 73.184 -> 15.249 byte, seluruh JS+CSS yang dimuat di mode http (31 berkas) 294.873 -> 93.221 byte (-68%); 304 untuk `If-None-Match`; `/api/` `no-store`. Masuk toko contoh, antrean, R-03/R-05/R-08, Riwayat, Harga, Unggah: 0 error konsol; di browser `encodedBodySize` lebih kecil daripada `decodedBodySize`.
+- Container `app` dibangun ulang (`docker compose up -d --build --no-deps app`, tanpa `down` atau volume). Mode http sungguhan di `localhost:8080`: `main.js` 9.422 -> 3.562 byte, `app.css` 73.184 -> 15.249 byte, seluruh JS+CSS yang dimuat di mode http (31 berkas) 294.873 -> 93.221 byte (-68%); 304 untuk `If-None-Match`; `/api/` `no-store` (nilai `Cache-Control` aset di sini masih `max-age=3600`; sudah diganti, lihat Susulan). Masuk toko contoh, antrean, R-03/R-05/R-08, Riwayat, Harga, Unggah: 0 error konsol; di browser `encodedBodySize` lebih kecil daripada `decodedBodySize`.
 - Migrasi `00014` ikut berjalan di DB pengembangan (hanya menambah kolom `DEFAULT 0`). Sesi toko contoh yang dibuat uji browser dibersihkan otomatis oleh `RunDemoCleanup` setelah 24 jam idle.
 
 ## Hasil tes terakhir
@@ -171,7 +171,7 @@ Toko yang belum pernah disinkron membayar satu sinkron penuh (1 daftar + 8 detai
 Di akhir branch (lihat juga `make facts`):
 
 - `make lint`: lulus.
-- `make test-web`: lulus semua (62 tes sebelum commit laporan ini).
+- `make test-web`: 62 lulus, 0 gagal (nilai ini tidak berubah oleh susulan).
 - `GOFLAGS=-count=1 REQUIRE_DB=1 make test`: seluruh paket `ok`; `casesync`, `httpapi`, dan `scheduler` juga lulus dengan `-race`.
 - `go build ./...`, `go vet ./...`, `scripts/secret-scan.sh`: lulus.
 
@@ -179,11 +179,35 @@ Di akhir branch (lihat juga `make facts`):
 
 Tidak ada poin yang dilewati; semuanya selesai dalam batas dua percobaan (hanya poin 2 butuh percobaan kedua, untuk bug `Illegal invocation` yang ketahuan di browser sebelum commit). Hal yang perlu diketahui:
 
-- **Kedaluwarsa cache aset.** URL JS/CSS tanpa sidik jari plus `max-age=3600` berarti setelah deploy, browser yang sudah punya berkas lama bisa memakainya sampai satu jam, dan modul lama bisa bercampur dengan `index.html` baru. Saat pengembangan, muat ulang keras setelah membangun ulang. Solusi tuntas (versi di nama berkas) butuh perubahan HTML/impor dan tidak dikerjakan.
 - **Poin 0b**: penyebab kedipan 3/5 -> 1/5 -> 3/5 tidak direproduksi di tumpukan sungguhan (butuh pemeriksaan Gemini). Perbaikannya di tampilan (angka dan segmen tidak mundur), jadi apa pun sumbernya, tampilannya tidak mundur. Penyebut Y (jumlah segmen) belum dibuat monoton; ia hanya berubah bila segmen video pembeli bertambah.
 - **Poin 2** di mode fixture tetap 2,5 dtk karena fixture tidak punya SSE sungguhan.
 - **Poin 5** hanya diuji lewat tes Go (server uji dan `serveListener`), bukan di container: memegang aliran SSE terbuka butuh kasus berstatus `checking`, yang berarti memicu Gemini atau mengubah data pengembangan.
-- **Poin 1**: waktu sinkron terakhir dan daftar toko aktif disimpan di memori proses (satu instance). Dengan lebih dari satu instance, batas 30 dtk berlaku per instance. Empat tes Go lama diubah agar sesuai perilaku baru (tiga di `casesync_test.go` menaikkan `update_time` saat data marketplace berubah, satu di `events_test.go` memajukan jam sinkron) dan dua tes web yang mencocokkan kode sumber (`case-patch.test.mjs`, `case-status.test.mjs`) mengikuti nama baru (`tapeMemory`, `poller`); tidak ada tes yang dihapus. `TestListCasesMarketplaceDown` bagian "data lama tetap tampil" kini lulus tanpa benar-benar memicu sinkron (antrean kedua dalam 30 dtk), jadi tidak lagi menguji jalur gagal itu; tidak diubah.
-- `sqlc generate` menambahkan tipe `PackingVideo` ke `models.go` yang sudah ditulis tangan di `internal/app/store/packing.go`; tipe duplikat itu dihapus manual dari hasil generate. Siapa pun yang menjalankan `sqlc generate` berikutnya akan menemui hal yang sama.
+- **Poin 1**: waktu sinkron terakhir dan daftar toko aktif disimpan di memori proses (satu instance). Dengan lebih dari satu instance, batas 30 dtk berlaku per instance. Empat tes Go lama diubah agar sesuai perilaku baru (tiga di `casesync_test.go` menaikkan `update_time` saat data marketplace berubah, satu di `events_test.go` memajukan jam sinkron) dan dua tes web yang mencocokkan kode sumber (`case-patch.test.mjs`, `case-status.test.mjs`) mengikuti nama baru (`tapeMemory`, `poller`); tidak ada tes yang dihapus. `TestListCasesMarketplaceDown` sempat lulus tanpa memicu sinkron (antrean kedua dalam 30 dtk); jalur gagalnya diuji lagi di susulan `00b9462`.
 - `internal/app/agent/queue.go` memanggil `Enqueue` di `GET /api/cases/{id}` dan `GET /api/cases` seperti sebelumnya (hanya DB); tidak diubah.
 - Berkas yang tidak disentuh: `example/` (tidak terlacak), `design/`, `.env`, `var/` (hanya tangkapan layar dan skrip bantu lokal di dalamnya).
+
+## Susulan sebelum push
+
+Empat commit tambahan di branch yang sama (`fix/sync-and-static`), dibuat sesudah laporan di atas. Setiap commit lulus `make lint`, `make test-web`, `GOFLAGS=-count=1 REQUIRE_DB=1 make test`, `go build ./...`, `go vet ./...`, dan `scripts/secret-scan.sh`.
+
+| Commit | Ringkasan |
+|---|---|
+| `3d5b3e7` fix(web): revalidate static assets on every load | Semua berkas statis, bukan hanya `index.html`, memakai `Cache-Control: no-cache`; ETag, 304, dan gzip tidak berubah. Alasannya: URL tanpa sidik jari plus `max-age` bisa mencampur modul JS lama dan baru setelah deploy. Konstanta `cacheControl` tunggal menggantikan dua nilai (parameter `cache` dihapus dari `newAsset`). Tes header diperbarui, ditambah satu tes yang menelusuri seluruh `web.FS` (font, gambar, JS, CSS) dan memastikan tiap berkas `no-cache` dengan ETag. |
+| `dccd452` test(agent): assert preprocessing targets instead of size ratio | Syarat "hasil < separuh sumber" diganti: sisi panjang <= 720, fps 15, durasi +-0,1 dtk, dan bitrate <= target + 15%. Target dibaca dari `-b:v` di `transcodeArgs` (perintah yang sungguh dijalankan). Sumber diganti `testsrc2` 8 Mbps (banyak detail), karena `testsrc` terlalu sederhana: bitrate hasilnya 244 kbps di host, jauh di bawah batas, sehingga batas bitrate tidak pernah teruji. |
+| `f53c8a5` chore(store): use generated PackingVideo type | Tipe tulisan tangan di `internal/app/store/packing.go` dihapus; `models.go` memakai hasil `sqlc generate` (+10 baris). Dua kali `sqlc generate` berturut-turut menghasilkan berkas identik (hash sama), dan `git status` bersih sesudah commit. |
+| `00b9462` test(httpapi): exercise marketplace failure path again | `TestListCasesMarketplaceDown` memakai `newSyncEnv` (jam bisa dimajukan, panggilan daftar retur dihitung). Menegaskan: di bawah 30 dtk tidak ada percobaan sinkron; setelah 31 dtk sinkron dicoba, gagal, dan 8 kasus lama tetap tampil; permintaan berikutnya dalam masa tunggu 5 dtk tidak mencoba lagi; setelah masa tunggu dicoba sekali lagi. |
+
+**Butir 2 susulan, hasil di host dan di container `app`** (video sintetis `testsrc2` 1080p 30 dtk, 8 Mbps):
+
+| | Encoder | Sumber | Hasil | Resolusi | fps | Durasi | Bitrate hasil (target 1800 kbps) |
+|---|---|---|---|---|---|---|---|
+| Host | libopenh264 | 29.474.623 byte | 6.181.691 byte | 720x406 | 15,00 | 30,0 dtk | 1648 kbps |
+| Container | libx264 | 29.982.905 byte | 6.714.724 byte | 720x406 | 15,00 | 30,0 dtk | 1791 kbps |
+
+Di container, seluruh tes video/transcode/prepare lulus (`TestTranscodeVideoDownscalesAndPreservesDuration`, `TestTranscodeVideoAppliesRotation`, `TestPrepareVideoDoesNotFallBackForNormalSyntheticVideo`, `TestTranscodeArgsAvoidAutorotateFlag`, `TestVideoPreprocessFailureFallsBackAndIsLogged`; biner tes statis disalin ke `/tmp` container lalu dihapus). Batas 15% (2070 kbps) memberi ruang di atas `-maxrate 2000k`.
+
+**Pemeriksaan bahwa tes benar-benar menguji.** Butir 4 susulan: dengan sementara mengubah `listCases` agar selalu menjawab 502 saat sinkron gagal, tes baru gagal pada tiga pemeriksaan; perubahan itu dikembalikan sebelum commit.
+
+**Container `app` dibangun ulang** (`docker compose up -d --build --no-deps app`) untuk memeriksa butir 1 susulan di mode http sungguhan: `main.js` mendapat `Cache-Control: no-cache`, ETag gzip, dan 304 untuk `If-None-Match`; `index.html` dan font juga `no-cache`; `/api/capabilities` `no-store`. Di profil browser bersih, muat ulang halaman menghasilkan validasi ulang (`transferSize` 300 byte per berkas, `encodedBodySize` gzip), 0 error konsol. Profil browser yang sudah memuat build lama dengan `max-age=3600` (hanya profil uji saya di mesin ini) memakai salinan lama sampai satu jam; build itu tidak pernah dipush.
+
+**Pengujian ulang:** `casesync`, `httpapi`, dan `platform` lulus dengan `-race`.
