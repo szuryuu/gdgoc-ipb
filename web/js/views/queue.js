@@ -3,7 +3,7 @@ import { setCases, store } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
 
-const PROCESSING = ['checking', 'check_failed', 'waiting_buyer', 'appeal_in_progress'];
+const PROCESSING = ['waiting_buyer', 'appeal_in_progress'];
 const TAGLINE = 'cek dulu, baru jawab retur';
 const byDeadline = (a, b) => (Date.parse(a.deadline_at || '9999') - Date.parse(b.deadline_at || '9999'));
 
@@ -45,14 +45,16 @@ function thumb(c) {
 }
 
 function row(c) {
-  const st = STATUS[c.status] || [c.status, ''];
+  const st = c.status === 'checking' && c.quota_blocked
+    ? 'Menunggu kuota'
+    : (STATUS[c.status] || [c.status, ''])[0];
   return `<a class="row" href="#/kasus/${esc(c.id)}">
     ${thumb(c)}
     ${due(c)}
     <span class="case"><code>${esc(c.id)}</code><b>${esc(c.reason)}</b></span>
     <span class="item">${esc(c.item.name)}</span>
     <span class="value">${rp(c.item.price)}</span>
-    <span class="status"><span class="dot ${DOTS[c.status] || 'dot--checking'}" aria-hidden="true"></span>${esc(st[0])}</span>
+    <span class="status"><span class="dot ${DOTS[c.status] || 'dot--checking'}" aria-hidden="true"></span>${esc(st)}</span>
   </a>`;
 }
 
@@ -102,19 +104,33 @@ export async function render(ctx, app) {
   }
 
   const need = cases.filter(c => c.status === 'needs_decision').sort(byDeadline);
+  const failed = cases.filter(c => c.status === 'check_failed').sort(byDeadline);
+  const unchecked = cases.filter(c => c.status === 'not_checked').sort(byDeadline);
+  const quota = cases.filter(c => c.status === 'checking' && c.quota_blocked).sort(byDeadline);
+  const checking = cases.filter(c => c.status === 'checking' && !c.quota_blocked).sort(byDeadline);
   const proc = cases.filter(c => PROCESSING.includes(c.status)).sort(byDeadline);
   const done = cases.filter(c => c.status === 'done');
 
-  // Satu sumber hitungan: kelompok yang sama (proc) dipakai ringkasan dan judul section "Sedang dicek".
+  // Prioritaskan yang membutuhkan tindakan seller; kasus aktif tetap berada setelahnya.
   const summary = need.length
     ? `${need.length} retur perlu keputusanmu.`
-    : proc.length
-      ? `Belum ada yang perlu kamu putuskan. ${proc.length} retur sedang dicek.<span class="intro__more"> Kamu akan diberi tahu saat ada yang butuh keputusanmu.</span>`
-      : 'Semua retur sudah kamu jawab.';
+    : failed.length
+      ? `${failed.length} pemeriksaan gagal. Periksa ulang untuk mendapatkan saran.`
+      : unchecked.length
+        ? `${unchecked.length} retur belum dicek. Mulai pemeriksaan saat kamu siap.`
+        : quota.length
+          ? `${quota.length} retur menunggu kuota pemeriksaan bulan depan.`
+          : checking.length || proc.length
+            ? `Belum ada yang perlu kamu putuskan. ${checking.length + proc.length} retur sedang diproses.<span class="intro__more"> Kamu akan diberi tahu saat ada yang butuh keputusanmu.</span>`
+            : 'Semua retur sudah kamu jawab.';
 
   const groups = [];
   if (need.length) groups.push(['Perlu keputusanmu', need]);
-  if (proc.length) groups.push(['Sedang dicek', proc]);
+  if (failed.length) groups.push(['Pemeriksaan gagal', failed]);
+  if (unchecked.length) groups.push(['Belum dicek', unchecked]);
+  if (quota.length) groups.push(['Menunggu kuota', quota]);
+  if (checking.length) groups.push(['Sedang dicek', checking]);
+  if (proc.length) groups.push(['Sedang diproses', proc]);
   if (done.length) groups.push(['Selesai', done]);
   const cards = groups.map(([title, list], i) => `<section class="queue-card${i === 0 ? ' queue-card--lead' : ''}" aria-labelledby="qc-${i}">
     <h2 id="qc-${i}">${title} <span class="count">${list.length}</span></h2>

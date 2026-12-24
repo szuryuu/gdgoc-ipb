@@ -15,6 +15,12 @@ const RESULT = {
 
 // Detik frame ("0:14" -> 14) untuk posisi penanda lakban.
 const deadlinePassed = c => !!(c.deadline_at && timeLeft(c.deadline_at)?.over);
+const isTestCase = c => String(c.return_sn || '').startsWith('DEMO-MOCK-');
+const CHECK_STEP_LABEL = {
+  received: 'Bukti diterima', uploading: 'Menyiapkan bukti', matching: 'Mencocokkan bukti', calculating: 'Menghitung pilihan',
+  queued: 'Menunggu antrean', done: 'Pemeriksaan selesai', failed: 'Pemeriksaan berhenti'
+};
+const checkStepText = c => CHECK_STEP_LABEL[c.check_step] || (c.check_state === 'queued' ? CHECK_STEP_LABEL.queued : 'Menyiapkan pemeriksaan');
 
 const frameSec = t => {
   const p = String(t || '').split(':').map(Number);
@@ -24,18 +30,21 @@ const frameSec = t => {
 
 function head(c) {
   const t = timeLeft(c.deadline_at);
-  const live = t && ['needs_decision', 'checking', 'check_failed'].includes(c.status);
+  const live = t && ['needs_decision', 'not_checked', 'checking', 'check_failed'].includes(c.status);
+  const noDeadline = !c.deadline_at;
   const sub = c.status === 'appeal_in_progress' ? 'menunggu keputusan marketplace'
     : c.status === 'waiting_buyer' ? 'menunggu balasan pembeli'
     : c.status === 'done' ? 'kasus selesai'
+    : noDeadline ? (isTestCase(c) ? 'Kasus uji, tanpa tenggat' : 'Tanpa tenggat respons')
     : t && t.over ? 'waktu habis'
     : t && t.level === 'kritis' ? 'lewat ini, refund otomatis' : 'sisa waktu respons';
+  const clock = live ? t.short : noDeadline ? 'Tanpa tenggat' : '—';
   return `<a class="back" href="#/antrean">${I('back')}Antrean retur</a>
   <div class="head"><div><h1>${esc(c.title)}</h1>
     <div class="meta"><span>Kasus <b class="mono">${esc(c.id)}</b></span><span>Barang <b>${esc(c.item.name)}</b></span>
     <span>Nilai <b>${rp(c.item.price)}</b></span><span>Pesanan <span class="mono">${esc(c.order_sn)}</span></span>
     <span>Pembeli <b>${esc(c.buyer.masked)}</b></span></div></div>
-    <div class="clock"><strong class="v${live ? ' lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>${live ? esc(t.short) : '—'}</strong>
+    <div class="clock"><strong class="v${live ? ' lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>${esc(clock)}</strong>
       <small>${esc(sub)}</small><span id="caseStatus">${badge(c.status)}</span></div></div>`;
 }
 
@@ -91,7 +100,9 @@ function desk(c) {
     // analisis belum ada: perbandingan tidak ditampilkan sebelum datanya ada
     const text = c.status === 'checking'
       ? 'Bukti pembeli akan tampil di sini begitu datanya terambil dari marketplace.'
-      : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
+      : c.status === 'not_checked'
+        ? 'Bukti akan tampil di sini setelah kamu memulai pemeriksaan.'
+        : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
     return stateBlock({ icon: 'eye', title: 'Bukti sedang dicek', text });
   }
   const vs = c.comparison && c.comparison.label
@@ -124,9 +135,10 @@ function options(list, selected) {
 
 function verdictCard(c) {
   const v = c.verdict;
-  const low = v.confidence === 'low'
-    ? `<div class="callout yel">${I('alert')}<div><b>Keyakinan rendah.</b> Buktinya belum cukup untuk saran yang pasti. Periksa sendiri buktinya sebelum memutuskan.</div></div>` : '';
-  return `${low}<div class="verdict"><div class="k">Saran ${PRODUCT_NAME}</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
+  if (v.confidence === 'low') {
+    return `<div class="panel yel">${I('alert')}<div><b>Belum ada saran.</b> Bukti belum cukup untuk saran yang pasti; bandingkan sendiri pilihan di bawah.</div></div>`;
+  }
+  return `<div class="verdict"><div class="k">Saran ${PRODUCT_NAME}</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
     <div class="facts">${v.facts.map(f => `<div><b>${esc(f.value)}</b>${esc(f.label)}</div>`).join('')}</div></div>`;
 }
 
@@ -148,8 +160,8 @@ function mergeStep(steps, st) {
 export async function render(ctx, app) {
   app.classList.add('cpage');
   const id = ctx.params[0].toUpperCase();
-  let dock = null, unwatch = null, deadlineTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
-  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); clearTimeout(deadlineTimer); });
+  let dock = null, unwatch = null, deadlineTimer = null, pollTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
+  ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); if (unwatch) unwatch(); clearTimeout(deadlineTimer); clearInterval(pollTimer); });
 
   async function loadTrace(c) {
     try { steps = (await ctx.api.getTrace(c.id, c)).steps; traceError = null; }
@@ -225,30 +237,41 @@ export async function render(ctx, app) {
     let left = desk(c), right = '';
     const dev = ctx.api.dev;
 
-    if (c.status === 'checking' && c.quota_blocked) {
+    if (c.status === 'not_checked') {
+      right = `<div class="panel muted"><div class="k">Belum dicek</div><h2>Mulai pemeriksaan bukti</h2>
+        <p>${PRODUCT_NAME} akan mencocokkan bukti pembeli dengan video packing. Tidak ada yang dikirim ke marketplace tanpa persetujuanmu.</p>
+        <div class="acts"><button class="btn pri" id="startCheck">Cek sekarang</button></div></div>`;
+    } else if (c.status === 'checking' && c.quota_blocked) {
       right = `<div class="panel muted"><div class="k">Kuota pemeriksaan</div><h2>Pemeriksaan bulan ini sudah habis</h2>
         <p>Retur ini tetap bisa kamu jawab langsung di marketplace. Pemeriksaan bukti otomatis aktif lagi bulan depan.</p>
         <div class="acts"><a class="btn" href="#/harga">Lihat paket</a></div></div>`;
     } else if (c.status === 'checking') {
+      const retry = c.check_retry_at ? ` Dicoba lagi sekitar ${fmtDate(c.check_retry_at, false)}.` : '';
       right = c.check_error
-        ? `<div class="panel muted"><div class="k">Pemeriksaan sedang penuh</div><h2>Pemeriksaan sedang penuh. Coba lagi nanti.</h2>
-          <p>Kasus ini tetap menunggu di antrean. Tidak ada yang dikirim ke marketplace.</p></div>`
-        : `<div class="verdict"><div class="k">Sedang dicek</div><h2>Saran belum ada</h2>
-          <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing. Kamu dapat notifikasi Telegram begitu selesai.</p></div>`;
+        ? `<div class="panel muted"><div class="k">Pemeriksaan tertunda</div><h2>Menunggu pemeriksa tersedia</h2>
+          <p>${esc(c.check_error)}${esc(retry)} Tidak ada yang dikirim ke marketplace.</p></div>`
+        : `<div class="verdict"><div class="k">Sedang dicek</div><h2>${esc(checkStepText(c))}</h2>
+          <p>${PRODUCT_NAME} sedang mencocokkan bukti pembeli dengan video packing.${ctx.store.session?.telegram?.connected ? ' Kamu dapat notifikasi Telegram begitu selesai.' : ''}</p></div>`;
     } else if (c.status === 'check_failed') {
       right = `<div class="panel bad" role="alert"><div class="k">Pemeriksaan berhenti</div>
         <h2>${esc(failedTitle(c))}</h2>
         <p>${esc(c.check_error || 'Video packing tidak bisa dibaca. File-nya mungkin rusak atau terpotong.')} Belum ada saran, dan tidak ada yang dikirim ke marketplace.</p>
-        <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button>
-        <a class="btn" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">Unggah ulang video packing</a></div></div>`;
+        <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button></div></div>`;
     } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
-      if (c.status === 'needs_decision' && deadlinePassed(c)) {
+      if (c.status === 'needs_decision' && c.analysis_stale) {
+        right = `<div class="panel yel"><div class="k">Menunggu pemeriksaan ulang</div>
+          <h2>Periksa ulang sebelum memutuskan</h2>
+          <p>Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.</p>
+          <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button></div></div>${historyList(c)}`;
+      } else if (c.status === 'needs_decision' && deadlinePassed(c)) {
         right = `<div class="panel muted"><div class="k">Waktu habis</div><h2>Retur akan disetujui otomatis</h2>
           <p>Batas waktu respons sudah lewat. Jangan kirim keputusan; sinkron berikutnya akan menampilkan hasil dari marketplace.</p></div>${historyList(c)}`;
       } else {
         const countered = c.offer && c.offer.counter;
-        const list = countered ? counterOptions(c) : c.options;
-        const rec = (list.find(o => o.recommended) || {}).key;
+        const lowConfidence = !countered && c.verdict && c.verdict.confidence === 'low';
+        const list = countered ? counterOptions(c) : (c.options || []);
+        const visibleList = lowConfidence ? list.map(o => ({ ...o, recommended: false })) : list;
+        const rec = (visibleList.find(o => o.recommended) || {}).key;
         const intro = countered
           ? `<div class="verdict"><div class="k">Pembeli membalas</div><h2>Pembeli minta ${rp(c.offer.counter.amount)}</h2>
               <p>Kamu menawarkan ${rp(c.offer.amount)} pada ${esc(fmtDate(c.offer.sent_at))}. Selisihnya ${rp(c.offer.counter.amount - c.offer.amount)}, jauh lebih kecil daripada nilai barang kalau banding ditolak.</p>
@@ -256,7 +279,9 @@ export async function render(ctx, app) {
           : verdictCard(c);
         const waiting = c.status === 'waiting_buyer'
           ? `<div class="callout blue">${I('send')}<div><b>Tawaran ${rp(c.offer.amount)} sudah dikirim.</b> Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan.</div></div>` : '';
-        right = `${intro}${waiting}${c.status === 'needs_decision' ? options(list, rec) : ''}${historyList(c)}`;
+        const recheck = c.status === 'needs_decision'
+          ? '<div class="acts"><button class="btn" id="recheck">Periksa ulang</button></div>' : '';
+        right = `${intro}${waiting}${c.status === 'needs_decision' ? options(visibleList, rec) : ''}${recheck}${historyList(c)}`;
       }
     } else if (c.status === 'appeal_in_progress') {
       const ap = c.appeal || {};
@@ -311,8 +336,10 @@ export async function render(ctx, app) {
       video.play().catch(() => {});
       video.focus();
     }));
-    const re = $('#recheck');
+    const re = $('#recheck') || $('#startCheck');
     if (re) re.addEventListener('click', async () => {
+      const action = re.id === 'recheck' ? 'Periksa ulang' : 'Pemeriksaan';
+      if (!window.confirm(`${action} akan memakai kuota pemeriksa. Lanjutkan?`)) return;
       re.setAttribute('aria-busy', 'true'); re.disabled = true;
       try { await ctx.api.recheck(c.id); load(true); }
       catch (e) { if (!ctx.handleError(e)) { toast(e.message, 'err'); re.disabled = false; re.removeAttribute('aria-busy'); } }
@@ -324,9 +351,10 @@ export async function render(ctx, app) {
     }
 
     // panel bawah
-    if (c.status === 'needs_decision' && !deadlinePassed(c)) {
+    if (c.status === 'needs_decision' && !c.analysis_stale && !deadlinePassed(c)) {
       const countered = c.offer && c.offer.counter;
-      const first = countered ? (c.suggestion && c.suggestion.option) || 'accept_offer' : (c.options.find(o => o.recommended) || c.options[0] || {}).key;
+      const lowConfidence = !countered && c.verdict && c.verdict.confidence === 'low';
+      const first = lowConfidence ? null : countered ? (c.suggestion && c.suggestion.option) || 'accept_offer' : (c.options.find(o => o.recommended) || c.options[0] || {}).key;
       if (first) dock.open(c, first);
       else dock.hide();
     } else if (c.status === 'waiting_buyer') {
@@ -340,12 +368,22 @@ export async function render(ctx, app) {
 
     scheduleDeadline(c);
 
-    // pemeriksaan berjalan: langkah baru masuk satu per satu
+    clearInterval(pollTimer);
+    pollTimer = null;
+    // Pemeriksaan berjalan: SSE memberi langkah detail, polling membaca state job kanonis.
     if (c.status === 'checking' && !c.quota_blocked) {
+      pollTimer = setInterval(() => load(true), 2500);
       unwatch = ctx.api.watchCase(c.id, {
         trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); },
-        done: () => { toast('Pemeriksaan selesai. Saran sudah siap.'); reloadCaseAndList(); },
-        failed: f => { c.check_error = f.message; reloadCaseAndList(); },
+        done: async () => {
+          try {
+            const latest = await ctx.api.getCase(c.id);
+            if (latest.status === 'check_failed') toast(latest.check_error || 'Pemeriksaan gagal.', 'err');
+            else if (latest.status === 'needs_decision') toast('Pemeriksaan selesai. Saran sudah siap.');
+          } catch (e) { /* polling berikutnya tetap memuat status kanonis */ }
+          reloadCaseAndList();
+        },
+        failed: f => { c.check_error = f.message; toast(f.message || 'Pemeriksaan gagal.', 'err'); reloadCaseAndList(); },
         error: () => toast('Pembaruan otomatis terputus. Muat ulang halaman untuk melihat hasil terbaru.', 'err')
       });
     }

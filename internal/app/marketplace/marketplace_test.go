@@ -32,6 +32,19 @@ func TestSignedURL(t *testing.T) {
 	}
 }
 
+func TestGetFileRangePreserves416Headers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Range", "bytes */12")
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+	}))
+	defer srv.Close()
+	_, err := marketplace.NewClient(srv.URL, marketplace.Credentials{}).GetFileRange(context.Background(), "/media", nil, "bytes=99-100")
+	var me *marketplace.Error
+	if !errors.As(err, &me) || me.Status != http.StatusRequestedRangeNotSatisfiable || me.Header.Get("Content-Range") != "bytes */12" {
+		t.Fatalf("err = %#v, want 416 with Content-Range", err)
+	}
+}
+
 func TestGetFailureModes(t *testing.T) {
 	respond := func(status int, body string) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

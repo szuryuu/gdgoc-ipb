@@ -141,7 +141,10 @@ func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess aut
 	}
 	reservedDay = ""
 	if s.Analyzer != nil {
-		s.Analyzer.Enqueue(r.Context(), sess.Shop.ID)
+		if err := s.Analyzer.EnqueueCase(r.Context(), sess.Shop.ID, caseID); err != nil {
+			s.serverError(w, "antrekan kasus uji", err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"case_id": caseID})
 }

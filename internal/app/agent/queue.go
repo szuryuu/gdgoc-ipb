@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,8 +31,25 @@ func NewQueue(a *Analyzer) *Queue {
 // Run mengklaim dan menjalankan kasus yang mengantre sampai ctx selesai. Sekali-sekali memindai toko
 // yang belum dibuka antarmukanya (webhook menyusul): kasus checking selalu masuk antrean, idempoten.
 func (q *Queue) Run(ctx context.Context) {
-	// Penyembuhan saat startup: kasus checking tanpa run aktif (mis. setelah demo-reset + restart)
-	// langsung diantrekan tanpa menunggu ticker 30 detik.
+	// Pekerjaan yang sedang berjalan sebelum proses mati tidak boleh dihidupkan diam-diam:
+	// seller perlu melihat kegagalan dan memilih Cek ulang.
+	s := store.New(q.Pool)
+	if rows, err := s.FailInterruptedRuns(ctx); err != nil {
+		q.log().Warn("tandai pemeriksaan terputus", "err", err)
+	} else {
+		for _, row := range rows {
+			persist, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			q.failCase(persist, s, row.ShopID, row.CaseID, "Pengecekan terputus karena server dimulai ulang. Coba cek ulang.")
+			cancel()
+		}
+	}
+	// Kasus checking tanpa pekerjaan aktif adalah kasus yang tidak pernah masuk antrean.
+	// Jangan biarkan statusnya berbohong sebagai "Sedang dicek".
+	if rows, err := s.MarkOrphanedCheckingCases(ctx); err != nil {
+		q.log().Warn("tandai kasus belum dicek", "err", err)
+	} else if len(rows) > 0 {
+		q.log().Info("kasus belum dicek ditemukan saat startup", "count", len(rows))
+	}
 	q.enqueueAll(ctx)
 	rescan := time.NewTicker(30 * time.Second)
 	defer rescan.Stop()
@@ -74,7 +93,7 @@ func (q *Queue) RunOne(ctx context.Context) bool {
 }
 
 // claimAndRun mengklaim satu kasus mengantre; false bila antrean kosong.
-func (q *Queue) claimAndRun(ctx context.Context) bool {
+func (q *Queue) claimAndRun(ctx context.Context) (ran bool) {
 	row, err := store.New(q.Pool).ClaimRun(ctx)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -85,6 +104,7 @@ func (q *Queue) claimAndRun(ctx context.Context) bool {
 	if row.ShopID == "" {
 		return false
 	}
+	ran = true
 	select {
 	case q.sem <- struct{}{}:
 	default:
@@ -93,13 +113,21 @@ func (q *Queue) claimAndRun(ctx context.Context) bool {
 		_ = store.New(q.Pool).DelayRun(ctx, store.DelayRunParams{ShopID: row.ShopID, CaseID: row.CaseID, NextAt: timePtr(q.now().Add(3 * time.Second))})
 		return true
 	}
+	defer func() { <-q.sem }()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			q.log().Error("pemeriksaan panic", "case", row.CaseID, "stack", string(debug.Stack()))
+			persist, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			q.failCase(persist, store.New(q.Pool), row.ShopID, row.CaseID, "Pengecekan gagal. Bukti kamu aman; coba cek ulang.")
+		}
+	}()
 	q.RunCase(ctx, row.ShopID, row.CaseID)
-	<-q.sem
 	return true
 }
 
-// Enqueue memasukkan semua kasus checking toko ke antrean (idempoten). Dengan ANALYZE_ONLY, kasus di
-// luar daftar tetap checking dan mendapat langkah netral "Belum dijadwalkan".
+// Enqueue memasukkan semua kasus yang boleh diperiksa toko ke antrean (idempoten). Dengan ANALYZE_ONLY,
+// kasus biasa di luar daftar tetap not_checked; kasus Uji Kasus selalu boleh diperiksa.
 func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 	s := store.New(q.Pool)
 	_, _ = s.ReleaseQuotaBlockedCases(ctx, shopID)
@@ -112,18 +140,27 @@ func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 		if c.QuotaBlocked {
 			continue
 		}
-		if !q.allowed(c.ID) {
+		if !q.allowed(c.ID) && !isTestCase(c.ReturnSn) {
+			if _, err := s.SetCaseNotChecked(ctx, store.SetCaseNotCheckedParams{ShopID: shopID, ID: c.ID}); err != nil {
+				q.log().Warn("tandai kasus tidak dipilih", "case", c.ID, "err", err)
+				continue
+			}
 			has, err := s.HasTrace(ctx, store.HasTraceParams{ShopID: shopID, CaseID: c.ID})
 			if err == nil && !has {
 				r := q.newRunner(ctx, shopID, c.ID, 1)
 				now := q.now()
+				reason := "Pengecekan otomatis dimatikan untuk kasus ini."
 				_ = r.step(TraceStep{Round: 1, Stage: 1, Step: 1, Kind: "wait", Status: "skipped",
 					StartedAt: &now, FinishedAt: &now, Label: "Belum dijadwalkan",
-					Result: sp("Analisis tidak dijadwalkan untuk kasus ini.")})
+					Result: sp("Analisis tidak dijadwalkan untuk kasus ini."), Catatan: &reason})
 			}
 			continue
 		}
-		// ANALYZE_ONLY dicabut atau kasus masuk daftar: hapus penanda lama, lalu antrekan.
+		// ANALYZE_ONLY dicabut atau kasus masuk daftar: ubah not_checked ke checking, lalu antrekan.
+		if err := s.StartCaseCheck(ctx, store.StartCaseCheckParams{ShopID: shopID, ID: c.ID}); err != nil {
+			q.log().Warn("mulai kasus yang diizinkan", "case", c.ID, "err", err)
+			continue
+		}
 		_ = s.DeleteUnscheduledTrace(ctx, store.DeleteUnscheduledTraceParams{ShopID: shopID, CaseID: c.ID})
 		if _, err := s.EnqueueRunForCase(ctx, store.EnqueueRunForCaseParams{ShopID: shopID, ID: c.ID}); err != nil {
 			q.log().Warn("antrekan kasus", "case", c.ID, "err", err)
@@ -132,19 +169,54 @@ func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 	q.Wake()
 }
 
-// RecoverStuck mengembalikan pekerjaan 'running' yang lebih tua dari maxAge ke antrean; dipanggil
-// saat startup dan berkala oleh scheduler supaya crash tidak membuat kasus macet selamanya.
+// RecoverStuck menggagalkan pekerjaan 'running' yang melewati batas watchdog.
 func (q *Queue) RecoverStuck(ctx context.Context, maxAge time.Duration) (int, error) {
 	cutoff := q.now().Add(-maxAge)
-	n, err := store.New(q.Pool).RecoverStuckRuns(ctx, &cutoff)
+	rows, err := store.New(q.Pool).RecoverStuckRuns(ctx, &cutoff)
 	if err != nil {
 		return 0, err
 	}
-	if n > 0 {
+	for _, row := range rows {
+		if row.Status != "failed" {
+			continue
+		}
+		persist, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		q.failCase(persist, store.New(q.Pool), row.ShopID, row.CaseID, "Pengecekan berhenti karena proses terlalu lama. Coba cek ulang.")
+		cancel()
+	}
+	if len(rows) > 0 {
 		q.Wake() // bangunkan pekerja untuk mengklaim ulang
 	}
-	return int(n), nil
+	return len(rows), nil
 }
+
+// EnqueueCase adalah persetujuan eksplisit seller untuk memulai kasus yang belum dicek.
+// Jalur ini sengaja melewati ANALYZE_ONLY: hanya sinkronisasi marketplace yang dibatasi env itu.
+// Perubahan kasus dan pembuatan run harus atomik agar worker tidak melihat checking tanpa run.
+func (q *Queue) EnqueueCase(ctx context.Context, shopID, caseID string) error {
+	tx, err := q.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	s := store.New(tx)
+	if err := s.StartCaseCheck(ctx, store.StartCaseCheckParams{ShopID: shopID, ID: caseID}); err != nil {
+		return err
+	}
+	if err := s.ResetRunForCase(ctx, store.ResetRunForCaseParams{ShopID: shopID, CaseID: caseID}); err != nil {
+		return err
+	}
+	if err := s.DeleteUnscheduledTrace(ctx, store.DeleteUnscheduledTraceParams{ShopID: shopID, CaseID: caseID}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	q.Wake()
+	return nil
+}
+
+func isTestCase(returnSN string) bool { return strings.HasPrefix(returnSN, "DEMO-MOCK-") }
 
 // allowed: ANALYZE_ONLY kosong = semua; terisi = hanya ID yang disebut.
 func (q *Queue) allowed(caseID string) bool {

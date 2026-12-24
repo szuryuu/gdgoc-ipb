@@ -102,6 +102,27 @@ func TestGetCaseDetailUnanalyzed(t *testing.T) {
 	}
 }
 
+func TestOldAnalysisIsMarkedStale(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false)
+	shopID := e.shopID(t, cookies)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision', suggestion = '{"option":"accept","label":"Terima retur"}', analysis = '{"verdict":{"title":"Terima retur","text":"lama","confidence":"high"},"options":[{"key":"accept"}],"findings":[]}' WHERE shop_id = $1 AND id = 'R-01'`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO agent_runs (shop_id, case_id, status, input_hash) VALUES ($1, 'R-01', 'done', 'hash-lama')`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO analysis_cache (content_hash, analysis, model, rules_version, prompt_version) VALUES ('hash-lama', '{}', 'fake', 'rules-v2', 'prompt-v7')`); err != nil {
+		t.Fatal(err)
+	}
+	top := decode(t, e.do("GET", "/api/cases/R-01", cookies, false))
+	if top["analysis_stale"] != true {
+		t.Fatalf("analysis_stale = %v, want true", top["analysis_stale"])
+	}
+}
+
 func TestGetCaseDetailNotFoundAndAuth(t *testing.T) {
 	e := newEnv(t, "http")
 	cookies := e.login(t)

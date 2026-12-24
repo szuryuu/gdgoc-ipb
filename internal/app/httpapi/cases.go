@@ -12,13 +12,16 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"returjaga/internal/app/agent"
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/marketplace"
 	"returjaga/internal/app/returns"
+	"returjaga/internal/app/rules"
 	"returjaga/internal/app/store"
 	"returjaga/internal/platform"
 )
@@ -34,18 +37,41 @@ type caseSummary struct {
 		Name  string `json:"name"`
 		Price int64  `json:"price"`
 	} `json:"item"`
-	Thumb        *string         `json:"thumb"`
-	Status       string          `json:"status"`
-	DeadlineAt   *string         `json:"deadline_at"`
-	Suggestion   json.RawMessage `json:"suggestion"` // null selama belum dianalisis
-	Outcome      json.RawMessage `json:"outcome"`
-	QuotaBlocked bool            `json:"quota_blocked"`
+	Thumb         *string         `json:"thumb"`
+	Status        string          `json:"status"`
+	DeadlineAt    *string         `json:"deadline_at"`
+	Suggestion    json.RawMessage `json:"suggestion"` // null selama belum dianalisis
+	Outcome       json.RawMessage `json:"outcome"`
+	QuotaBlocked  bool            `json:"quota_blocked"`
+	CheckState    string          `json:"check_state,omitempty"`
+	CheckRetryAt  *string         `json:"check_retry_at,omitempty"`
+	AnalysisStale bool            `json:"analysis_stale,omitempty"`
+}
+
+func isStaleAnalysis(rulesVersion, promptVersion string) bool {
+	return rulesVersion != "" && (rulesVersion != rules.Version || promptVersion != agent.PromptVersion)
+}
+
+func (s *server) caseAnalysisStale(ctx context.Context, shopID, caseID string) (bool, error) {
+	versions, err := store.New(s.Pool).GetAnalysisVersions(ctx, store.GetAnalysisVersionsParams{ShopID: shopID, CaseID: caseID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return isStaleAnalysis(versions.RulesVersion, versions.PromptVersion), nil
 }
 
 func newCaseSummary(c store.ListCasesRow) caseSummary {
+	stale := c.Status == "needs_decision" && isStaleAnalysis(c.RulesVersion, c.PromptVersion)
 	out := caseSummary{
 		ID: c.ID, ReturnSN: c.ReturnSn, OrderSN: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
-		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked,
+		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked, CheckState: c.CheckState,
+		AnalysisStale: stale,
+	}
+	if stale {
+		out.Suggestion = json.RawMessage("null")
 	}
 	out.Item.Name, out.Item.Price = c.ItemName, c.ItemPrice
 	if c.ThumbUrl.Valid {
@@ -56,6 +82,10 @@ func newCaseSummary(c store.ListCasesRow) caseSummary {
 	if c.DeadlineAt != nil {
 		d := c.DeadlineAt.UTC().Format(time.RFC3339)
 		out.DeadlineAt = &d
+	}
+	if c.CheckRetryAt != nil {
+		d := c.CheckRetryAt.UTC().Format(time.RFC3339)
+		out.CheckRetryAt = &d
 	}
 	return out
 }
@@ -151,7 +181,8 @@ type caseDetail struct {
 	History    json.RawMessage `json:"history"`
 	Offer      json.RawMessage `json:"offer"`
 	Appeal     json.RawMessage `json:"appeal"`
-	CheckError *string         `json:"check_error,omitempty"` // hanya saat check_failed
+	CheckError *string         `json:"check_error,omitempty"`
+	CheckStep  string          `json:"check_step,omitempty"`
 }
 
 type buyer struct {
@@ -174,17 +205,22 @@ type analysisJSON struct {
 	Findings   json.RawMessage `json:"findings"`
 }
 
-func detailSummary(c store.Case) caseSummary {
-	return newCaseSummary(store.ListCasesRow{
+func detailSummary(c store.Case, analysisStale bool) caseSummary {
+	out := newCaseSummary(store.ListCasesRow{
 		ID: c.ID, ReturnSn: c.ReturnSn, OrderSn: c.OrderSn, Title: c.Title, Reason: c.Reason, Status: c.Status,
 		ItemName: c.ItemName, ItemPrice: c.ItemPrice, ThumbUrl: c.ThumbUrl, DeadlineAt: c.DeadlineAt,
 		Suggestion: c.Suggestion, Outcome: c.Outcome, QuotaBlocked: c.QuotaBlocked,
 	})
+	out.AnalysisStale = analysisStale
+	if analysisStale {
+		out.Suggestion = json.RawMessage("null")
+	}
+	return out
 }
 
-func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
+func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bool) caseDetail {
 	d := caseDetail{
-		caseSummary: detailSummary(c),
+		caseSummary: detailSummary(c, analysisStale),
 		Revision:    c.Revision,
 		Buyer:       buyer{Masked: c.BuyerMasked},
 		Verdict:     json.RawMessage("null"),
@@ -204,6 +240,12 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
 			d.Comparison, d.Evidence = a.Comparison, a.Evidence
 			if a.Verdict != nil {
 				d.Verdict = a.Verdict
+				var verdict struct {
+					Confidence string `json:"confidence"`
+				}
+				if json.Unmarshal(a.Verdict, &verdict) == nil && verdict.Confidence == "low" {
+					d.Suggestion = json.RawMessage("null")
+				}
 			}
 			if a.Options != nil {
 				d.Options = a.Options
@@ -211,6 +253,16 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
 			if a.Findings != nil {
 				d.Findings = a.Findings
 			}
+		}
+	}
+	if c.Status != "needs_decision" {
+		d.Suggestion = json.RawMessage("null")
+		var options []map[string]any
+		if json.Unmarshal(d.Options, &options) == nil {
+			for _, option := range options {
+				option["recommended"] = false
+			}
+			d.Options, _ = json.Marshal(options)
 		}
 	}
 	if d.Evidence == nil {
@@ -231,6 +283,25 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow) caseDetail {
 	}
 	d.Steps = raw
 	return d
+}
+
+func validAnalysis(c store.Case) bool {
+	if len(c.Analysis) == 0 || string(c.Analysis) == "null" {
+		return false
+	}
+	var a analysisJSON
+	if err := json.Unmarshal(c.Analysis, &a); err != nil || len(a.Options) == 0 || len(a.Verdict) == 0 || string(a.Verdict) == "null" {
+		return false
+	}
+	if len(c.Suggestion) == 0 || string(c.Suggestion) == "null" {
+		var verdict struct {
+			Confidence string `json:"confidence"`
+		}
+		if json.Unmarshal(a.Verdict, &verdict) != nil || verdict.Confidence != "low" {
+			return false
+		}
+	}
+	return true
 }
 
 type evidenceFile struct {
@@ -265,7 +336,7 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 		if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
 			caption = "Kata pembeli: " + rest
 		}
-		if c.Status == "checking" {
+		if c.Status == "checking" || c.Status == "not_checked" {
 			sub = "Belum dicocokkan"
 		}
 		label, meta := "Foto dari pembeli", fmt.Sprintf("foto 1 dari %d", len(files))
@@ -284,7 +355,7 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 	}
 	if packing != nil {
 		sub := ""
-		if c.Status == "checking" {
+		if c.Status == "checking" || c.Status == "not_checked" {
 			sub = "Belum dicocokkan"
 		}
 		ev["seller"] = map[string]any{
@@ -330,7 +401,22 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 		s.serverError(w, "baca langkah kasus", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newCaseDetail(c, steps))
+	analysisStale := false
+	if versions, versionsErr := store.New(s.Pool).GetAnalysisVersions(ctx, store.GetAnalysisVersionsParams{ShopID: sess.Shop.ID, CaseID: c.ID}); versionsErr == nil {
+		analysisStale = c.Status == "needs_decision" && isStaleAnalysis(versions.RulesVersion, versions.PromptVersion)
+	} else if !errors.Is(versionsErr, pgx.ErrNoRows) {
+		s.serverError(w, "baca versi analisis", versionsErr)
+		return
+	}
+	d := newCaseDetail(c, steps, analysisStale)
+	if run, runErr := store.New(s.Pool).GetRun(ctx, store.GetRunParams{ShopID: sess.Shop.ID, CaseID: c.ID}); runErr == nil {
+		d.CheckState, d.CheckStep = run.CheckState, run.CheckStep
+		if run.NextAt != nil {
+			v := run.NextAt.UTC().Format(time.RFC3339)
+			d.CheckRetryAt = &v
+		}
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 // --- media bukti (GET /api/cases/{id}/media/{nama}) ---
@@ -441,6 +527,13 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 			writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
 			return
 		}
+		if errors.As(err, &marketplaceErr) && marketplaceErr.Status == http.StatusRequestedRangeNotSatisfiable {
+			if cr := marketplaceErr.Header.Get("Content-Range"); cr != "" {
+				w.Header().Set("Content-Range", cr)
+			}
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
 		s.Log.Warn("bukti tidak bisa diambil dari marketplace", "case", c.ID, "name", name, "err", err)
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Berkas bukti tidak bisa diambil.", true)
 		return
@@ -476,11 +569,19 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	// terkirim, jadi tidak bisa diganti 413 — klien menerima isi terpotong, tidak pernah isi utuh.
 	n, err := io.Copy(w, io.LimitReader(file.Body, maxEvidenceMedia+1))
 	if err != nil {
-		s.Log.Warn("aliran bukti terputus", "case", c.ID, "name", name, "err", err)
+		if clientDisconnected(r, err) {
+			s.Log.Debug("klien memutus aliran bukti", "case", c.ID, "name", name)
+		} else {
+			s.Log.Warn("aliran bukti terputus", "case", c.ID, "name", name, "err", err)
+		}
 	}
 	if n > maxEvidenceMedia {
 		s.Log.Warn("bukti melewati batas ukuran di tengah aliran, aliran diputus", "case", c.ID, "name", name)
 	}
+}
+
+func clientDisconnected(r *http.Request, err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }
 
 func evidenceTotalSize(file *returns.EvidenceBody) int64 {

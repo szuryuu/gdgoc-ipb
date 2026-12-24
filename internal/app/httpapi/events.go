@@ -178,8 +178,24 @@ func (s *server) recheckCase(w http.ResponseWriter, r *http.Request, sess auth.S
 		s.serverError(w, "baca kasus", err)
 		return
 	}
+	if c.Status == "not_checked" {
+		if err := s.Analyzer.EnqueueCase(r.Context(), sess.Shop.ID, id); err != nil {
+			s.serverError(w, "mulai pemeriksaan kasus", err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	if c.Status == "checking" {
 		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	if c.Status != "needs_decision" && c.Status != "check_failed" {
+		writeError(w, http.StatusConflict, "case_changed", "Kasus sudah tidak bisa diperiksa ulang.", false)
+		return
+	}
+	if c.Status == "needs_decision" && c.DeadlineAt != nil && !s.nowUTC().Before(*c.DeadlineAt) {
+		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi kasus tidak bisa diperiksa ulang.", false)
 		return
 	}
 	if err := s.Analyzer.RequeueCase(r.Context(), sess.Shop.ID, id); err != nil {

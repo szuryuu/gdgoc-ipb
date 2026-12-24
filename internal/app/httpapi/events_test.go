@@ -34,6 +34,7 @@ type scriptedModel struct {
 	mu     sync.Mutex
 	n      int
 	script func(n int) string
+	call   func(n int) *genai.FunctionCall
 }
 
 func (f *scriptedModel) Generate(_ context.Context, _ string, _ []*genai.Content, _ *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
@@ -43,8 +44,14 @@ func (f *scriptedModel) Generate(_ context.Context, _ string, _ []*genai.Content
 	if f.script == nil {
 		return nil, errors.New("script kosong")
 	}
+	part := &genai.Part{Text: f.script(f.n)}
+	if f.call != nil {
+		if call := f.call(f.n); call != nil {
+			part = &genai.Part{FunctionCall: call}
+		}
+	}
 	return &genai.GenerateContentResponse{
-		Candidates: []*genai.Candidate{{Content: &genai.Content{Role: "model", Parts: []*genai.Part{{Text: f.script(f.n)}}}}},
+		Candidates: []*genai.Candidate{{Content: &genai.Content{Role: "model", Parts: []*genai.Part{part}}}},
 	}, nil
 }
 

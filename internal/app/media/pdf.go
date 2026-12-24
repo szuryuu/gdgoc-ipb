@@ -142,7 +142,7 @@ func BuildDisputePack(in DisputePack) ([]byte, error) {
 			src += " - detik " + f.At
 		}
 		if f.Source == "seller" {
-			src += " (video packing seller)"
+			src += " (video packing kamu)"
 		} else {
 			src += " (video unboxing pembeli)"
 		}

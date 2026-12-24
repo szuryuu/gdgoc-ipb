@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"time"
 
 	"returjaga/internal/app/events"
 	"returjaga/internal/app/plans"
@@ -23,6 +24,14 @@ type marketplaceShop struct {
 // Idempoten: kasus yang sudah bukan checking langsung selesai tanpa kerja. Semua langkah tersimpan di
 // case_trace, hasil di cases.analysis; hub mengumumkan tiap langkah untuk SSE.
 func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
+	defer func() {
+		if ctx.Err() == nil {
+			return
+		}
+		persist, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		a.failCase(persist, store.New(a.Pool), shopID, caseID, "Pengecekan terputus karena server dimulai ulang. Coba cek ulang.")
+	}()
 	q := store.New(a.Pool)
 	run, err := q.GetRun(ctx, store.GetRunParams{ShopID: shopID, CaseID: caseID})
 	if err != nil {
@@ -49,11 +58,17 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	}
 
 	r := a.newRunner(ctx, shopID, caseID, int(run.Attempt)+1)
+	forceRecheck := run.CheckStep == "recheck"
 	mp := marketplaceShop{marketplaceShopID: shop.MarketplaceShopID.String}
+	a.setRunState(ctx, q, shopID, caseID, "running", "received", nil, "")
 
 	d, err := a.fetchData(r, mp)
 	if err != nil {
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved)
+		if errors.Is(err, ErrRetryExhausted) {
+			a.delayCase(ctx, r, q, err, "Layanan pemeriksaan sementara tidak tersedia. Dicoba lagi otomatis.")
+			return
+		}
 		a.log().Warn("ambil data kasus gagal", "case", caseID, "err", err)
 		a.failCase(ctx, q, shopID, caseID, "Data kasus tidak bisa diambil dari marketplace. Coba lagi nanti.")
 		return
@@ -73,6 +88,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	}()
 
 	// Frame bersifat turunan lokal dari video; kegagalannya tidak boleh menghentikan keputusan.
+	a.setRunState(ctx, q, shopID, caseID, "running", "uploading", nil, "")
 	if err := a.extractEvidenceFrames(ctx, d, caseID); err != nil {
 		if c.DemoUploadReserved && !d.geminiFileSent {
 			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, true)
@@ -85,21 +101,24 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	hash := contentHash(d, a.ModelName+"|"+a.VideoModel)
 
 	// Cache berdasarkan isi kasus (bukan toko): kasus identik memakai hasil yang sama tanpa panggilan model.
-	if cached, err := q.GetAnalysisCache(ctx, hash); err == nil {
-		a.log().Info("cache dipakai", "case", caseID, "model", a.ModelName)
-		cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c, d)
-		if cerr != nil {
-			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
-			a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa dipakai.")
+	if !forceRecheck {
+		if cached, err := q.GetAnalysisCache(ctx, hash); err == nil {
+			a.log().Info("cache dipakai", "case", caseID, "model", a.ModelName)
+			cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c, d)
+			if cerr != nil {
+				a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
+				a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa dipakai.")
+				return
+			}
+			if err := a.commitCaseResult(ctx, c, cachedAnalysis, dec, verdictText, hash, shopID, caseID); err != nil {
+				a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
+				a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa disimpan.")
+				return
+			}
+			a.setRunState(ctx, q, shopID, caseID, "done", "done", nil, "")
+			r.publish(events.Event{Type: "done", Data: map[string]string{"status": "needs_decision"}})
 			return
 		}
-		if err := a.commitCaseResult(ctx, c, cachedAnalysis, dec, verdictText, hash, shopID, caseID); err != nil {
-			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
-			a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa disimpan.")
-			return
-		}
-		r.publish(events.Event{Type: "done", Data: map[string]string{"status": "needs_decision"}})
-		return
 	}
 
 	// Kasus identik yang sudah ada di cache tidak memakai kuota. Reservasi ini dilakukan
@@ -122,22 +141,28 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	}
 
 	// Model mengamati; aturan memutuskan; model menjelaskan. Urutan tahap tidak di-hardcode di luar ini.
+	a.setRunState(ctx, q, shopID, caseID, "running", "matching", nil, "")
 	obs, err := a.observe(r, d, mp)
 	if err != nil {
 		if errors.Is(err, ErrQuotaExhausted) {
 			if !d.geminiFileSent {
 				a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved)
 			}
-			a.delayCase(ctx, r, q, "Kuota model penuh. Dicoba lagi otomatis.")
+			a.delayCase(ctx, r, q, err, "Kuota model penuh. Dicoba lagi otomatis.")
 			return
 		}
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.log().Warn("pemeriksaan model gagal", "case", caseID, "err", err)
-		a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa diperiksa. Coba periksa ulang nanti.")
+		if errors.Is(err, errRequiredEvidence) {
+			a.failCase(ctx, q, shopID, caseID, "Bukti pembeli tidak bisa dibaca. Coba periksa ulang nanti.")
+		} else {
+			a.failCase(ctx, q, shopID, caseID, "Bukti tidak bisa diperiksa. Coba periksa ulang nanti.")
+		}
 		return
 	}
 
-	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.videoReady(), BuyerVideoAvailable: d.buyerVideoReady}
+	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.packingObserved(), BuyerVideoAvailable: d.buyerVideoReady}
+	a.setRunState(ctx, q, shopID, caseID, "running", "calculating", nil, "")
 	dec := rules.Evaluate(obs, facts)
 	if dec.Failed {
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
@@ -149,7 +174,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	if err != nil {
 		if errors.Is(err, ErrRetryExhausted) {
 			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
-			a.delayCase(ctx, r, q, "Layanan pemeriksaan sementara tidak tersedia. Dicoba lagi otomatis.")
+			a.delayCase(ctx, r, q, err, "Layanan pemeriksaan sementara tidak tersedia. Dicoba lagi otomatis.")
 			return
 		}
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
@@ -163,6 +188,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		a.failCase(ctx, q, shopID, caseID, "Hasil pemeriksaan tidak bisa disimpan.")
 		return
 	}
+	a.setRunState(ctx, q, shopID, caseID, "done", "done", nil, "")
 	r.publish(events.Event{Type: "done", Data: map[string]string{"status": "needs_decision"}})
 	a.log().Info("pemeriksaan selesai", "case", caseID, "saran", dec.Option, "confidence", dec.Confidence)
 }
@@ -185,6 +211,12 @@ func qtyOf(d *caseData) int {
 
 // failCase menandai pemeriksaan gagal: langkah failed, kasus check_failed, SSE failed.
 func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseID, msg string) {
+	if ctx.Err() != nil {
+		persist, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		ctx = persist
+		q = store.New(a.Pool)
+	}
 	r := a.newRunner(ctx, shopID, caseID, 1)
 	step := TraceStep{Round: 1, Stage: 1, Step: 1, Kind: "analyze", Status: "failed",
 		Label: "Pemeriksaan berhenti", Result: sp(msg)}
@@ -197,23 +229,29 @@ func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseI
 		Analysis: json.RawMessage("null"), CheckError: pgtext(msg),
 	})
 	_ = q.FailRun(ctx, store.FailRunParams{ShopID: shopID, CaseID: caseID, Error: pgtext(msg)})
+	_, _ = q.ReleaseMonthlyCheck(ctx, store.ReleaseMonthlyCheckParams{ShopID: shopID, CaseID: caseID})
 	r.publish(events.Event{Type: "failed", Data: map[string]any{"index": 1, "message": msg}})
 	a.log().Warn("pemeriksaan gagal", "case", caseID, "pesan", msg)
 }
 
-// delayCase menunda pemeriksaan setelah kuota habis: kasus TETAP checking (bukan merah), langkah netral,
-// lalu dijadwalkan ulang oleh pekerja.
-func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, msg string) {
-	const sellerMsg = "Pemeriksaan sedang penuh. Coba lagi nanti."
-	_ = q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext(sellerMsg)})
+// delayCase menjadwalkan ulang gangguan sementara tanpa mengubah kasus menjadi gagal.
+func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, cause error, msg string) {
+	state, next := retryState(a.now(), cause)
+	_ = q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext("Menunggu kuota pemeriksa")})
 	step := TraceStep{Round: 1, Stage: 2, Step: r.nextStep(2), Kind: "wait", Status: "queued",
 		Label: "Pemeriksaan tertunda, dicoba lagi otomatis", Result: sp(msg)}
 	_ = r.step(step)
-	delay := quotaDelay(0, a.backoffBase())
-	if err := q.DelayRun(ctx, store.DelayRunParams{ShopID: r.shopID, CaseID: r.caseID, NextAt: timePtr(a.now().Add(delay)), Error: pgtext(msg)}); err != nil {
+	if err := q.DelayRun(ctx, store.DelayRunParams{ShopID: r.shopID, CaseID: r.caseID, NextAt: timePtr(next), Error: pgtext(msg)}); err != nil {
 		a.log().Error("jadwal ulang gagal", "case", r.caseID, "err", err)
 	}
-	a.log().Warn("pemeriksaan tertunda", "case", r.caseID, "pesan", msg, "jadwal_ulang", delay)
+	_ = q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: r.shopID, CaseID: r.caseID,
+		CheckState: state, CheckStep: "matching", NextAt: timePtr(next), Error: pgtext(msg)})
+	a.log().Warn("pemeriksaan tertunda", "case", r.caseID, "pesan", msg, "jadwal_ulang", next)
+}
+
+func (a *Analyzer) setRunState(ctx context.Context, q *store.Queries, shopID, caseID, state, step string, next *time.Time, errText string) {
+	_ = q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: shopID, CaseID: caseID,
+		CheckState: state, CheckStep: step, NextAt: next, Error: pgtext(errText)})
 }
 
 // composeAnalysis membangun kolom cases.analysis persis bentuk CaseDetail di docs/API.md.
@@ -222,8 +260,9 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 	presented := presentedFindings(c, obs)
 	findings := make([]map[string]any, 0, len(presented))
 	for _, f := range presented {
-		row := map[string]any{"side": f.Side, "text": f.Text, "source": f.Source, "clarity": f.Clarity}
-		if at := timestampFromText(f.Source); at != "" {
+		at := timestampFromText(f.Source)
+		row := map[string]any{"side": f.Side, "text": displayFindingText(f.Text), "source": displayFindingSource(f.Source), "clarity": f.Clarity}
+		if at != "" {
 			row["at"] = at
 			row["video"] = videoSourceFromText(f.Source)
 		}
@@ -246,7 +285,7 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 	evidence["buyer"] = buyerEvidence(c, d, presented)
 
 	verdict := map[string]any{
-		"title": dec.Title, "text": verdictText, "confidence": dec.Confidence, "facts": facts,
+		"option": dec.Option, "title": dec.Title, "text": verdictText, "confidence": dec.Confidence, "facts": facts,
 	}
 	out := map[string]any{
 		"comparison": dec.Comparison,
@@ -264,7 +303,7 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 
 // buyerEvidence memilih foto pembeli pertama, atau video unboxing bila tak ada foto. Video packing
 // sengaja tidak ikut: pemilik bukti ditentukan server, bukan jawaban model.
-func buyerEvidence(c store.Case, d *caseData, findings []rules.Finding) map[string]any {
+func buyerEvidence(c store.Case, d *caseData, _ []rules.Finding) map[string]any {
 	first, typ := "", ""
 	for _, f := range d.buyerEvidence {
 		if f.Type == "image" {
@@ -278,7 +317,7 @@ func buyerEvidence(c store.Case, d *caseData, findings []rules.Finding) map[stri
 	if first == "" {
 		return nil
 	}
-	referenced := mentionsFile(findings, d.evidenceLabels[first])
+	referenced := d.observedEvidence != nil && d.observedEvidence[first]
 	caption := ""
 	if rest, ok := strings.CutPrefix(c.Title, "Pembeli bilang "); ok {
 		caption = "Kata pembeli: " + rest
@@ -302,10 +341,17 @@ func packingEvidence(c store.Case, d *caseData) map[string]any {
 	if d.packingVideo == "" {
 		return nil
 	}
+	referenced := d.packingObserved()
+	sub := "Belum dicocokkan"
+	if d.packingObservationFailed {
+		sub = "Tidak berhasil diperiksa"
+	} else if referenced {
+		sub = "Dipakai sebagai bukti"
+	}
 	return map[string]any{
 		"label": "Video packing kamu", "meta": "video packing", "kind": "seller",
 		"media":   fmt.Sprintf("/api/cases/%s/media/%s", c.ID, d.packingVideo),
-		"caption": "Kondisi paket sebelum dikirim", "sub": "Dipakai sebagai bukti", "referenced": true,
+		"caption": "Kondisi paket sebelum dikirim", "sub": sub, "referenced": referenced,
 	}
 }
 
@@ -321,45 +367,79 @@ func mentionsFile(findings []rules.Finding, name string) bool {
 func frameEvidence(c store.Case, d *caseData, findings []rules.Finding) []any {
 	out := make([]any, 0, len(d.frames))
 	for _, frame := range d.frames {
+		at := timestampFromText(frame.At)
+		if at == "" {
+			at = frame.At
+		}
 		referenced := false
 		for _, f := range findings {
-			referenced = timestampFromText(f.Source) == frame.At && videoSourceFromText(f.Source) == frame.Source
+			referenced = timestampFromText(f.Source) == at && videoSourceFromText(f.Source) == frame.Source
 			if referenced {
 				break
 			}
 		}
-		out = append(out, map[string]any{"media": fmt.Sprintf("/api/cases/%s/frames/%s", c.ID, frame.Name), "t": frame.At, "source": frame.Source, "referenced": referenced})
+		out = append(out, map[string]any{"media": fmt.Sprintf("/api/cases/%s/frames/%s", c.ID, frame.Name), "t": at, "source": frame.Source, "referenced": referenced})
 	}
 	return out
 }
 
 func presentedFindings(c store.Case, obs rules.Observation) []rules.Finding {
-	out := append([]rules.Finding(nil), obs.Findings...)
+	out := make([]rules.Finding, 0, len(obs.Findings)+3)
+	appendFinding := func(f rules.Finding) { out = append(out, f) }
+	for _, finding := range obs.Findings {
+		appendFinding(finding)
+	}
 	if obs.Video == nil {
 		return out
+	}
+	normalizeAt := func(raw string) string {
+		if at := timestampFromText(raw); at != "" {
+			return at
+		}
+		return raw
 	}
 	for _, item := range obs.Video.Barang {
 		if item.Terlihat != "ya" || item.Detik == "" {
 			continue
 		}
-		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + item.Detik,
+		at := normalizeAt(item.Detik)
+		appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + at,
 			Text: fmt.Sprintf("%s terlihat dalam kondisi %s.", item.Nama, item.Kondisi)})
 	}
 	if obs.Video.SegelAwal.MulaiTertutup != "ya" && obs.Video.SegelAwal.Detik != nil && *obs.Video.SegelAwal.Detik != "" {
-		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *obs.Video.SegelAwal.Detik,
-			Text: "Periksa kondisi paket di detik " + *obs.Video.SegelAwal.Detik + "."})
+		at := normalizeAt(*obs.Video.SegelAwal.Detik)
+		appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + at,
+			Text: "Periksa kondisi paket di detik " + at + "."})
 	}
 	if text, at := obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik; text != nil && at != nil && *text != "" && *at != "" {
+		atText := normalizeAt(*at)
 		label, order := normalizeLabel(*text), normalizeLabel(c.OrderSn)
 		if len(label) < len(order) {
-			out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
+			appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + atText,
 				Text: "Nomor label hanya terlihat sebagian; periksa frame ini."})
 		} else if label != order {
-			out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
+			appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + atText,
 				Text: "Nomor label yang terlihat berbeda dari nomor pesanan; periksa frame ini."})
 		}
 	}
 	return out
+}
+
+func displayFindingText(text string) string {
+	text = findingTimestampRE.ReplaceAllString(text, "")
+	text = strings.ReplaceAll(text, "  ", " ")
+	text = strings.ReplaceAll(text, " di .", ".")
+	text = strings.ReplaceAll(text, " pada .", ".")
+	return strings.TrimSpace(text)
+}
+
+func displayFindingSource(source string) string {
+	source = timestampRE.ReplaceAllString(source, "")
+	source = strings.Trim(source, " \t,;:-")
+	source = strings.ReplaceAll(source, "video packing seller", "video packing kamu")
+	source = strings.ReplaceAll(source, "Video packing seller", "Video packing kamu")
+	source = strings.ReplaceAll(source, "VIDEO PACKING SELLER", "VIDEO PACKING KAMU")
+	return source
 }
 
 func normalizeLabel(s string) string {
@@ -368,6 +448,9 @@ func normalizeLabel(s string) string {
 
 // suggestionFromDecision menyusun suggestion CaseSummary dari keputusan dan kalimat pertama penjelasan.
 func suggestionFromDecision(dec rules.Decision, verdictText string) json.RawMessage {
+	if dec.Confidence == "low" {
+		return json.RawMessage("null")
+	}
 	reason := verdictText
 	if i := strings.IndexAny(reason, ".!?"); i > 0 {
 		reason = reason[:i]
@@ -504,6 +587,7 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 	title, _ := v["title"].(string)
 	conf, _ := v["confidence"].(string)
 	dec := rules.Decision{Title: title, Confidence: conf}
+	dec.Option, _ = v["option"].(string)
 	if list, ok := analysis["options"].([]any); ok {
 		for _, raw := range list {
 			o, ok := raw.(map[string]any)
@@ -512,7 +596,7 @@ func decisionFromAnalysis(analysis map[string]any) rules.Decision {
 			}
 			key, _ := o["key"].(string)
 			rec, _ := o["recommended"].(bool)
-			if rec {
+			if rec && dec.Option == "" {
 				dec.Option = key
 			}
 		}

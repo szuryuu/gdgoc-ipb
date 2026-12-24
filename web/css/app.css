@@ -254,11 +254,12 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .clock:has(strong.lv-dekat){border-color:var(--color-clock-border-soon)}
 .cpage .clock:has(strong.lv-dekat) strong{color:var(--yelT)}
 .cpage .clock:has(strong.lv-normal) strong{color:var(--n800)}
-.cpage .grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start;margin-top:8px}
+.cpage .grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:var(--space-4);align-items:start;margin-top:var(--space-2)}
 .card{background:var(--surf);border:1px solid var(--line);border-radius:14px}
 .cpage .evidence{overflow:hidden}
-.cpage .pair{display:flex;gap:16px;padding:20px 20px 0}
-.cpage figure{margin:0;flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.cpage .pair{display:flex;align-items:stretch;gap:var(--space-4);padding:var(--space-4) var(--space-4) 0}
+.cpage figure{margin:0;flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;align-self:stretch}
+.cpage figure>.cap:last-child,.cpage figure>.capsub{margin-top:auto}
 .cpage figcaption{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin:0}
 .cpage figcaption .mono{color:var(--muted);font-size:12px}
 .cpage .shot{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--color-placeholder-media)}
@@ -284,7 +285,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .mark span{margin-top:4px;font-family:var(--font-mono);font-size:12px;color:var(--color-text-on-dark-secondary)}
 .cpage .mark--ref::before{width:3px;background:var(--yel)}
 .cpage .mark--ref span{color:var(--yel)}
-.cpage .evidence__body{padding:20px;display:flex;flex-direction:column;gap:16px}
+.cpage .evidence__body{padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4)}
 .cpage .note{margin:0;padding:10px 12px;border-radius:8px;background:var(--yelTint);font-size:13px;line-height:1.5;color:var(--ink)}
 .cpage h3.sec{margin:0 0 4px;font-size:15px;font-weight:700}
 .cpage .finds{list-style:none;margin:0;padding:0}
@@ -294,7 +295,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .seek{font-family:var(--font-mono);font-size:12px;border:1px solid var(--line);background:var(--surf);border-radius:6px;padding:1px 6px;margin-left:4px;cursor:pointer;min-height:24px}
 
 /* ---------- keputusan ---------- */
-.cpage .decision{padding:20px;display:flex;flex-direction:column;gap:20px}
+.cpage .decision{padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-6)}
 .cpage .verdict{display:flex;flex-direction:column;gap:6px;background:none;color:inherit;border-radius:0;padding:0}
 .cpage .verdict .k,.cpage .panel .k{font-size:13px;font-weight:600;color:var(--muted)}
 .cpage .verdict h2{margin:0;font-size:22px;line-height:1.25;letter-spacing:-0.01em;font-weight:700;color:var(--ink)}
@@ -303,15 +304,15 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .verdict .facts div{font-size:12px;color:var(--muted)}
 .cpage .verdict .facts b{display:block;font-size:18px;color:var(--ink);font-weight:600;white-space:nowrap}
 .cpage .opts{display:flex;flex-direction:column;gap:8px;border:0;background:none;overflow:visible}
-.cpage .opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;padding:12px 14px;border-radius:10px;background:var(--surf);border:1px solid var(--line);cursor:pointer;width:100%}
+.cpage .opt{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name loss" "evidence evidence" "note note";gap:var(--space-1) var(--space-3);text-align:left;padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);background:var(--surf);border:1px solid var(--line);cursor:pointer;width:100%}
 .cpage .opt:hover{background:var(--bg)}
-.cpage .opt[aria-pressed=true]{border:2px solid var(--blueT);padding:11px 13px;background:var(--bg)}
-.cpage .opt .nm{font-size:15px;font-weight:600}
-.cpage .opt .loss{font-size:15px;font-weight:700;text-align:right;white-space:nowrap}
-.cpage .opt .ev{font-size:12px;color:var(--muted)}
-.cpage .opt .sub{font-size:12px;color:var(--muted);grid-column:auto;text-align:right}
+.cpage .opt[aria-pressed=true]{border:var(--border-strong) solid var(--blueT);background:var(--bg)}
+.cpage .opt .nm{grid-area:name;font-size:15px;font-weight:600}
+.cpage .opt .loss{grid-area:loss;font-size:15px;font-weight:700;text-align:right;white-space:nowrap}
+.cpage .opt .ev{grid-area:evidence;font-size:12px;color:var(--muted)}
+.cpage .opt .sub{grid-area:note;font-size:12px;color:var(--muted);text-align:left}
 .cpage .opt .nm .badge{margin-left:4px;font-size:11px;font-weight:700;color:var(--blueT);background:var(--blueTint);border-radius:6px;padding:2px 6px;height:auto}
-.cpage .panel{border-radius:8px;padding:18px 22px;background:var(--surf);border:1px solid var(--line)}
+.cpage .panel{border-radius:var(--radius-md);padding:var(--space-4);background:var(--surf);border:1px solid var(--line)}
 .cpage .panel h2{font-size:var(--text-xl);line-height:1.2;font-weight:600;margin:4px 0 8px;color:var(--ink)}
 .cpage .panel p{margin:0 0 14px;font-size:var(--text-sm);color:var(--n800)}
 .cpage .panel.bad{background:var(--redTint);border-color:transparent}.cpage .panel.bad h2{color:var(--redT)}
@@ -337,14 +338,14 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
   .cpage .clock strong{font-size:18px}
   .cpage .clock small{flex:1;font-size:12px}
   .cpage .clock .badge{margin-top:0;align-self:center}
-  .cpage .pair{padding:14px 14px 0;gap:10px}
+  .cpage .pair{padding:var(--space-3) var(--space-3) 0;gap:var(--space-2)}
   .cpage figcaption{font-size:12px}
   .cpage .cap{font-size:13px}
   .cpage .tapeline{height:56px;margin-top:14px}
   .cpage .tapeline__track,.cpage .tapeline__marks{left:24px;right:24px}
   .cpage .tapeline__track{top:14px}
   .cpage .mark:not(.mark--ref) span{display:none}   /* label sempit: hanya detik yang dirujuk */
-  .cpage .evidence__body,.cpage .decision,.cpage .process{padding:14px}
+  .cpage .evidence__body,.cpage .decision,.cpage .process{padding:var(--space-3)}
   .cpage .verdict h2{font-size:19px}
   .cpage .vs{display:none}
 }

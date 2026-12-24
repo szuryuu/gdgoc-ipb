@@ -64,12 +64,15 @@ function summary(no, status, steps, gate) {
     case 'failed': {
       const f = steps.find(s => s.status === 'failed');
       if (!f) return 'gagal';
-      return f.stage === 5 ? 'belum terkirim, bisa dicoba lagi' : f.stage === 6 ? `marketplace memutuskan ${when}` : `gagal di ${head(f.label)}`;
+      return f.stage === 5 ? 'belum terkirim, bisa dicoba lagi' : f.stage === 6 ? `marketplace memutuskan ${when}` : `di ${head(f.label)}`;
     }
     case 'expired': return 'persetujuan lewat 30 menit';
     case 'changed': return 'ada data baru di kasus ini';
     case 'cancelled': return 'kamu membatalkan';
-    case 'skipped': return 'dilewati';
+    case 'skipped': {
+      const skipped = steps.find(s => s.status === 'skipped' && s.catatan);
+      return skipped ? skipped.catatan : '';
+    }
     default: {
       const q = steps.filter(s => s.status === 'queued').length;
       return q ? `${plural(q)} menunggu persetujuanmu` : '';
@@ -87,6 +90,7 @@ export function groupTrace(steps) {
   const rounds = [...new Set([1, ...steps.map(s => s.round || 1)])].sort((a, b) => a - b);
   return rounds.map(round => {
     const nos = round === 1 ? [1, 2, 3, 4, 5, 6] : [4, 5, 6];
+    const lowAnalysis = steps.some(s => (s.round || 1) === round && (s.stage === 2 || s.stage === 3) && s.confidence === 'low');
     const stages = nos.map(no => {
       const all = steps.filter(s => (s.round || 1) === round && s.stage === no && !(s.status === 'queued' && latest.get(key(s)) !== s))
         .sort((a, b) => a.step - b.step || (a.attempt || 1) - (b.attempt || 1));
@@ -94,8 +98,9 @@ export function groupTrace(steps) {
       const status = stageStatus(cur);
       const gate = (cur.find(s => s.gate) || {}).gate;
       const fail = cur.find(s => s.status_text && ['failed', 'expired', 'changed', 'cancelled'].includes(s.status));
+      const label = no === 4 && lowAnalysis && cur.length === 0 ? 'Pilih sendiri dari pilihan di bawah' : STAGES[no - 1];
       return {
-        key: `r${round}s${no}`, round, no, label: STAGES[no - 1], status, steps: all,
+        key: `r${round}s${no}`, round, no, label, status, steps: all,
         word: fail ? fail.status_text : STAGE_WORD[status],
         summary: summary(no, status, cur, gate),
         lowConfidence: cur.some(s => s.confidence === 'low'),

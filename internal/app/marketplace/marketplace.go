@@ -58,6 +58,7 @@ type Error struct {
 	Status  int
 	Code    string
 	Message string
+	Header  http.Header
 	Err     error
 }
 
@@ -143,7 +144,7 @@ func (c *Client) getFile(ctx context.Context, path string, q url.Values, rangeHe
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		var env envelope
 		_ = json.Unmarshal(body, &env)
-		return nil, &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message}
+		return nil, &Error{Path: path, Status: resp.StatusCode, Code: env.Error, Message: env.Message, Header: resp.Header.Clone()}
 	}
 	header := resp.Header.Clone()
 	size := contentLength(resp)

@@ -60,6 +60,9 @@ func main() {
 	if cfg.GeminiAPIKey == "" || cfg.GeminiModel == "" {
 		fatal("GEMINI_API_KEY dan GEMINI_MODEL wajib diisi di .env")
 	}
+	if cfg.GeminiVideoModel == "" {
+		log.Warn("GEMINI_VIDEO_MODEL kosong; observasi video memakai GEMINI_MODEL", "model", cfg.GeminiModel)
+	}
 	gemini, err := agent.NewGemini(ctx, cfg.GeminiAPIKey)
 	if err != nil {
 		fatal("gemini", "err", err)

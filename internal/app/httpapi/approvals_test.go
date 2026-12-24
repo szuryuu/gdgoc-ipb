@@ -101,8 +101,10 @@ func caseIDFromList(t *testing.T, e *env, cookies []*http.Cookie) string {
 		t.Fatal("tidak ada kasus")
 	}
 	id := list[0].(map[string]any)["id"].(string)
-	// Agen tidak jalan di test: set langsung ke needs_decision.
-	_, err := e.pool.Exec(t.Context(), `UPDATE cases SET status = 'needs_decision', revision = 1`)
+	// Agen tidak jalan di test: siapkan hasil pemeriksaan sukses minimal.
+	_, err := e.pool.Exec(t.Context(), `UPDATE cases SET status = 'needs_decision', revision = 1,
+		suggestion = '{"option":"accept","label":"Terima retur","reason":"Bukti mendukung"}',
+		analysis = '{"verdict":{"title":"Terima retur","text":"Bukti mendukung keputusan ini.","facts":[]},"options":[{"key":"accept","title":"Terima retur","loss":0},{"key":"partial","title":"Tawarkan refund 30%","loss":1000},{"key":"dispute","title":"Ajukan banding","loss":0}],"findings":[]}'`)
 	if err != nil {
 		t.Fatal("set needs_decision:", err)
 	}
@@ -155,6 +157,43 @@ func TestCapabilitiesApprovalHistory(t *testing.T) {
 }
 
 // TestCreateAndApproveAccept: G1 terima retur end-to-end.
+func TestApprovalWaitsForSuccessfulAnalysis(t *testing.T) {
+	e := newApprovalEnv(t)
+	cookies := e.login(t)
+	caseID := caseIDFromList(t, e, cookies)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE cases SET status = 'checking', suggestion = NULL, analysis = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.doJSON("POST", "/api/cases/"+caseID+"/approvals", cookies, map[string]any{"option": "accept", "revision": 1})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("approval sebelum analisis: %d %s", rec.Code, rec.Body)
+	}
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if body["error"].(map[string]any)["code"] != "check_pending" {
+		t.Fatalf("kode approval sebelum analisis = %v", body)
+	}
+}
+
+func TestLowConfidenceHasNoPreparedSuggestionButAllowsExplicitChoice(t *testing.T) {
+	e := newApprovalEnv(t)
+	cookies := e.login(t)
+	caseID := caseIDFromList(t, e, cookies)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE cases SET suggestion = NULL,
+		analysis = '{"verdict":{"title":"Tawarkan refund sebagian","text":"Bukti belum cukup.","confidence":"low"},"options":[{"key":"accept","title":"Terima retur","loss":89000},{"key":"partial","title":"Tawarkan refund sebagian","loss":26700}],"findings":[]}'`); err != nil {
+		t.Fatal(err)
+	}
+	detail := decode(t, e.do("GET", "/api/cases/"+caseID, cookies, false))
+	if detail["suggestion"] != nil {
+		t.Fatalf("saran keyakinan rendah = %v, mau null", detail["suggestion"])
+	}
+	list := decode(t, e.do("GET", "/api/cases", cookies, false))["cases"].([]any)
+	if got := list[0].(map[string]any)["suggestion"]; got != nil {
+		t.Fatalf("saran di antrean = %v, mau null", got)
+	}
+	createApproval(t, e, cookies, caseID, "accept", nil)
+}
+
 func TestCreateAndApproveAccept(t *testing.T) {
 	e := newApprovalEnv(t)
 	cookies := e.login(t)

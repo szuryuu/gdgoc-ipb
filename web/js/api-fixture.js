@@ -291,6 +291,8 @@ export const fixtureApi = {
     const c = findCase(id);
     if (!c) throw new ApiError('not_found', 'Kasus tidak ditemukan.', { status: 404 });
     c.status = 'checking';
+    c.check_state = 'running';
+    c.check_step = 'received';
     delete c.check_error;
     c.steps = STANDARD_STEPS.map(([label, tool]) => ({ label, tool, status: 'queued', ms: null }));
     db.trace[c.id] = analysisSteps(c, Date.now(), -60000, 'running');

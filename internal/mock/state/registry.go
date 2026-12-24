@@ -268,9 +268,8 @@ func (r *Registry) upsertOfferedEntry(ctx context.Context, shopID, returnSN stri
 
 // RegisterDemo mendaftarkan retur demo dan menyimpan metadata bukti ke DB sebelum memori berubah.
 func (r *Registry) RegisterDemo(shopID string, ret Return, order Order, evidence []Evidence) error {
-	r.mu.Lock()
-	s := r.storeFor(shopID)
-	r.mu.Unlock()
+	// Registration and every API read use the same public per-shop resolver.
+	s := r.StoreFor(shopID)
 
 	var commit func() error
 	if r.pool != nil && shopID != "" {

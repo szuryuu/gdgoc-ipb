@@ -179,7 +179,7 @@ func TestSyncMapsFields(t *testing.T) {
 
 	a := got["R-01"]
 	if a.Title != "Pembeli bilang kap lampunya retak" || a.Reason != "Barang rusak" || a.ItemName != "Lampu meja LED" || a.ItemPrice != 149000 ||
-		a.Status != "checking" || buyer != "r***i" || reasonCode != "ITEM_DAMAGED" || !a.ThumbUrl.Valid || a.Suggestion != nil || a.Outcome != nil {
+		a.Status != "not_checked" || buyer != "r***i" || reasonCode != "ITEM_DAMAGED" || !a.ThumbUrl.Valid || a.Suggestion != nil || a.Outcome != nil {
 		t.Errorf("R-01: %+v buyer=%q", a, buyer)
 	}
 	if a.DeadlineAt == nil || !a.DeadlineAt.Equal(t0.Add(95*time.Minute)) {
@@ -252,7 +252,7 @@ func TestSyncKeepsAnalysisAndFollowsMarketplaceTransitions(t *testing.T) {
 	}
 
 	// hasil pemeriksaan agen (belum ada kodenya): R-01 sudah needs_decision dengan saran
-	if _, err := pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision', suggestion = '{"option":"accept"}' WHERE id = 'R-01'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision', suggestion = '{"option":"accept"}', analysis = '{"verdict":{},"options":[]}' WHERE id = 'R-01'`); err != nil {
 		t.Fatal(err)
 	}
 	f.all[0].DueDate = t0.Add(10 * time.Minute).Unix() // tenggat bergeser

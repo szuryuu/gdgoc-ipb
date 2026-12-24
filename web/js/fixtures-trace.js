@@ -99,7 +99,7 @@ export function makeTrace(cases, audit, now) {
     } else {
       steps = analysisSteps(c, now, start, 'ok');
       const decideAt = start + 14000;
-      if (c.status === 'needs_decision') {
+      if (c.status === 'needs_decision' && c.verdict?.confidence !== 'low') {
         steps.push(decisionStep(1, 'Menunggu persetujuanmu', { started_at: at(decideAt) }));
       } else if (c.id === 'R-05') {
         const when = Date.parse(c.appeal.submitted_at) - now;

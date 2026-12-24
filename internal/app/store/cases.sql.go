@@ -202,26 +202,39 @@ func (q *Queries) InsertCase(ctx context.Context, arg InsertCaseParams) error {
 }
 
 const listCases = `-- name: ListCases :many
-SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome, quota_blocked
-FROM cases
-WHERE shop_id = $1
-ORDER BY seq
+SELECT c.id, c.return_sn, c.order_sn, c.title, c.reason, c.item_name, c.item_price, c.thumb_url, c.status, c.deadline_at,
+       (CASE WHEN c.status = 'needs_decision'
+                  AND jsonb_typeof(c.analysis) = 'object'
+                  AND c.analysis ? 'verdict' AND c.analysis ? 'options'
+                  AND COALESCE(c.analysis->'verdict'->>'confidence', '') <> 'low'
+             THEN c.suggestion ELSE NULL::jsonb END) AS suggestion,
+       c.outcome, c.quota_blocked, COALESCE(r.check_state, '') AS check_state, r.next_at AS check_retry_at,
+       COALESCE(ac.rules_version, '') AS rules_version, COALESCE(ac.prompt_version, '') AS prompt_version
+FROM cases c
+LEFT JOIN agent_runs r ON r.shop_id = c.shop_id AND r.case_id = c.id
+LEFT JOIN analysis_cache ac ON ac.content_hash = r.input_hash
+WHERE c.shop_id = $1
+ORDER BY c.seq
 `
 
 type ListCasesRow struct {
-	ID           string
-	ReturnSn     string
-	OrderSn      string
-	Title        string
-	Reason       string
-	ItemName     string
-	ItemPrice    int64
-	ThumbUrl     pgtype.Text
-	Status       string
-	DeadlineAt   *time.Time
-	Suggestion   json.RawMessage
-	Outcome      json.RawMessage
-	QuotaBlocked bool
+	ID            string
+	ReturnSn      string
+	OrderSn       string
+	Title         string
+	Reason        string
+	ItemName      string
+	ItemPrice     int64
+	ThumbUrl      pgtype.Text
+	Status        string
+	DeadlineAt    *time.Time
+	Suggestion    json.RawMessage
+	Outcome       json.RawMessage
+	QuotaBlocked  bool
+	CheckState    string
+	CheckRetryAt  *time.Time
+	RulesVersion  string
+	PromptVersion string
 }
 
 func (q *Queries) ListCases(ctx context.Context, shopID string) ([]ListCasesRow, error) {
@@ -247,6 +260,10 @@ func (q *Queries) ListCases(ctx context.Context, shopID string) ([]ListCasesRow,
 			&i.Suggestion,
 			&i.Outcome,
 			&i.QuotaBlocked,
+			&i.CheckState,
+			&i.CheckRetryAt,
+			&i.RulesVersion,
+			&i.PromptVersion,
 		); err != nil {
 			return nil, err
 		}
