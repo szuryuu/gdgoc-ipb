@@ -69,6 +69,33 @@ func TestTranscodeVideoAppliesRotation(t *testing.T) {
 	}
 }
 
+// A normal video must be transcoded, never silently replaced by the original.
+func TestPrepareVideoDoesNotFallBackForNormalSyntheticVideo(t *testing.T) {
+	var logs bytes.Buffer
+	a := &Analyzer{MediaDir: t.TempDir(), Log: slog.New(slog.NewTextHandler(&logs, nil))}
+	d := &caseData{}
+	defer a.cleanupVideoWork(d, "R-OK")
+	input := makeSyntheticVideo(t, t.TempDir(), "source.mp4", "testsrc=size=1920x1080:rate=30:duration=5", "8M")
+	original := mustReadFile(t, input)
+	prepared, ok := a.prepareVideo(context.Background(), d, "R-OK", "source.mp4", original)
+	if !ok || bytes.Equal(prepared, original) {
+		t.Fatalf("jatuh ke berkas asli: ok=%v log=%s", ok, logs.String())
+	}
+	if len(prepared) >= len(original) {
+		t.Fatalf("hasil tidak lebih kecil: sebelum=%d sesudah=%d", len(original), len(prepared))
+	}
+}
+
+// ffmpeg 6.x parses -autorotate as an option with a value, so a bare flag eats
+// the next argument and the whole transcode fails (ffmpeg 8 accepts it).
+func TestTranscodeArgsAvoidAutorotateFlag(t *testing.T) {
+	for _, arg := range transcodeArgs("libx264", "in.mp4", "out.mp4") {
+		if strings.Contains(arg, "autorotate") {
+			t.Fatalf("argumen %q tidak portabel antarversi ffmpeg; rotasi sudah otomatis", arg)
+		}
+	}
+}
+
 func TestVideoPreprocessFailureFallsBackAndIsLogged(t *testing.T) {
 	var logs bytes.Buffer
 	a := &Analyzer{MediaDir: t.TempDir(), Log: slog.New(slog.NewTextHandler(&logs, nil))}
