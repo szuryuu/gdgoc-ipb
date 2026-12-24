@@ -483,7 +483,7 @@ func TestObservedPackingWithoutFindingGetsOneFollowUpThenNeutralFinding(t *testi
 	var found bool
 	for _, finding := range analysis.Findings {
 		if finding.Source == "video packing" {
-			found = finding.Side == "neutral" && strings.Contains(finding.Text, "tidak menghasilkan temuan spesifik")
+			found = finding.Side == "neutral" && finding.Text == "Video packing sudah diperiksa, tapi tidak ada temuan yang jelas."
 			break
 		}
 	}
@@ -492,6 +492,70 @@ func TestObservedPackingWithoutFindingGetsOneFollowUpThenNeutralFinding(t *testi
 	}
 	if fm.calls() != 4 {
 		t.Fatalf("jumlah panggilan model = %d, mau 4 (buka, JSON, lanjutan, penjelasan)", fm.calls())
+	}
+}
+
+func TestObservedPackingUnavailableClaimGetsFollowUpAndNeutralFallback(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2, 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Video packing tidak tersedia untuk diperiksa.", Source: "video packing", Clarity: "low"}))
+		default:
+			return genText(explJSON("partial", "Video packing sudah diperiksa, tapi tidak ada temuan yang jelas. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, finding := range analysis.Findings {
+		if finding.Source == "video packing" {
+			if finding.Text == "Video packing tidak tersedia untuk diperiksa." {
+				t.Fatal("klaim video packing tidak tersedia lolos setelah dibuka")
+			}
+			found = finding.Side == "neutral" && finding.Text == "Video packing sudah diperiksa, tapi tidak ada temuan yang jelas."
+		}
+	}
+	if !found {
+		t.Fatalf("fallback netral video packing tidak ditemukan: %#v", analysis.Findings)
+	}
+	if fm.calls() != 4 {
+		t.Fatalf("jumlah panggilan model = %d, mau 4 (buka, JSON, lanjutan, penjelasan)", fm.calls())
+	}
+}
+
+func TestFailedPackingRejectsContentFinding(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{err: errors.New("video rusak")}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Isi barang terlihat jelas di video packing.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("partial", "Bukti belum cukup kuat. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range analysis.Findings {
+		if finding.Source == "video packing" && finding.Text != "Video packing tidak berhasil diperiksa." {
+			t.Fatalf("temuan isi dari video gagal lolos: %+v", finding)
+		}
+	}
+	if !strings.Contains(string(c.Analysis), "Video packing tidak berhasil diperiksa.") {
+		t.Fatal("temuan netral kegagalan packing tidak tercatat")
+	}
+	if fm.calls() != 3 {
+		t.Fatalf("jumlah panggilan model = %d, mau 3 (buka gagal, JSON, penjelasan)", fm.calls())
 	}
 }
 

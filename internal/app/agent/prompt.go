@@ -170,6 +170,33 @@ func validateObservation(o rules.Observation) error {
 	return nil
 }
 
+// findingClaimsEvidenceUnavailable mendeteksi klaim sederhana bahwa media tidak bisa dipakai.
+// Frasa seperti "tidak ada retak" tidak dianggap sebagai kegagalan membuka bukti.
+func findingClaimsEvidenceUnavailable(text, label string) bool {
+	text = strings.ToLower(strings.Join(strings.Fields(text), " "))
+	label = strings.ToLower(strings.Join(strings.Fields(label), " "))
+	if strings.Contains(text, "tidak tersedia") || strings.Contains(text, "belum tersedia") {
+		return true
+	}
+	if strings.Contains(text, "tidak ada bukti") || strings.Contains(text, "bukti tidak ada") {
+		return true
+	}
+	if label != "" && (strings.Contains(text, "tidak ada "+label) || strings.Contains(text, label+" tidak ada")) {
+		return true
+	}
+	for _, prefix := range []string{"tidak dapat", "tidak bisa", "tidak berhasil", "belum berhasil"} {
+		if !strings.Contains(text, prefix) {
+			continue
+		}
+		for _, action := range []string{"dibuka", "diperiksa", "dilihat", "dibaca", "diakses", "diamati", "diputar"} {
+			if strings.Contains(text, prefix+" "+action) {
+				return true
+			}
+		}
+	}
+	return strings.Contains(text, "gagal dibuka") || strings.Contains(text, "gagal diperiksa")
+}
+
 // guardVideo mengamankan temuan model: selama video packing belum berhasil diamati, temuan
 // bersumber "video packing" yang mengklaim mendukung satu sisi dibuang.
 // Temuan netral tentang ketidaktersediaan video tetap disimpan karena memang faktual.
