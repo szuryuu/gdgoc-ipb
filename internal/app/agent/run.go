@@ -626,7 +626,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				modelMIME, extension = "video/mp4", ".mp4"
 			}
 			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], extension)
-			fileNames, _, uri, err := a.uploadVideo(ctx, modelData, modelMIME, neutral)
+			fileNames, _, uri, err := a.uploadVideo(ctx, r, modelData, modelMIME, neutral)
 			d.videoFiles = append(d.videoFiles, fileNames...)
 			if len(fileNames) > 0 {
 				d.geminiFileSent = true
@@ -651,6 +651,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		Tools:             []*genai.Tool{{FunctionDeclarations: decls}},
 		ResponseMIMEType:  "application/json",
 		ResponseSchema:    observationSchema(),
+	}
+	if d.hasVideo() {
+		cfg.MediaResolution = genai.MediaResolutionMedium
 	}
 	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: observeUserPrompt(d)}}}}
 
@@ -774,6 +777,12 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 						call := &genai.FunctionCall{Name: req.tool, Args: req.args()}
 						modelParts = append(modelParts, &genai.Part{FunctionCall: call})
 						if openErr != nil {
+							if errors.Is(openErr, ErrRetryLimit) {
+								analyzeStep.Status = "failed"
+								analyzeStep.Result = sp("Pemeriksa tetap sibuk setelah beberapa percobaan.")
+								_ = r.step(analyzeStep)
+								return rules.Observation{}, openErr
+							}
 							if req.packing {
 								d.markEvidenceFailed(d.packingVideo)
 								responseParts = append(responseParts, genai.NewPartFromFunctionResponse(req.tool, map[string]any{"error": openErr.Error()}))
@@ -888,6 +897,14 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				if errors.Is(terr, ErrRetryExhausted) {
 					step.Status = "queued"
 					step.Result = sp("Pemeriksaan video tertunda.")
+					if err := r.step(step); err != nil {
+						return rules.Observation{}, err
+					}
+					return rules.Observation{}, terr
+				}
+				if errors.Is(terr, ErrRetryLimit) {
+					step.Status = "failed"
+					step.Result = sp("Pemeriksa tetap sibuk setelah beberapa percobaan.")
 					if err := r.step(step); err != nil {
 						return rules.Observation{}, err
 					}
@@ -1261,20 +1278,13 @@ func toolStage(toolName string) int {
 	}
 }
 
-// callModel memanggil model dengan pencatatan token dan percobaan ulang 429/503 (maksimal 3,
-// backoff eksponensial + jitter). usageStep menerima token; kegagalan sementara = ErrRetryExhausted.
+// callModel records usage and performs at most one short retry while the job is active.
+// Queue backoff happens after the job is returned to queued/delayed state.
 func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, contents []*genai.Content, kind string, usageStep *TraceStep) (*genai.GenerateContentResponse, error) {
-	var lastErr error
-	for attempt := 0; attempt <= MaxQuotaRetries; attempt++ {
-		if attempt > 0 {
-			delay := quotaDelay(attempt-1, a.backoffBase())
-			if ra := retryAfter(lastErr); ra > delay {
-				delay = ra // hormati Retry-After dari marketplace model
-			}
-			a.log().Warn("gemini sementara tidak tersedia, coba lagi", "case", r.caseID, "attempt", attempt, "delay", delay)
-			a.sleep(delay)
-		}
-		ctx, cancel := context.WithTimeout(r.ctx, a.callTimeout())
+	used := retryCount(r)
+	fastRetried := false
+	for {
+		ctx, cancel := context.WithTimeout(r.ctx, a.callTimeout(kind))
 		started := a.now()
 		model := a.ModelName
 		if kind == "observe_video" && a.VideoModel != "" {
@@ -1287,12 +1297,23 @@ func (a *Analyzer) callModel(r *runner, cfg *genai.GenerateContentConfig, conten
 			applyUsage(usageStep, resp)
 			return resp, nil
 		}
-		lastErr = err
 		if !IsRetryableModelError(err) {
 			return nil, err
 		}
+		if isDailyQuotaError(err) {
+			return nil, &retryError{cause: err, retries: used, daily: true}
+		}
+		used++
+		if used >= MaxQuotaRetries {
+			return nil, &retryError{cause: err, retries: used, terminal: true}
+		}
+		if fastRetried {
+			return nil, &retryError{cause: err, retries: used}
+		}
+		fastRetried = true
+		a.log().Warn("gemini sementara tidak tersedia, coba lagi cepat", "case", r.caseID, "attempt", used, "delay", fastRetryDelay)
+		a.sleep(fastRetryDelay)
 	}
-	return nil, fmt.Errorf("%w: %w", ErrRetryExhausted, lastErr)
 }
 
 func (a *Analyzer) backoffBase() time.Duration {
@@ -1302,9 +1323,12 @@ func (a *Analyzer) backoffBase() time.Duration {
 	return time.Minute
 }
 
-func (a *Analyzer) callTimeout() time.Duration {
+func (a *Analyzer) callTimeout(kind string) time.Duration {
 	if a.CallTimeout > 0 {
 		return a.CallTimeout
+	}
+	if kind == "observe_video" {
+		return videoCallTimeout
 	}
 	return modelCallTimeout
 }
@@ -1370,6 +1394,12 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 			r.step(step)
 			return "", err
 		}
+		if errors.Is(err, ErrRetryLimit) {
+			step.Status = "failed"
+			step.Result = sp("Pemeriksa tetap sibuk setelah beberapa percobaan.")
+			r.step(step)
+			return "", err
+		}
 		step.Status = "failed"
 		step.Result = sp("Penjelasan model tidak tersedia; dipakai teks baku.")
 		r.step(step)
@@ -1394,6 +1424,11 @@ func (a *Analyzer) explain(r *runner, d *caseData, obs rules.Observation, dec ru
 		} else if errors.Is(retryErr, ErrRetryExhausted) {
 			step.Status = "queued"
 			step.Result = sp("Penjelasan sementara tidak tersedia.")
+			r.step(step)
+			return "", retryErr
+		} else if errors.Is(retryErr, ErrRetryLimit) {
+			step.Status = "failed"
+			step.Result = sp("Pemeriksa tetap sibuk setelah beberapa percobaan.")
 			r.step(step)
 			return "", retryErr
 		}

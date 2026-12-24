@@ -35,19 +35,23 @@ import (
 // --- klien palsu ---
 
 type fakeModel struct {
-	mu      sync.Mutex
-	n       int
-	script  func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error)
-	configs []*genai.GenerateContentConfig // config panggilan terakhir (pemeriksaan tool)
-	models  []string
+	mu       sync.Mutex
+	n        int
+	script   func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error)
+	configs  []*genai.GenerateContentConfig // config panggilan terakhir (pemeriksaan tool)
+	models   []string
+	timeouts []time.Duration
 }
 
-func (f *fakeModel) Generate(_ context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+func (f *fakeModel) Generate(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.n++
 	f.models = append(f.models, model)
 	f.configs = append(f.configs, config)
+	if deadline, ok := ctx.Deadline(); ok {
+		f.timeouts = append(f.timeouts, time.Until(deadline))
+	}
 	if f.script == nil {
 		return nil, errors.New("script belum diset")
 	}
@@ -922,7 +926,7 @@ func TestTemporary429SchedulesMinuteRetry(t *testing.T) {
 		t.Fatal("job tidak diklaim")
 	}
 	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if err != nil || run.CheckState != "waiting_quota_minute" || run.Status != "queued" || run.NextAt == nil {
+	if err != nil || run.CheckState != "waiting_model" || run.Status != "queued" || run.NextAt == nil {
 		t.Fatalf("state retry menit = status=%s state=%s next=%v err=%v", run.Status, run.CheckState, run.NextAt, err)
 	}
 }

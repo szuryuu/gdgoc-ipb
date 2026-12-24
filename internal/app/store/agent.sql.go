@@ -137,6 +137,30 @@ func (q *Queries) DelayRun(ctx context.Context, arg DelayRunParams) error {
 	return err
 }
 
+const delayRunAtAttempt = `-- name: DelayRunAtAttempt :exec
+UPDATE agent_runs SET status = 'queued', attempt = $3, next_at = $4, error = $5
+WHERE shop_id = $1 AND case_id = $2
+`
+
+type DelayRunAtAttemptParams struct {
+	ShopID  string
+	CaseID  string
+	Attempt int32
+	NextAt  *time.Time
+	Error   pgtype.Text
+}
+
+func (q *Queries) DelayRunAtAttempt(ctx context.Context, arg DelayRunAtAttemptParams) error {
+	_, err := q.db.Exec(ctx, delayRunAtAttempt,
+		arg.ShopID,
+		arg.CaseID,
+		arg.Attempt,
+		arg.NextAt,
+		arg.Error,
+	)
+	return err
+}
+
 const deleteCaseSteps = `-- name: DeleteCaseSteps :exec
 DELETE FROM case_steps WHERE shop_id = $1 AND case_id = $2
 `

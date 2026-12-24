@@ -249,7 +249,8 @@ export async function render(ctx, app) {
         <p>Retur ini tetap bisa kamu jawab langsung di marketplace. Pemeriksaan bukti otomatis aktif lagi bulan depan.</p>
         <div class="acts"><a class="btn" href="#/harga">Lihat paket</a></div></div>`;
     } else if (c.status === 'checking') {
-      const retry = c.check_retry_at ? ` Dicoba lagi sekitar ${fmtDate(c.check_retry_at, false)}.` : '';
+      const retry = c.check_error?.includes('Dicoba lagi otomatis sekitar pukul') ? ''
+        : c.check_retry_at ? ` Dicoba lagi sekitar ${fmtDate(c.check_retry_at, false)}.` : '';
       right = c.check_error
         ? `<div class="panel muted"><div class="k">Pemeriksaan tertunda</div><h2>Menunggu pemeriksa tersedia</h2>
           <p>${esc(c.check_error)}${esc(retry)} Tidak ada yang dikirim ke marketplace.</p></div>`

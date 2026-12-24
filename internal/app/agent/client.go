@@ -37,12 +37,59 @@ func (g *Gemini) Generate(ctx context.Context, model string, contents []*genai.C
 	return g.c.Models.GenerateContent(ctx, model, contents, config)
 }
 
-// ErrRetryExhausted menandai 429/503 dari layanan model yang sudah dicoba maksimal beberapa kali.
-// Kasus tetap checking dan dijadwalkan ulang, bukan gagal merah.
+// ErrRetryExhausted menandai gangguan sementara yang harus dijadwalkan ulang.
 var ErrRetryExhausted = errors.New("layanan model sementara tidak tersedia, dicoba lagi nanti")
 
-// ErrQuotaExhausted dipertahankan untuk pemanggil lama; 429 dan 503 kini punya perlakuan netral yang sama.
+// ErrRetryLimit menandai gangguan sementara yang sudah melewati batas percobaan.
+var ErrRetryLimit = errors.New("batas percobaan layanan model terlampaui")
+
+// ErrQuotaExhausted dipertahankan untuk pemanggil lama; retry sementara tetap netral.
 var ErrQuotaExhausted = ErrRetryExhausted
+
+const (
+	fastRetryDelay     = 2 * time.Second
+	modelCallTimeout   = 90 * time.Second
+	videoCallTimeout   = 180 * time.Second
+	videoUploadTimeout = 120 * time.Second
+)
+
+type retryError struct {
+	cause    error
+	retries  int
+	daily    bool
+	terminal bool
+}
+
+func (e *retryError) Error() string { return e.cause.Error() }
+func (e *retryError) Unwrap() []error {
+	if e.terminal {
+		return []error{ErrRetryLimit, e.cause}
+	}
+	return []error{ErrRetryExhausted, e.cause}
+}
+
+func retryErrorInfo(err error) (retries int, daily bool, ok bool) {
+	var retryErr *retryError
+	if !errors.As(err, &retryErr) {
+		return 0, false, false
+	}
+	return retryErr.retries, retryErr.daily, true
+}
+
+func retryCount(r *runner) int {
+	if r == nil || r.attempt < 1 {
+		return 0
+	}
+	return r.attempt - 1
+}
+
+func busyFailureMessage() string {
+	return "Pemeriksa sedang sibuk setelah beberapa percobaan. Bukti tidak bisa diperiksa. Coba periksa ulang nanti."
+}
+
+func busyRetryMessage(next time.Time) string {
+	return "Pemeriksa sedang sibuk. Dicoba lagi otomatis sekitar pukul " + next.In(jakartaLocation).Format("15.04") + "."
+}
 
 // IsQuotaError mengenali 429/RESOURCE_EXHAUSTED dari SDK Gemini. SDK bisa mengembalikan APIError
 // sebagai nilai (bukan penunjuk) di jalur tertentu, yang tidak dikenali errors.As — jadi teks juga diperiksa.
@@ -60,8 +107,8 @@ func IsQuotaError(err error) bool {
 	return strings.Contains(s, "RESOURCE_EXHAUSTED") || strings.Contains(s, "Error 429")
 }
 
-// IsRetryableModelError mengenali kuota (429) dan gangguan sementara (503) pada semua tahap model,
-// termasuk Files API untuk video. Keduanya harus memakai backoff dan tidak boleh membuat kasus macet.
+// IsRetryableModelError mengenali kuota (429) dan gangguan sementara (503/504) pada semua tahap model,
+// termasuk Files API untuk video. Batas waktu lokal juga diperlakukan sebagai gangguan sementara.
 func IsRetryableModelError(err error) bool {
 	if IsQuotaError(err) {
 		return true
@@ -69,27 +116,24 @@ func IsRetryableModelError(err error) bool {
 	if err == nil {
 		return false
 	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
 	var apiErr *genai.APIError
-	if errors.As(err, &apiErr) && (apiErr.Code == 503 || strings.Contains(apiErr.Status, "UNAVAILABLE")) {
+	if errors.As(err, &apiErr) && (apiErr.Code == 503 || apiErr.Code == 504 ||
+		strings.Contains(apiErr.Status, "UNAVAILABLE") || strings.Contains(apiErr.Status, "DEADLINE_EXCEEDED")) {
 		return true
 	}
 	s := err.Error()
-	return strings.Contains(s, "Error 503") || strings.Contains(s, "status 503") || strings.Contains(s, "UNAVAILABLE")
+	return strings.Contains(s, "Error 503") || strings.Contains(s, "status 503") || strings.Contains(s, "UNAVAILABLE") ||
+		strings.Contains(s, "Error 504") || strings.Contains(s, "status 504") || strings.Contains(s, "DEADLINE_EXCEEDED")
 }
 
 // retryState mengubah gangguan sementara menjadi state seller dan waktu percobaan berikutnya.
 func retryState(now time.Time, err error) (string, time.Time) {
-	text := ""
-	if err != nil {
-		text = strings.ToLower(err.Error())
-	}
-	if strings.Contains(text, "per day") || strings.Contains(text, "perday") || strings.Contains(text, "daily") || strings.Contains(text, "harian") {
-		loc, locErr := time.LoadLocation("Asia/Jakarta")
-		if locErr != nil {
-			return "waiting_quota_daily", now.Add(24 * time.Hour)
-		}
-		local := now.In(loc)
-		next := time.Date(local.Year(), local.Month(), local.Day(), 15, 0, 0, 0, loc)
+	if isDailyQuotaError(err) {
+		local := now.In(jakartaLocation)
+		next := time.Date(local.Year(), local.Month(), local.Day(), 15, 0, 0, 0, jakartaLocation)
 		if !local.Before(next) {
 			next = next.Add(24 * time.Hour)
 		}
@@ -99,7 +143,15 @@ func retryState(now time.Time, err error) (string, time.Time) {
 	if d < time.Minute {
 		d = time.Minute
 	}
-	return "waiting_quota_minute", now.Add(d)
+	return "waiting_model", now.Add(d)
+}
+
+func isDailyQuotaError(err error) bool {
+	text := ""
+	if err != nil {
+		text = strings.ToLower(err.Error())
+	}
+	return strings.Contains(text, "per day") || strings.Contains(text, "perday") || strings.Contains(text, "daily") || strings.Contains(text, "harian")
 }
 
 // retryAfter membaca Retry-After dari detail error Gemini (google.rpc.RetryInfo retryDelay, mis. "22s").
@@ -142,5 +194,4 @@ const MaxQuotaRetries = 3
 // maxRounds membatasi putaran tool model per kasus (paling banyak 8).
 const maxRounds = 8
 
-// modelCallTimeout membatasi satu panggilan model.
-const modelCallTimeout = 90 * time.Second
+var jakartaLocation = time.FixedZone("Asia/Jakarta", 7*60*60)

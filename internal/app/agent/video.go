@@ -17,23 +17,19 @@ type VideoClient interface {
 	DeleteVideo(ctx context.Context, name string) error
 }
 
-// uploadVideo retries every Files API phase exposed by VideoClient (upload and wait for ACTIVE) with
-// the same 429/503 backoff as model calls. Each returned Files name is retained for deferred cleanup.
-func (a *Analyzer) uploadVideo(ctx context.Context, data []byte, mimeType, neutralName string) (names []string, name, uri string, err error) {
+// uploadVideo gives Files API a per-attempt timeout and performs at most one short retry while
+// the job is active. Longer backoff is handled by the queue, not by a sleeping running job.
+func (a *Analyzer) uploadVideo(ctx context.Context, r *runner, data []byte, mimeType, neutralName string) (names []string, name, uri string, err error) {
 	if a.Video == nil {
 		return nil, "", "", fmt.Errorf("analisis video belum tersedia")
 	}
+	used := retryCount(r)
+	fastRetried := false
 	var lastErr error
-	for attempt := 0; attempt <= MaxQuotaRetries; attempt++ {
-		if attempt > 0 {
-			delay := quotaDelay(attempt-1, a.backoffBase())
-			if retry := retryAfter(lastErr); retry > delay {
-				delay = retry
-			}
-			a.log().Warn("file video sementara tidak tersedia, coba lagi", "attempt", attempt, "delay", delay)
-			a.sleep(delay)
-		}
-		name, uri, err = a.Video.UploadVideo(ctx, bytes.NewReader(data), mimeType, neutralName)
+	for {
+		uploadCtx, cancel := context.WithTimeout(ctx, videoUploadTimeout)
+		name, uri, err = a.Video.UploadVideo(uploadCtx, bytes.NewReader(data), mimeType, neutralName)
+		cancel()
 		if name != "" {
 			names = append(names, name)
 		}
@@ -44,8 +40,20 @@ func (a *Analyzer) uploadVideo(ctx context.Context, data []byte, mimeType, neutr
 		if !IsRetryableModelError(err) {
 			return names, "", "", err
 		}
+		if isDailyQuotaError(err) {
+			return names, "", "", &retryError{cause: err, retries: used, daily: true}
+		}
+		used++
+		if used >= MaxQuotaRetries {
+			return names, "", "", &retryError{cause: lastErr, retries: used, terminal: true}
+		}
+		if fastRetried {
+			return names, "", "", &retryError{cause: lastErr, retries: used}
+		}
+		fastRetried = true
+		a.log().Warn("file video sementara tidak tersedia, coba lagi cepat", "attempt", used, "delay", fastRetryDelay)
+		a.sleep(fastRetryDelay)
 	}
-	return names, "", "", fmt.Errorf("%w: %w", ErrRetryExhausted, lastErr)
 }
 
 func (g *Gemini) UploadVideo(ctx context.Context, r io.Reader, mimeType, neutralName string) (string, string, error) {
