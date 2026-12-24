@@ -75,7 +75,31 @@ function checkStepKind(step) {
   return '';
 }
 
-export function progressSegments(c, steps = []) {
+// Ingatan satu pemeriksaan: segmen yang sudah selesai tetap selesai dan posisi aktif tidak mundur
+// (snapshot trace yang telat atau langkah packing yang aktif lagi tidak boleh menurunkan angka X/Y).
+// Direset hanya saat pemeriksaan baru dimulai: belum dicek, mulai lagi setelah gagal, atau check_started_at berganti.
+export function createProgressMemory() {
+  return { done: new Set(), activeIndex: 0, state: '', startedAt: '' };
+}
+
+function applyMemory(mem, c, state, segments, activeIndex) {
+  const startedAt = c.check_started_at || '';
+  if (state === 'idle' || (mem.state === 'failed' && state !== 'failed') || (mem.startedAt && startedAt && startedAt !== mem.startedAt)) {
+    mem.done.clear();
+    mem.activeIndex = 0;
+  }
+  mem.state = state;
+  if (startedAt) mem.startedAt = startedAt;
+  if (state === 'idle') return activeIndex;
+  segments.forEach(s => {
+    if (s.status === 'done') mem.done.add(s.id);
+    else if (s.status !== 'failed' && mem.done.has(s.id)) s.status = 'done';
+  });
+  mem.activeIndex = Math.min(segments.length - 1, Math.max(activeIndex, mem.activeIndex));
+  return mem.activeIndex;
+}
+
+export function progressSegments(c, steps = [], memory = null) {
   const state = checkProgressState(c, steps);
   const rows = latestSteps(steps);
   const byKind = kind => rows.filter(s => kindOf(s) === kind);
@@ -111,6 +135,7 @@ export function progressSegments(c, steps = []) {
   if (activeIndex < 0 && state === 'failed') activeIndex = segments.findIndex(s => s.status === 'failed');
   if (activeIndex < 0 && state !== 'idle') activeIndex = segments.findIndex(s => s.status === 'pending');
   if (activeIndex < 0) activeIndex = 0;
+  if (memory) activeIndex = applyMemory(memory, c, state, segments, activeIndex);
 
   const activeSegment = segments[activeIndex] || segments[0];
   const done = segments.filter(s => s.status === 'done').length;
@@ -142,8 +167,8 @@ export function formatRetryTime(iso) {
   return `${PAD(d.getHours())}.${PAD(d.getMinutes())}`;
 }
 
-function viewedStatus(kind, c, steps) {
-  const p = progressSegments(c, steps);
+function viewedStatus(kind, c, steps, memory) {
+  const p = progressSegments(c, steps, memory);
   const state = p.state;
   const segment = p.segments.find(s => s.kind === kind && (kind !== 'buyer' || s.records.length));
   const records = segment ? segment.records.flat() : [];
@@ -158,8 +183,8 @@ function viewedStatus(kind, c, steps) {
   return 'Menunggu dilihat';
 }
 
-export function evidenceCardStatus(side, c, steps) {
-  return viewedStatus(side === 'seller' ? 'packing' : 'buyer', c, steps);
+export function evidenceCardStatus(side, c, steps, memory = null) {
+  return viewedStatus(side === 'seller' ? 'packing' : 'buyer', c, steps, memory);
 }
 
 function panelTitle(p) {
@@ -213,8 +238,8 @@ function syncCollection(container, rows, selector, create, update) {
   rows.forEach((row, i) => update(nodes[i], row, i));
 }
 
-export function patchCheckProgress(root, c, steps = []) {
-  const p = progressSegments(c, steps);
+export function patchCheckProgress(root, c, steps = [], memory = null) {
+  const p = progressSegments(c, steps, memory);
   root.dataset.checkState = p.state;
   root.querySelector('.check-progress__eyebrow').textContent = panelEyebrow(p.state);
   root.querySelector('h2').textContent = panelTitle(p);
@@ -250,17 +275,17 @@ export function patchCheckProgress(root, c, steps = []) {
   return p;
 }
 
-export function patchEvidenceStatuses(root, c, steps = []) {
+export function patchEvidenceStatuses(root, c, steps = [], memory = null) {
   for (const side of ['buyer', 'seller']) {
     const el = root.querySelector(`[data-evidence-status="${side}"]`);
     if (!el) continue;
-    el.textContent = evidenceCardStatus(side, c, steps);
+    el.textContent = evidenceCardStatus(side, c, steps, memory);
     el.classList.add('capsub--status');
   }
 }
 
-export function renderCheckProgress(c, steps = []) {
-  const p = progressSegments(c, steps);
+export function renderCheckProgress(c, steps = [], memory = null) {
+  const p = progressSegments(c, steps, memory);
   const { state } = p;
   const running = state === 'running' && p.startedAt;
   const title = panelTitle(p);

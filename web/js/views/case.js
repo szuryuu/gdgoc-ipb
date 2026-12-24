@@ -3,7 +3,7 @@ import { createDock } from '../approval.js';
 import { setCases } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { createProses } from './proses.js';
-import { elapsedSeconds, evidenceCardStatus, formatElapsed, patchCheckProgress, patchEvidenceStatuses, renderCheckProgress } from '../check-progress.js';
+import { createProgressMemory, elapsedSeconds, evidenceCardStatus, formatElapsed, patchCheckProgress, patchEvidenceStatuses, renderCheckProgress } from '../check-progress.js';
 
 const RESULT = {
   accepted: c => ({ tone: 'neutral', title: 'Retur diterima', text: `${rp(c.outcome.amount)} dikembalikan penuh ke pembeli pada ${fmtDate(c.outcome.at)}.` }),
@@ -114,7 +114,7 @@ function restoreMedia(root, saved) {
   });
 }
 
-function desk(c, steps) {
+function desk(c, steps, memory) {
   const e = c.evidence;
   if (!e) {
     // analisis belum ada: perbandingan tidak ditampilkan sebelum datanya ada
@@ -131,8 +131,8 @@ function desk(c, steps) {
   const body = e.note || c.findings.length
     ? `<div class="evidence__body">${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}${findings(c)}</div>` : '';
   const checkState = ['not_checked', 'checking', 'check_failed'].includes(c.status);
-  const buyerStatus = checkState ? evidenceCardStatus('buyer', c, steps) : '';
-  const sellerStatus = checkState ? evidenceCardStatus('seller', c, steps) : '';
+  const buyerStatus = checkState ? evidenceCardStatus('buyer', c, steps, memory) : '';
+  const sellerStatus = checkState ? evidenceCardStatus('seller', c, steps, memory) : '';
   return `<div class="pair">${fig(e.buyer, 'buyer', c, buyerStatus)}${vs}${fig(e.seller, 'seller', c, sellerStatus)}</div>${tapeline(e)}${body}`;
 }
 
@@ -185,6 +185,7 @@ export async function render(ctx, app) {
   const id = ctx.params[0].toUpperCase();
   let dock = null, unwatch = null, deadlineTimer = null, pollTimer = null, elapsedTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
   let lastProgressSignature = '';
+  let tapeMemory = createProgressMemory();   // progres lakban tidak mundur selama satu pemeriksaan
   let elapsedStartedAt = '';
   ctx.onCleanup(() => { app.classList.remove('cpage'); if (dock) dock.destroy(); stopCheckUpdates(); clearTimeout(deadlineTimer); clearInterval(elapsedTimer); document.removeEventListener('visibilitychange', onVisibilityChange); });
 
@@ -290,11 +291,11 @@ export async function render(ctx, app) {
   function patchProgress(c) {
     const root = $('#checkProgressMount .check-progress');
     if (root) {
-      const panel = patchCheckProgress(root, c, steps);
+      const panel = patchCheckProgress(root, c, steps, tapeMemory);
       announceProgress(root, panel);
       updateElapsed({ ...panel, querySelector: selector => root.querySelector(selector) });
     }
-    patchEvidenceStatuses(app, c, steps);
+    patchEvidenceStatuses(app, c, steps, tapeMemory);
   }
 
   function stopCheckUpdates() {
@@ -351,13 +352,14 @@ export async function render(ctx, app) {
       onTrace: () => refreshTrace()
     });
 
-    let left = desk(c, steps), right = '', progressPanel = null;
     const dev = ctx.api.dev;
     const progressState = (c.status === 'not_checked' || c.status === 'checking' || c.status === 'check_failed') && !c.quota_blocked;
+    if (!progressState) tapeMemory = createProgressMemory();
+    let left = desk(c, steps, tapeMemory), right = '', progressPanel = null;
 
     if (progressState) {
       // renderCheckProgress owns id="startCheck" and id="recheck".
-      progressPanel = decorateProgress(c, renderCheckProgress(c, steps));
+      progressPanel = decorateProgress(c, renderCheckProgress(c, steps, tapeMemory));
       right = '<div id="checkProgressMount"></div>';
     } else if (c.status === 'checking' && c.quota_blocked) {
       right = `<div class="panel muted"><div class="k">Kuota pemeriksaan</div><h2>Pemeriksaan bulan ini sudah habis</h2>

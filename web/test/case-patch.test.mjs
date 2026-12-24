@@ -95,8 +95,8 @@ test('five status updates patch the same panel and media node without fetches', 
 test('timer and polling patch without replacing the progress mount', () => {
   const view = readFileSync(new URL('../js/views/case.js', import.meta.url), 'utf8');
   assert.match(view, /elapsed\.textContent =/);
-  assert.match(view, /patchCheckProgress\(root, c, steps\)/);
-  assert.match(view, /patchEvidenceStatuses\(app, c, steps\)/);
+  assert.match(view, /patchCheckProgress\(root, c, steps, tapeMemory\)/);
+  assert.match(view, /patchEvidenceStatuses\(app, c, steps, tapeMemory\)/);
   assert.match(view, /document\.addEventListener\('visibilitychange'/);
   assert.match(view, /setInterval\(\(\) => load\(true\), 2500\)/);
 });
