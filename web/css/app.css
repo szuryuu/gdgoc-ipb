@@ -744,7 +744,7 @@ body.modal-open{overflow:hidden}
 .pricing-intro{max-width:760px;display:flex;flex-direction:column;gap:var(--space-2)}
 .pricing-intro h1{margin:0;font-size:var(--text-2xl);line-height:1.12;letter-spacing:-.025em;font-weight:700}
 .pricing-intro p{margin:0;font-size:var(--text-md);line-height:1.55}
-.pricing-usage{font-size:var(--text-sm)!important;color:var(--muted);margin-top:var(--space-2)!important}
+.pricing-usage{font-size:var(--text-sm)!important;color:var(--n800);font-weight:600;margin-top:var(--space-2)!important}
 .pricing-plans{margin-top:96px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-4);align-items:stretch}
 .pricing-plan{position:relative;background:var(--surf);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-4)}
 .pricing-plan--pick{border:var(--border-strong) solid var(--ink);padding:calc(var(--space-6) - 2px)}
@@ -761,7 +761,7 @@ body.modal-open{overflow:hidden}
 .pricing-bars{display:flex;flex-direction:column;gap:var(--space-3)}.pricing-bar{display:grid;grid-template-columns:160px minmax(0,1fr);gap:var(--space-3);align-items:center;font-size:var(--text-xs)}.pricing-track{height:28px;border-radius:var(--radius-sm);background:var(--sunk);position:relative;overflow:hidden}.pricing-fill{position:absolute;inset:0 auto 0 0;border-radius:var(--radius-sm);display:flex;align-items:center;padding-left:var(--space-2);font-weight:700;font-size:var(--text-xs);white-space:nowrap}.pricing-fill--loss{background:var(--ink);color:var(--surf)}.pricing-fill--plan{background:var(--yel);color:var(--ink)}
 .pricing-faq details{border-top:1px solid var(--line)}.pricing-faq details:last-child{border-bottom:1px solid var(--line)}.pricing-faq summary{cursor:pointer;list-style:none;padding:var(--space-3) 0;font-size:var(--text-sm);font-weight:600;display:flex;justify-content:space-between;gap:var(--space-4);min-height:44px}.pricing-faq summary::-webkit-details-marker{display:none}.pricing-faq summary::after{content:"+";font-weight:500;color:var(--muted)}.pricing-faq details[open] summary::after{content:"–"}.pricing-faq details p{margin:0 0 var(--space-3);font-size:var(--text-sm);line-height:1.55;color:var(--n800);max-width:720px}
 .pricing-login-link{font-size:var(--text-sm);color:var(--blueT);font-weight:600;text-decoration:underline;text-underline-offset:3px;align-self:flex-start}
-.queue-quota{display:block;font-size:var(--text-xs);color:var(--muted);margin-top:var(--space-1)}
+.queue-quota{display:block;font-size:var(--text-xs);color:var(--n800);font-weight:600;margin-top:var(--space-1)}
 @media(max-width:1023px){.pricing-plans{grid-template-columns:minmax(0,1fr);max-width:520px}.pricing-why{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:759px){.pricing-topbar .pricing-wrap{height:56px;padding-left:16px;padding-right:16px}.pricing-topbar .brand{font-size:16px}.pricing-topbar .brand svg{width:24px;height:24px}.pricing-content{padding-top:var(--space-6);padding-bottom:var(--space-8);gap:var(--space-4)}.pricing-band{height:270px}.pricing-band__tape{top:170px;height:52px;left:-60px;right:-60px;transform:rotate(-4deg)}.pricing-band__text{font-size:var(--text-sm)}.pricing-band__text>span{padding:0 var(--space-4)}.pricing-intro h1{font-size:var(--text-xl)}.pricing-intro p{font-size:var(--text-sm)}.pricing-plans{margin-top:64px}.pricing-plan{padding:var(--space-4)}.pricing-plan--pick{padding:calc(var(--space-4) - 2px)}.pricing-bar{grid-template-columns:minmax(0,1fr);gap:var(--space-1)}}
 
