@@ -58,6 +58,14 @@ func (s *Syncer) Sync(ctx context.Context, shopID string) error {
 		}
 	}
 
+	// Detail diambil sebelum transaksi: kunci toko dan koneksi DB tidak ditahan selama menunggu marketplace.
+	details := make([]returns.ReturnDetail, len(all))
+	for i, r := range all {
+		if details[i], err = client.GetReturnDetail(ctx, r.ReturnSN); err != nil {
+			return fmt.Errorf("ambil detail retur %s: %w", r.ReturnSN, err)
+		}
+	}
+
 	now := time.Now()
 	if s.Now != nil {
 		now = s.Now()
@@ -73,12 +81,8 @@ func (s *Syncer) Sync(ctx context.Context, shopID string) error {
 	if _, err := q.LockShopForSync(ctx, shopID); err != nil {
 		return fmt.Errorf("kunci toko: %w", err)
 	}
-	for _, r := range all {
-		detail, err := client.GetReturnDetail(ctx, r.ReturnSN)
-		if err != nil {
-			return fmt.Errorf("ambil detail retur %s: %w", r.ReturnSN, err)
-		}
-		evidence, err := json.Marshal(detail.Evidence)
+	for i, r := range all {
+		evidence, err := json.Marshal(details[i].Evidence)
 		if err != nil {
 			return fmt.Errorf("susun daftar bukti %s: %w", r.ReturnSN, err)
 		}
