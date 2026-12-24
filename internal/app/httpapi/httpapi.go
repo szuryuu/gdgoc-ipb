@@ -22,6 +22,7 @@ import (
 	"returjaga/internal/app/auth"
 	"returjaga/internal/app/casesync"
 	"returjaga/internal/app/events"
+	"returjaga/internal/app/orders"
 	"returjaga/internal/app/returns"
 	"returjaga/internal/app/store"
 )
@@ -43,6 +44,7 @@ type Deps struct {
 	Static             fs.FS // berisi index.html di akarnya
 	Pool               *pgxpool.Pool
 	ReturnsFor         func(marketplaceShopID string) returns.Client // klien marketplace per toko
+	OrdersFor          func(marketplaceShopID string) orders.Client  // validasi nomor pesanan per toko
 	MarketplaceBaseURL string                                        // thumb hanya diambil dari host ini
 	MarketplaceShopID  string                                        // tidak dipakai lagi untuk demo; tetap ada untuk compat
 	WebAPIMode         string                                        // "http" atau "fixture"
@@ -141,6 +143,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("POST /api/cases/{id}/recheck", s.authed(s.recheckCase))
 	mux.Handle("POST /api/cases/{id}/dev-dispute-result", s.authed(s.devDisputeResult))
 	mux.Handle("POST /api/test-cases", s.authed(s.createTestCase))
+	mux.Handle("POST /api/uploads", s.authed(s.uploadPacking))
 	// Persetujuan G1 (slice 4)
 	mux.Handle("POST /api/cases/{id}/approvals", s.authed(s.createApproval))
 	mux.Handle("POST /api/approvals/{id}/approve", s.authed(s.approveAction))
@@ -296,7 +299,7 @@ var featureRoutes = map[string][]string{
 // Slice 4 mengimplementasikan approvals dan history; keduanya dihapus dari sini.
 var notImplemented = func() []string {
 	// google_login: hapus dari sini (satu baris) begitu OAuth Google sungguhan terdaftar di mux.
-	order := []string{"google_login", "connect", "telegram", "upload"} // approvals dan history sudah ada
+	order := []string{"google_login", "connect", "telegram"} // approvals, history, dan upload sudah ada
 	seen := make(map[string]bool)
 	var routes []string
 	for _, k := range order {

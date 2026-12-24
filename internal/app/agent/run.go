@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genai"
@@ -294,6 +295,11 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		return nil, fmt.Errorf("baca kasus: %w", err)
 	}
 	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, observedEvidence: map[string]bool{}, failedEvidence: map[string]bool{}, videoNames: map[string]string{}, evidenceLabels: map[string]string{}, labelEvidence: map[string]string{}, videoDurations: map[string]float64{}}
+	appPacking, appPackingErr := store.New(a.Pool).GetPackingVideo(r.ctx, r.shopID, c.OrderSn)
+	if appPackingErr != nil && !errors.Is(appPackingErr, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("baca video packing aplikasi: %w", appPackingErr)
+	}
+	appPackingFound := appPackingErr == nil
 	// Legacy direct uploads use DEMO-; marketplace-created demo returns are intentionally read
 	// through the mock API like ordinary cases.
 	if strings.HasPrefix(c.ReturnSn, "DEMO-") && !strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
@@ -324,6 +330,16 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		return nil, err
 	}
 
+	if appPackingFound {
+		filtered := d.detail.Evidence[:0]
+		for _, f := range d.detail.Evidence {
+			if f.Type == "video" && isPackingEvidenceName(f.Name) {
+				continue
+			}
+			filtered = append(filtered, f)
+		}
+		d.detail.Evidence = filtered
+	}
 	// Isi tiap berkas bukti: dipakai untuk hash cache dan dikirim ke model saat tool membukanya.
 	// Berkas yang gagal diambil tetap masuk hash dengan isi kosong supaya hash tidak berubah-ubah.
 	for _, f := range d.detail.Evidence {
@@ -357,6 +373,22 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		} else {
 			d.buyerEvidence = append(d.buyerEvidence, f)
 		}
+	}
+	if appPackingFound {
+		body, err := os.ReadFile(path.Join(a.MediaDir, appPacking.StoragePath))
+		if err != nil {
+			return nil, fmt.Errorf("baca video packing aplikasi: %w", err)
+		}
+		if len(body) == 0 {
+			return nil, errors.New("video packing aplikasi kosong")
+		}
+		packing := returns.EvidenceFile{Name: appPacking.Filename, Type: "video"}
+		d.detail.Evidence = append(d.detail.Evidence, packing)
+		sum := sha256.Sum256(body)
+		d.hashes[packing.Name] = hex.EncodeToString(sum[:])
+		d.evidence[packing.Name] = body
+		d.videoNames[packing.Name] = videoMIME(appPacking.StoragePath)
+		d.packingVideo = packing.Name
 	}
 	assignEvidenceLabels(d)
 	return d, nil

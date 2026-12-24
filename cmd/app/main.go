@@ -97,9 +97,13 @@ func main() {
 	go scheduler.RunDemoCleanup(ctx, pool, cfg.DemoMaxShops, log, 15*time.Minute)
 
 	h, err := httpapi.New(httpapi.Deps{
-		Static:             web.FS,
-		Pool:               pool,
-		ReturnsFor:         returnsFor,
+		Static:     web.FS,
+		Pool:       pool,
+		ReturnsFor: returnsFor,
+		OrdersFor: func(marketplaceShopID string) orders.Client {
+			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
+			return orders.NewMockClient(cfg.MarketplaceBaseURL, creds)
+		},
 		MarketplaceBaseURL: cfg.MarketplaceBaseURL,
 		MarketplaceShopID:  cfg.MarketplaceShopID,
 		WebAPIMode:         cfg.WebAPIMode,

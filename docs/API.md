@@ -358,13 +358,13 @@ Case thumbnail. The server retrieves it from the marketplace and forwards it; a 
 
 ### `GET /api/cases/{id}/media/{nama}`
 
-Evidence file for `evidence.*.media` in CaseDetail. The server retrieves it from the marketplace and forwards it; a session is required.
+Evidence file for `evidence.*.media` in CaseDetail. Marketplace evidence is retrieved and forwarded by the server; an uploaded packing video is read from the shop-owned app storage. A session is required.
 
 - `200` with `Content-Type` from the allowed list (`.jpg`/`.jpeg`, `.png`, `.webp`, `.svg`, `.mp4`, `.mov`) — determined from the file name, not forwarded from the marketplace. Headers: `Cache-Control: private`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: sandbox` (an external SVG could load scripts). Video supports `Range`: valid ranges get `206` and `Content-Range`; invalid ranges get `416`.
-- `{nama}` may only be a file name recorded in that case's evidence list; `../`, absolute paths, and URLs are rejected. The application never follows a URL sent by the client.
+- `{nama}` may only be a file name recorded in that case's evidence list, or the app-owned packing name `packing.mp4`; `../`, absolute paths, and URLs are rejected. App-owned packing always uses the neutral name `packing.mp4`. The application never follows a URL sent by the client.
 - Size limit 100 MB: `413 file_too_large`. Unsupported type: `415 unsupported_media`.
 - `404 not_found`: case does not exist (including another shop's case), or `{nama}` is not evidence for that case.
-- `502 marketplace_error`: the file could not be retrieved from the marketplace.
+- `502 marketplace_error`: marketplace evidence could not be retrieved. App-owned packing does not use the marketplace path.
 
 ### `GET /api/cases/{id}/frames/{nama}`
 
@@ -552,7 +552,7 @@ Fields: `order_sn` (text), `file` (MP4 or MOV, maximum 100 MB).
 }
 ```
 
-`matched = false` means the order number is not yet in the shop data. The video is still stored and will be matched when the order appears.
+The order number must already exist in the connected shop. An unknown order returns `404 order_not_found` with the message `Nomor pesanan tidak ditemukan di tokomu.`. Re-uploading the same order replaces the previous video unless a decision for its case has already been sent to the marketplace (`409 packing_locked`).
 
 ---
 

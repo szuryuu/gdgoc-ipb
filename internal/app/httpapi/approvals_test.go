@@ -151,8 +151,11 @@ func TestCapabilitiesApprovalHistory(t *testing.T) {
 	if !caps["history"] {
 		t.Error("history harus true")
 	}
-	if caps["connect"] || caps["telegram"] || caps["upload"] {
+	if caps["connect"] || caps["telegram"] {
 		t.Error("fitur lain harus false")
+	}
+	if !caps["upload"] {
+		t.Error("upload harus true")
 	}
 }
 

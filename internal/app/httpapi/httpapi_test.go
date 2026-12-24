@@ -618,7 +618,6 @@ func TestNotImplementedRoutes(t *testing.T) {
 	// Slice 4: approvals dan history sudah diimplementasikan; dihapus dari daftar 501.
 	routes := []string{
 		"POST /api/shop/connect", "POST /api/shop/disconnect", "POST /api/telegram/link", "GET /api/telegram/status",
-		"POST /api/uploads",
 	}
 	for _, r := range routes {
 		method, path, _ := strings.Cut(r, " ")

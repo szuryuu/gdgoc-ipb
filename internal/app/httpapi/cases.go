@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -218,7 +219,7 @@ func detailSummary(c store.Case, analysisStale bool) caseSummary {
 	return out
 }
 
-func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bool) caseDetail {
+func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bool, appPacking *store.PackingVideo) caseDetail {
 	d := caseDetail{
 		caseSummary: detailSummary(c, analysisStale),
 		Revision:    c.Revision,
@@ -266,7 +267,7 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bo
 		}
 	}
 	if d.Evidence == nil {
-		d.Evidence = evidenceFromBuyer(c)
+		d.Evidence = evidenceFromBuyer(c, appPacking)
 	}
 	raw := json.RawMessage("[]")
 	if len(steps) > 0 {
@@ -311,7 +312,7 @@ type evidenceFile struct {
 
 // evidenceFromBuyer membangun blok evidence saat analisis belum ada dari daftar bukti marketplace;
 // evidence.seller tetap null hanya bila kasus memang belum punya video packing.
-func evidenceFromBuyer(c store.Case) json.RawMessage {
+func evidenceFromBuyer(c store.Case, appPacking *store.PackingVideo) json.RawMessage {
 	var files []evidenceFile
 	_ = json.Unmarshal(c.Evidence, &files)
 	ev := map[string]any{"buyer": nil, "seller": nil, "frames": []any{}, "note": ""}
@@ -353,14 +354,18 @@ func evidenceFromBuyer(c store.Case) json.RawMessage {
 		}
 		ev["buyer"] = block
 	}
-	if packing != nil {
+	if appPacking != nil || packing != nil {
 		sub := ""
 		if c.Status == "checking" || c.Status == "not_checked" {
 			sub = "Belum dicocokkan"
 		}
+		name := packingFilename
+		if appPacking == nil {
+			name = packing.Name
+		}
 		ev["seller"] = map[string]any{
 			"label": "Video packing kamu", "meta": "video packing", "kind": "seller",
-			"media":   fmt.Sprintf("/api/cases/%s/media/%s", c.ID, url.PathEscape(packing.Name)),
+			"media":   fmt.Sprintf("/api/cases/%s/media/%s", c.ID, url.PathEscape(name)),
 			"caption": "Kondisi paket sebelum dikirim", "sub": sub, "referenced": false,
 		}
 	}
@@ -408,7 +413,14 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 		s.serverError(w, "baca versi analisis", versionsErr)
 		return
 	}
-	d := newCaseDetail(c, steps, analysisStale)
+	var appPacking *store.PackingVideo
+	if packing, packingErr := store.New(s.Pool).GetPackingVideo(ctx, sess.Shop.ID, c.OrderSn); packingErr == nil {
+		appPacking = &packing
+	} else if !errors.Is(packingErr, pgx.ErrNoRows) {
+		s.serverError(w, "baca video packing", packingErr)
+		return
+	}
+	d := newCaseDetail(c, steps, analysisStale, appPacking)
 	if run, runErr := store.New(s.Pool).GetRun(ctx, store.GetRunParams{ShopID: sess.Shop.ID, CaseID: c.ID}); runErr == nil {
 		d.CheckState, d.CheckStep = run.CheckState, run.CheckStep
 		if run.NextAt != nil {
@@ -477,6 +489,15 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	if err != nil {
 		s.serverError(w, "baca kasus", err)
 		return
+	}
+	if name == packingFilename {
+		if packing, packingErr := q.GetPackingVideo(ctx, sess.Shop.ID, c.OrderSn); packingErr == nil {
+			s.servePackingVideo(w, r, packing)
+			return
+		} else if !errors.Is(packingErr, pgx.ErrNoRows) {
+			s.serverError(w, "baca video packing", packingErr)
+			return
+		}
 	}
 	var files []evidenceFile
 	if json.Unmarshal(c.Evidence, &files) != nil || !hasEvidenceName(files, name) {
@@ -578,6 +599,41 @@ func (s *server) caseMedia(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	if n > maxEvidenceMedia {
 		s.Log.Warn("bukti melewati batas ukuran di tengah aliran, aliran diputus", "case", c.ID, "name", name)
 	}
+}
+
+func (s *server) servePackingVideo(w http.ResponseWriter, r *http.Request, packing store.PackingVideo) {
+	if !safePackingStoragePath(packing.StoragePath) {
+		writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
+		return
+	}
+	f, err := os.Open(filepath.Join(s.MediaDir, filepath.FromSlash(packing.StoragePath)))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeError(w, http.StatusNotFound, "not_found", "Berkas tidak ditemukan.", false)
+			return
+		}
+		s.serverError(w, "baca video packing", err)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		s.serverError(w, "baca video packing", err)
+		return
+	}
+	ct := mediaContentTypes[strings.ToLower(path.Ext(packing.StoragePath))]
+	if ct == "" {
+		ct = mediaContentTypes[".mp4"]
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "private")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, packingFilename, info.ModTime(), f)
+}
+
+func safePackingStoragePath(storagePath string) bool {
+	clean := path.Clean(storagePath)
+	return storagePath != "" && !path.IsAbs(storagePath) && clean == storagePath && clean != "." && !strings.HasPrefix(clean, "../")
 }
 
 func clientDisconnected(r *http.Request, err error) bool {

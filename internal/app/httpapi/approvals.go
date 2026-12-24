@@ -496,7 +496,7 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "sent",
 		"message": sentMessageForOption(row.Option),
-		"case":    newCaseDetail(updatedCase, nil, false),
+		"case":    newCaseDetail(updatedCase, nil, false, nil),
 	})
 }
 
