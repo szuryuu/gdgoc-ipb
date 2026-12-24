@@ -40,6 +40,7 @@ SELECT c.id, c.return_sn, c.order_sn, c.title, c.reason, c.item_name, c.item_pri
        (CASE WHEN c.status = 'needs_decision'
                   AND jsonb_typeof(c.analysis) = 'object'
                   AND c.analysis ? 'verdict' AND c.analysis ? 'options'
+                  AND COALESCE(c.analysis->'verdict'->>'confidence', '') <> 'low'
              THEN c.suggestion ELSE NULL::jsonb END) AS suggestion,
        c.outcome, c.quota_blocked, COALESCE(r.check_state, '') AS check_state, r.next_at AS check_retry_at,
        COALESCE(ac.rules_version, '') AS rules_version, COALESCE(ac.prompt_version, '') AS prompt_version

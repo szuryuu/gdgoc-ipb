@@ -240,6 +240,12 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bo
 			d.Comparison, d.Evidence = a.Comparison, a.Evidence
 			if a.Verdict != nil {
 				d.Verdict = a.Verdict
+				var verdict struct {
+					Confidence string `json:"confidence"`
+				}
+				if json.Unmarshal(a.Verdict, &verdict) == nil && verdict.Confidence == "low" {
+					d.Suggestion = json.RawMessage("null")
+				}
 			}
 			if a.Options != nil {
 				d.Options = a.Options

@@ -135,9 +135,10 @@ function options(list, selected) {
 
 function verdictCard(c) {
   const v = c.verdict;
-  const low = v.confidence === 'low'
-    ? `<div class="callout yel">${I('alert')}<div><b>Keyakinan rendah.</b> Buktinya belum cukup untuk saran yang pasti. Periksa sendiri buktinya sebelum memutuskan.</div></div>` : '';
-  return `${low}<div class="verdict"><div class="k">Saran ${PRODUCT_NAME}</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
+  if (v.confidence === 'low') {
+    return `<div class="panel yel">${I('alert')}<div><b>Belum ada saran.</b> Bukti belum cukup untuk saran yang pasti; bandingkan sendiri pilihan di bawah.</div></div>`;
+  }
+  return `<div class="verdict"><div class="k">Saran ${PRODUCT_NAME}</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
     <div class="facts">${v.facts.map(f => `<div><b>${esc(f.value)}</b>${esc(f.label)}</div>`).join('')}</div></div>`;
 }
 
