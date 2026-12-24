@@ -1,11 +1,10 @@
 import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, toast, brandTape } from '../ui.js';
-import { setCases, store } from '../store.js';
+import { setCases, store, byDeadline } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { QUEUE_FILTERS, filterQueue, normalizeQueueFilter, queueHash } from '../queue-filter.js';
 
 const PROCESSING = ['waiting_buyer', 'appeal_in_progress'];
-const byDeadline = (a, b) => (Date.parse(a.deadline_at || '9999') - Date.parse(b.deadline_at || '9999'));
 const QUEUE_GROUPS = [
   ['Perlu keputusanmu', c => c.status === 'needs_decision'],
   ['Pemeriksaan gagal', c => c.status === 'check_failed'],

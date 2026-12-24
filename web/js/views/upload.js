@@ -1,4 +1,4 @@
-import { $, $$, esc, I, errorText } from '../ui.js';
+import { $, $$, esc, I, errorText, mmss } from '../ui.js';
 
 const MAX = 100 * 1024 * 1024;
 const TYPES = ['video/mp4', 'video/quicktime'];
@@ -142,8 +142,7 @@ export async function render(ctx, app) {
   }
 
   function formatDuration(seconds) {
-    const total = Math.max(1, Math.round(seconds));
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    return mmss(Math.max(1, Math.round(seconds)));
   }
 
   function renderDrop() {

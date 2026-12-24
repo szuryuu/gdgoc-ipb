@@ -1,8 +1,6 @@
 // Trace sintetis untuk 8 kasus contoh (bentuk: docs/API.md, "DRAF: trace kasus"). Cocok dengan status tiap kasus di fixtures.js.
 // Nama tool di sini hanya tampil di detail teknis linimasa Proses.
-import { fmtDate } from './ui.js';
-
-const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+import { fmtDate, rp } from './ui.js';
 
 // Teks khas tiap kasus: yang dibuka di video/foto, temuan, dan hasil hitungan.
 const TD = {

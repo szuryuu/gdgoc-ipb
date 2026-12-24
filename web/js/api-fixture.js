@@ -5,9 +5,9 @@ import { makeFixtures, STANDARD_STEPS } from './fixtures.js';
 import { PRODUCT_NAME } from './brand.js';
 import { analysisSteps, remainingPlan, decisionStep, writeSteps, GATE_OF } from './fixtures-trace.js';
 import { OPTION_NAME } from './plain.js';
+import { rp } from './ui.js';
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
-const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
 const PRICING_PLANS = [
   { id: 'gratis', name: 'Gratis', price: 0, checks_per_month: 10, stores: 1, history_days: 30, features: [
     { label: '1 toko' }, { label: 'Cek foto dan video bukti, lengkap dengan detiknya' },
