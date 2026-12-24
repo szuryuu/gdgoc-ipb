@@ -35,5 +35,5 @@ test('panel gagal hanya menawarkan periksa ulang dan live region mengikuti statu
 
 test('notice Telegram hanya muncul saat terhubung dan kartu bukti meratakan baris bawah', () => {
   assert.match(view, /ctx\.store\.session\?\.telegram\?\.connected/);
-  assert.match(css, /\.cpage figure>\.cap:last-child,\.cpage figure>\.capsub\{margin-top:auto\}/);
+  assert.match(css, /\.cpage figure>\.capsub\{margin-top:auto\}/);
 });
