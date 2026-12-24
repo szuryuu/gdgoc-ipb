@@ -171,19 +171,20 @@ func (s *server) caseThumb(w http.ResponseWriter, r *http.Request, sess auth.Ses
 // dikontrakkan: null untuk objek, [] untuk daftar — tidak dikarang.
 type caseDetail struct {
 	caseSummary
-	Revision   int32           `json:"revision"`
-	Buyer      buyer           `json:"buyer"`
-	Comparison json.RawMessage `json:"comparison"` // null selama belum dianalisis
-	Evidence   json.RawMessage `json:"evidence"`
-	Verdict    json.RawMessage `json:"verdict"` // null selama checking/check_failed
-	Options    json.RawMessage `json:"options"`
-	Findings   json.RawMessage `json:"findings"`
-	Steps      json.RawMessage `json:"steps"`
-	History    json.RawMessage `json:"history"`
-	Offer      json.RawMessage `json:"offer"`
-	Appeal     json.RawMessage `json:"appeal"`
-	CheckError *string         `json:"check_error,omitempty"`
-	CheckStep  string          `json:"check_step,omitempty"`
+	Revision       int32           `json:"revision"`
+	Buyer          buyer           `json:"buyer"`
+	Comparison     json.RawMessage `json:"comparison"` // null selama belum dianalisis
+	Evidence       json.RawMessage `json:"evidence"`
+	Verdict        json.RawMessage `json:"verdict"` // null selama checking/check_failed
+	Options        json.RawMessage `json:"options"`
+	Findings       json.RawMessage `json:"findings"`
+	Steps          json.RawMessage `json:"steps"`
+	History        json.RawMessage `json:"history"`
+	Offer          json.RawMessage `json:"offer"`
+	Appeal         json.RawMessage `json:"appeal"`
+	CheckError     *string         `json:"check_error,omitempty"`
+	CheckStep      string          `json:"check_step,omitempty"`
+	CheckStartedAt *string         `json:"check_started_at,omitempty"`
 }
 
 type buyer struct {
@@ -423,6 +424,10 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 	d := newCaseDetail(c, steps, analysisStale, appPacking)
 	if run, runErr := store.New(s.Pool).GetRun(ctx, store.GetRunParams{ShopID: sess.Shop.ID, CaseID: c.ID}); runErr == nil {
 		d.CheckState, d.CheckStep = run.CheckState, run.CheckStep
+		if run.StartedAt != nil {
+			v := run.StartedAt.UTC().Format(time.RFC3339)
+			d.CheckStartedAt = &v
+		}
 		if run.NextAt != nil {
 			v := run.NextAt.UTC().Format(time.RFC3339)
 			d.CheckRetryAt = &v

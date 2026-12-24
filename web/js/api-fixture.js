@@ -35,6 +35,8 @@ export const FLAGS = {
   'beres': 'Semua retur sudah dijawab (tidak ada yang menunggu keputusan atau sedang dicek)',
   'dicek': 'Tidak ada retur yang menunggu keputusan, sebagian masih dicek',
   'tenang': 'Tidak ada retur yang mendesak (badge lonceng biru, tenggat semua > 2 jam)',
+  'cek-belum': 'Pemeriksaan belum dimulai (panel lakban abu-abu)',
+  'cek-tertunda': 'Pemeriksaan tertunda (dicoba lagi otomatis)',
   'cek-gagal': 'Pemeriksaan kasus gagal di tengah jalan',
   'kirim-gagal': 'Aksi berikutnya ditolak marketplace (sekali)',
   'kedaluwarsa': 'Persetujuan berikutnya kedaluwarsa (sekali)',
@@ -122,13 +124,20 @@ function traceSent(ap, c) {
   else if (ap.option === 'dispute') w('Menunggu keputusan banding', 'running', 'Perkiraan keputusan keluar dalam 5–7 hari kerja.');
   else w('Retur selesai di marketplace', 'done', ap.option === 'accept' ? `Dana ${rp(c.item.price)} dikembalikan penuh ke pembeli.` : `${rp(ap.amount)} dikirim ke pembeli. Kasus selesai.`);
 }
+function fixtureState(c) {
+  if (c.id !== 'R-02') return c;
+  if (on('cek-belum')) return { ...c, status: 'not_checked', check_state: null, check_step: null, check_error: null, check_retry_at: null };
+  if (on('cek-tertunda')) return { ...c, status: 'checking', check_state: 'waiting_model', check_step: 'matching', check_error: 'Pemeriksaan tertunda.', check_retry_at: new Date(Date.now() + 15 * 60000).toISOString() };
+  return c;
+}
 function summary(c) {
-  const { id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome } = c;
+  const view = fixtureState(c);
+  const { id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome } = view;
   return clone({ id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome,
     quota_blocked: on('kuota-habis') && c.id === 'R-02' });
 }
 function detail(c) {
-  const d = clone(c);
+  const d = clone(fixtureState(c));
   delete d._after;
   if (on('kuota-habis') && c.id === 'R-02') d.quota_blocked = true;
   return d;
@@ -305,10 +314,14 @@ export const fixtureApi = {
     await guard();
     const c = findCase(id);
     if (!c) throw new ApiError('not_found', 'Kasus tidak ditemukan.', { status: 404 });
+    flags.delete('cek-belum');
+    flags.delete('cek-tertunda');
     c.status = 'checking';
     c.check_state = 'running';
     c.check_step = 'received';
+    c.check_started_at = nowIso();
     delete c.check_error;
+    delete c.check_retry_at;
     c.steps = STANDARD_STEPS.map(([label, tool]) => ({ label, tool, status: 'queued', ms: null }));
     db.trace[c.id] = analysisSteps(c, Date.now(), -60000, 'running');
     return null;
@@ -318,13 +331,19 @@ export const fixtureApi = {
     await guard({ load: true });
     const c = findCase(id);
     if (!c || on('kosong')) throw new ApiError('not_found', `Kasus ${id} tidak ditemukan.`, { status: 404 });
-    return { case_id: c.id, steps: clone(trace(c)) };
+    const out = clone(trace(c));
+    if (on('cek-belum') && c.id === 'R-02') return { case_id: c.id, steps: [] };
+    if (on('cek-tertunda') && c.id === 'R-02') {
+      const active = out.find(s => s.status === 'running');
+      if (active) Object.assign(active, { status: 'queued', started_at: null, finished_at: null });
+    }
+    return { case_id: c.id, steps: out };
   },
 
   watchCase(id, cb) {
     const c = findCase(id);
     const timers = [];
-    if (!c || c.status !== 'checking') return () => {};
+    if (!c || c.status !== 'checking' || on('cek-tertunda')) return () => {};
     const plan = remainingPlan(c);
     const emit = st => cb.trace && cb.trace(clone(st));
     const upsert = (p, patch) => {
