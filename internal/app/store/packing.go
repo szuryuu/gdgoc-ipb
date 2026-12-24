@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // PackingVideo adalah metadata video packing milik satu toko dan satu pesanan.
@@ -57,6 +59,53 @@ func (q *Queries) HasSentDecisionForOrder(ctx context.Context, shopID, orderSN s
 			WHERE a.shop_id = $1 AND c.order_sn = $2 AND a.result = 'sent'
 		)`, shopID, orderSN).Scan(&sent)
 	return sent, err
+}
+
+// OrderPickerMetadata menyatukan status pesanan yang hanya diketahui aplikasi.
+type OrderPickerMetadata struct {
+	OrderSN      string
+	HasPacking   bool
+	CaseID       pgtype.Text
+	DecisionSent bool
+}
+
+// ListOrderPickerMetadata mengembalikan metadata hanya untuk pesanan milik toko.
+func (q *Queries) ListOrderPickerMetadata(ctx context.Context, shopID string, orderSNs []string) (map[string]OrderPickerMetadata, error) {
+	out := make(map[string]OrderPickerMetadata, len(orderSNs))
+	if len(orderSNs) == 0 {
+		return out, nil
+	}
+	rows, err := q.db.Query(ctx, `
+		SELECT o.order_sn,
+		       p.order_sn IS NOT NULL,
+		       c.id,
+		       EXISTS (
+			       SELECT 1
+			       FROM audit_entries a
+			       JOIN cases sent_case ON sent_case.shop_id = a.shop_id AND sent_case.id = a.case_id
+			       WHERE a.shop_id = $1 AND sent_case.order_sn = o.order_sn AND a.result = 'sent'
+		       )
+		FROM unnest($2::text[]) AS o(order_sn)
+		LEFT JOIN packing_videos p ON p.shop_id = $1 AND p.order_sn = o.order_sn
+		LEFT JOIN LATERAL (
+			SELECT id
+			FROM cases
+			WHERE shop_id = $1 AND order_sn = o.order_sn AND status <> 'done'
+			ORDER BY created_at DESC, id DESC
+			LIMIT 1
+		) c ON true`, shopID, orderSNs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item OrderPickerMetadata
+		if err := rows.Scan(&item.OrderSN, &item.HasPacking, &item.CaseID, &item.DecisionSent); err != nil {
+			return nil, err
+		}
+		out[item.OrderSN] = item
+	}
+	return out, rows.Err()
 }
 
 func lockPackingVideo(ctx context.Context, q *Queries, shopID, orderSN string) error {

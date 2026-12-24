@@ -45,6 +45,11 @@ export const httpApi = {
   telegramStatus: () => req('GET', '/api/telegram/status'),
 
   listCases: () => req('GET', '/api/cases').then(d => d.cases),
+  listOrders: (q = '', limit = 20) => {
+    const p = new URLSearchParams({ limit: String(limit) });
+    if (q) p.set('q', q);
+    return req('GET', `/api/orders?${p}`).then(d => d.orders);
+  },
   getCase: id => req('GET', `/api/cases/${encodeURIComponent(id)}`),
   recheck: id => req('POST', `/api/cases/${encodeURIComponent(id)}/recheck`),
 

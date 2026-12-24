@@ -274,6 +274,21 @@ export const fixtureApi = {
       ? { ...c, deadline_at: new Date(Date.now() + 3 * 3600e3).toISOString() } : c);
     return list.map(summary);
   },
+  async listOrders(q = '', limit = 20) {
+    await guard({ load: true });
+    const needle = String(q).trim().toLowerCase();
+    let list = db.cases.map((c, i) => ({
+      order_sn: c.order_sn,
+      item_name: c.item.name,
+      ship_time: new Date(Date.now() - (i + 1) * 3600e3).toISOString(),
+      has_packing: !!c.evidence.seller,
+      case_id: c.status === 'done' ? null : c.id,
+      decision_sent: c.status === 'done'
+    }));
+    if (needle) list = list.filter(o => o.order_sn.toLowerCase().includes(needle) || o.item_name.toLowerCase().includes(needle));
+    list.sort((a, b) => Number(a.has_packing) - Number(b.has_packing) || Date.parse(b.ship_time) - Date.parse(a.ship_time));
+    return list.slice(0, limit);
+  },
   async getCase(id) {
     await guard({ load: true });
     const c = findCase(id);

@@ -37,6 +37,13 @@ func TestMockClientGetOrderDetail(t *testing.T) {
 	if _, err := c.GetOrderDetail(ctx, "TIDAK-ADA"); !errors.Is(err, orders.ErrNotFound) {
 		t.Errorf("pesanan tak dikenal: %v, want ErrNotFound", err)
 	}
+	list, err := c.ListOrders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 8 || list[0].OrderSN != "261210GL8Q1N4S" {
+		t.Fatalf("daftar pesanan: len=%d first=%+v", len(list), list)
+	}
 
 	bad := orders.NewMockClient(srv.URL, marketplace.Credentials{PartnerID: "1", PartnerKey: "salah"})
 	var me *marketplace.Error

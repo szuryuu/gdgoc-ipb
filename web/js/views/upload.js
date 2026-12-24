@@ -1,19 +1,30 @@
-import { $, esc, I, errorText } from '../ui.js';
+import { $, $$, esc, I, errorText } from '../ui.js';
 
 const MAX = 100 * 1024 * 1024;
 const TYPES = ['video/mp4', 'video/quicktime'];
-const ORDER_RE = /^[0-9A-Z]{10,20}$/;
 
 export async function render(ctx, app) {
   let file = null;
-  const order0 = (ctx.query.order || '').toUpperCase();
+  let selected = null;
+  let orders = [];
+  let activeIndex = -1;
+  let searchTimer = null;
+  let requestNo = 0;
+  const order0 = String(ctx.query.order || '').trim().toUpperCase();
 
   app.innerHTML = `<div class="up"><h1>Unggah video packing</h1>
     <p>Rekam dari barang terlihat sampai kardus tersegel, lalu sambungkan ke nomor pesanan. Kalau nanti ada retur, video ini langsung jadi bukti.</p>
     <form id="upForm" novalidate>
-      <label class="fld" for="ord"><span>Nomor pesanan</span>
-        <input type="text" id="ord" value="${esc(order0)}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="contoh: 261211KQ8M3T2B" aria-describedby="ordMsg">
-        <small id="ordMsg" class="fmsg"></small></label>
+      <div class="fld"><label for="ord">Pesanan</label>
+        <div class="order-combobox">
+          <input type="text" id="ord" value="${esc(order0)}" autocomplete="off" autocapitalize="characters" spellcheck="false"
+            placeholder="Cari nomor pesanan atau nama barang" role="combobox" aria-autocomplete="list" aria-controls="orderList"
+            aria-expanded="false" aria-activedescendant="" aria-describedby="ordMsg orderState">
+          <div id="orderList" class="order-list" role="listbox" aria-label="Pilihan pesanan" hidden></div>
+        </div>
+        <small id="ordMsg" class="fmsg"></small>
+        <div id="orderState" aria-live="polite"></div>
+      </div>
       <div class="fld"><span id="fileLbl">Video packing</span>
         <label class="drop" for="file" id="drop">${I('video')}<b id="fname">Pilih atau rekam video</b><span>MP4 atau MOV, maksimal 100 MB</span>
           <input type="file" accept="video/mp4,video/quicktime" capture="environment" id="file" aria-labelledby="fileLbl" aria-describedby="fileMsg"></label>
@@ -25,7 +36,7 @@ export async function render(ctx, app) {
     </form>
     <div id="res" aria-live="polite"></div></div>`;
 
-  const ord = $('#ord'), fileIn = $('#file'), drop = $('#drop');
+  const ord = $('#ord'), orderList = $('#orderList'), fileIn = $('#file'), drop = $('#drop'), save = $('#save');
 
   function setMsg(id, text) {
     const el = $('#' + id);
@@ -34,6 +45,95 @@ export async function render(ctx, app) {
     const input = id === 'ordMsg' ? ord : fileIn;
     input.setAttribute('aria-invalid', String(!!text));
     if (id === 'fileMsg') drop.classList.toggle('bad', !!text);
+  }
+
+  function formatShipTime(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function setActive(index) {
+    const options = $$('[role="option"]', orderList);
+    activeIndex = Math.max(-1, Math.min(index, options.length - 1));
+    options.forEach((option, i) => option.setAttribute('aria-selected', String(i === activeIndex)));
+    ord.setAttribute('aria-activedescendant', activeIndex >= 0 ? options[activeIndex].id : '');
+    if (activeIndex >= 0) options[activeIndex].scrollIntoView({ block: 'nearest' });
+  }
+
+  function openList() {
+    orderList.hidden = false;
+    ord.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeList() {
+    orderList.hidden = true;
+    ord.setAttribute('aria-expanded', 'false');
+    setActive(-1);
+  }
+
+  function updateSelectionState() {
+    const notices = [];
+    if (selected && selected.case_id) {
+      notices.push(`<div class="order-notice info">${I('alert')}<span>Pesanan ini punya kasus <span class="mono">${esc(selected.case_id)}</span>. Setelah disimpan, kasus itu diperiksa ulang dan memakai 1 pemeriksaan.</span></div>`);
+    }
+    if (selected && selected.decision_sent) {
+      notices.push(`<div class="order-notice blocked">${I('circleAlert')}<span>Keputusan untuk pesanan ini sudah dikirim ke marketplace.</span></div>`);
+    }
+    $('#orderState').innerHTML = notices.join('');
+    save.disabled = !!(selected && selected.decision_sent);
+    save.textContent = selected && selected.has_packing ? 'Ganti video' : 'Simpan video';
+  }
+
+  function renderOptions(open = true) {
+    if (!orders.length) {
+      orderList.innerHTML = '<div class="order-empty" role="status">Tidak ada pesanan yang cocok.</div>';
+    } else {
+      orderList.innerHTML = orders.map((order, i) => `<div id="order-option-${i}" class="order-option" role="option" aria-selected="false" data-order-index="${i}">
+        <span class="order-option-main"><span class="order-option-sn mono">${esc(order.order_sn)}</span><span class="order-option-name">${esc(order.item_name)}</span></span>
+        <span class="order-option-meta">${esc(formatShipTime(order.ship_time))}</span>
+        ${order.has_packing ? '<span class="badge b-blue order-option-badge">Ada video</span>' : ''}
+      </div>`).join('');
+    }
+    if (open) openList();
+    setActive(-1);
+  }
+
+  function choose(order) {
+    selected = order;
+    ord.value = order.order_sn;
+    setMsg('ordMsg', '');
+    closeList();
+    updateSelectionState();
+    setTimeout(() => { if (selected === order) closeList(); }, 0);
+  }
+
+  async function searchOrders(query, open = true, limit = 20) {
+    const current = ++requestNo;
+    orderList.setAttribute('aria-busy', 'true');
+    try {
+      const result = await ctx.api.listOrders(query, limit);
+      if (current !== requestNo) return;
+      orders = result || [];
+      renderOptions(open);
+      if (!query && order0 && !selected) {
+        const prefill = orders.find(order => order.order_sn.toUpperCase() === order0);
+        if (prefill) choose(prefill);
+        else setMsg('ordMsg', 'Pesanan dari halaman kasus tidak ditemukan di tokomu.');
+      }
+    } catch (err) {
+      if (current !== requestNo) return;
+      if (ctx.handleError(err)) return;
+      orderList.hidden = true;
+      setMsg('ordMsg', errorText(err).text);
+    } finally {
+      if (current === requestNo) orderList.removeAttribute('aria-busy');
+    }
+  }
+
+  function scheduleSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => searchOrders(ord.value.trim()), 150);
   }
 
   function pick(f) {
@@ -50,39 +150,71 @@ export async function render(ctx, app) {
   ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => pick(e.dataTransfer.files[0]));
-  ord.addEventListener('input', () => { ord.value = ord.value.toUpperCase().replace(/\s/g, ''); if (ord.getAttribute('aria-invalid') === 'true') setMsg('ordMsg', ''); });
+  ord.addEventListener('mousedown', () => { if (orders.length && orderList.hidden) renderOptions(true); });
+  ord.addEventListener('input', () => {
+    selected = null;
+    updateSelectionState();
+    setMsg('ordMsg', '');
+    scheduleSearch();
+  });
+  ord.addEventListener('keydown', e => {
+    const options = $$('[role="option"]', orderList);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (orderList.hidden) openList();
+      setActive(activeIndex < options.length - 1 ? activeIndex + 1 : 0);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (orderList.hidden) openList();
+      setActive(activeIndex > 0 ? activeIndex - 1 : options.length - 1);
+    } else if (e.key === 'Enter' && !orderList.hidden && activeIndex >= 0) {
+      e.preventDefault();
+      choose(orders[activeIndex]);
+    } else if (e.key === 'Escape') {
+      closeList();
+    }
+  });
+  orderList.addEventListener('mousedown', e => e.preventDefault());
+  orderList.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const option = e.target.closest('[role="option"]');
+    if (option) choose(orders[Number(option.dataset.orderIndex)]);
+  });
+  const onDocumentClick = e => { if (!app.contains(e.target)) closeList(); };
+  document.addEventListener('click', onDocumentClick);
+  ctx.onCleanup(() => { clearTimeout(searchTimer); document.removeEventListener('click', onDocumentClick); });
+
   const devFile = $('#devFile');
   if (devFile) devFile.addEventListener('click', () => pick(new File([new Uint8Array(2048)], 'packing-contoh.mp4', { type: 'video/mp4' })));
 
   $('#upForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const o = ord.value.trim();
     let bad = false;
-    if (!o) { setMsg('ordMsg', 'Isi nomor pesanan dulu.'); bad = true; }
-    else if (!ORDER_RE.test(o)) { setMsg('ordMsg', 'Nomor pesanan berisi 10–20 huruf besar dan angka, tanpa spasi.'); bad = true; }
+    if (!selected) { setMsg('ordMsg', 'Pilih pesanan dari daftar.'); bad = true; }
+    else if (selected.decision_sent) bad = true;
     else setMsg('ordMsg', '');
     if (!file) { setMsg('fileMsg', 'Pilih video packing dulu.'); bad = true; }
     else if ($('#fileMsg').textContent) bad = true;
     if (bad) { (ord.getAttribute('aria-invalid') === 'true' ? ord : fileIn).focus(); return; }
 
-    const save = $('#save'), prog = $('#prog');
-    save.disabled = true; save.setAttribute('aria-busy', 'true'); save.lastChild.textContent = 'Mengunggah…';
+    save.disabled = true; save.setAttribute('aria-busy', 'true'); save.textContent = 'Mengunggah…';
     ord.disabled = true; fileIn.disabled = true;
-    prog.hidden = false; $('#res').innerHTML = '';
+    $('#prog').hidden = false; $('#res').innerHTML = '';
     const setP = p => { $('#progBar').style.width = Math.round(p * 100) + '%'; $('#progTxt').textContent = `${Math.round(p * 100)}% terunggah`; };
     setP(0);
     try {
-      const r = await ctx.api.upload({ order_sn: o, file }, setP);
+      const r = await ctx.api.upload({ order_sn: selected.order_sn, file }, setP);
       ctx.netOk();
-      prog.hidden = true;
+      $('#prog').hidden = true;
       $('#res').innerHTML = r.matched
         ? `<div class="res ok">${I('check')}<div><b>Tersimpan.</b> Video tersambung ke pesanan <span class="mono">${esc(r.order_sn)}</span>.
             ${r.case_id ? `Kasus <span class="mono">${esc(r.case_id)}</span> akan diperiksa ulang dengan video ini. <a href="#/kasus/${esc(r.case_id)}">Buka kasus</a>` : 'Kalau nanti ada retur, video ini langsung dipakai sebagai bukti.'}</div></div>`
         : `<div class="res info">${I('info')}<div><b>Tersimpan, tapi pesanannya belum ditemukan.</b> Nomor <span class="mono">${esc(r.order_sn)}</span> belum ada di data tokomu. Video akan disambungkan otomatis begitu pesanannya muncul. Kalau nomornya salah ketik, unggah ulang dengan nomor yang benar.</div></div>`;
-      pick(null); fileIn.value = ''; ord.value = '';
+      pick(null); fileIn.value = ''; selected = null; ord.value = ''; orders = []; updateSelectionState(); closeList();
     } catch (err) {
       if (ctx.handleError(err)) return;
-      prog.hidden = true;
+      $('#prog').hidden = true;
       if (err.code === 'file_too_large' || err.code === 'unsupported_media') setMsg('fileMsg', err.message);
       else if (err.code === 'invalid_input') setMsg(err.field === 'file' ? 'fileMsg' : 'ordMsg', err.message);
       else {
@@ -91,9 +223,12 @@ export async function render(ctx, app) {
       }
     } finally {
       if (ctx.isCurrent()) {
-        save.disabled = false; save.removeAttribute('aria-busy'); save.lastChild.textContent = 'Simpan video';
+        save.removeAttribute('aria-busy');
         ord.disabled = false; fileIn.disabled = false;
+        updateSelectionState();
       }
     }
   });
+
+  await searchOrders('', false, order0 ? 100 : 20);
 }

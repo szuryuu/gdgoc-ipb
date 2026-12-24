@@ -133,6 +133,7 @@ func New(d Deps) (http.Handler, error) {
 	// GET /auth/google/start belum ada: ada di notImplemented (501) sampai OAuth Google terdaftar di sini.
 
 	mux.Handle("GET /api/cases", s.authed(s.listCases))
+	mux.Handle("GET /api/orders", s.authed(s.listOrders))
 	mux.Handle("GET /api/cases/{id}", s.authed(s.getCase))
 	mux.Handle("GET /api/cases/{id}/thumb", s.authed(s.caseThumb))
 	mux.Handle("GET /api/cases/{id}/media/{name}", s.authed(s.caseMedia))

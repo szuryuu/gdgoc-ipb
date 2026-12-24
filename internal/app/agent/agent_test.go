@@ -175,6 +175,9 @@ func (f *fakeReturns) AcceptOffer(context.Context, string, approval.Grant) error
 type fakeOrders struct{ o orders.Order }
 
 func (f *fakeOrders) GetOrderDetail(context.Context, string) (orders.Order, error) { return f.o, nil }
+func (f *fakeOrders) ListOrders(context.Context) ([]orders.Order, error) {
+	return []orders.Order{f.o}, nil
+}
 
 // --- harness ---
 
