@@ -1,11 +1,7 @@
-import { brand } from '../ui.js';
-import { PRODUCT_NAME } from '../brand.js';
-
-const TAGLINE = 'cek dulu, baru jawab retur';
+import { brand, brandTape } from '../ui.js';
 
 function band() {
-  const pair = `<span class="b">${PRODUCT_NAME}</span><span class="l">${TAGLINE}</span>`;
-  return `<div class="band" aria-hidden="true"><div class="band__tape"><div class="band__text">${pair.repeat(5)}</div></div></div>`;
+  return `<div class="band" aria-hidden="true">${brandTape('band__tape', 5)}</div>`;
 }
 
 function requestedAddress(ctx) {

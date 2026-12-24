@@ -1,4 +1,4 @@
-import { $, esc, I } from '../ui.js';
+import { $, esc, I, CLOCK, brandTape } from '../ui.js';
 import { GOOGLE_G } from '../google-g.js';
 import { setSession } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
@@ -9,20 +9,7 @@ const ERRORS = {
   server_error: { title: 'Masuk gagal', text: `Ada gangguan di ${PRODUCT_NAME}. Datamu tetap aman. Coba lagi nanti.` }
 };
 
-const TAGLINE = 'cek dulu, baru jawab retur';
-
-// Ikon jam (wordmark), sama persis dengan web/icon.svg.
-const CLOCK = `<svg viewBox="0 0 32 32" aria-hidden="true">
-  <rect width="32" height="32" rx="8" fill="#1C1B18"/>
-  <circle cx="16" cy="16" r="9" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
-  <path d="M16 10v6l4 2.5" fill="none" stroke="#FBBC04" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>`;
-
-// Isi lakban: N pasang, digandakan sekali supaya translateX(-50%) = satu putaran mulus.
-const tapeRun = () => {
-  const pair = `<span class="brand">${PRODUCT_NAME}</span><span class="line">${TAGLINE}</span>`;
-  return pair.repeat(6) + pair.repeat(6);
-};
+// Isi lakban: satu setengah digandakan supaya translateX(-50%) = satu putaran mulus.
 
 export async function render(ctx, app) {
   const q = ctx.query;
@@ -35,8 +22,8 @@ export async function render(ctx, app) {
   app.innerHTML = `<div class="login" id="login">
     <section class="kraft">
       <div class="kraft__grain" aria-hidden="true"></div>
-      <div class="tape tape--dark" aria-hidden="true"><div class="tape__run">${tapeRun()}</div></div>
-      <div class="tape tape--light" aria-hidden="true"><div class="tape__run">${tapeRun()}</div></div>
+      ${brandTape('tape tape--dark', 6, true)}
+      ${brandTape('tape tape--light', 6, true)}
       <div class="wordmark">${CLOCK}<span>${PRODUCT_NAME}</span></div>
       <button type="button" class="pause" id="pause" aria-label="Jeda animasi">
         <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
