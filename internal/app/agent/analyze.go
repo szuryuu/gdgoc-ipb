@@ -395,15 +395,6 @@ func packingEvidence(c store.Case, d *caseData) map[string]any {
 	}
 }
 
-func mentionsFile(findings []rules.Finding, name string) bool {
-	for _, f := range findings {
-		if strings.Contains(f.Source, name) {
-			return true
-		}
-	}
-	return false
-}
-
 func frameEvidence(c store.Case, d *caseData, findings []rules.Finding) []any {
 	out := make([]any, 0, len(d.frames))
 	for _, frame := range d.frames {

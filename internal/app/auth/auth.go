@@ -256,14 +256,3 @@ func (m *Manager) Logout(ctx context.Context, w http.ResponseWriter, r *http.Req
 	})
 	return nil
 }
-
-type ctxKey struct{}
-
-func WithSession(ctx context.Context, s Session) context.Context {
-	return context.WithValue(ctx, ctxKey{}, s)
-}
-
-func FromContext(ctx context.Context) (Session, bool) {
-	s, ok := ctx.Value(ctxKey{}).(Session)
-	return s, ok
-}
