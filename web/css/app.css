@@ -57,7 +57,6 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .badge{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:999px;font-size:var(--text-xs);font-weight:600;white-space:nowrap}
 .b-yel{background:var(--yelTint);color:var(--yelT)}.b-blue{background:var(--blueTint);color:var(--blueT)}
 .b-grn{background:var(--grnTint);color:var(--grnT)}.b-red{background:var(--redTint);color:var(--redT)}
-.b-neutral{background:var(--sunk);color:var(--n800)}
 .lv-kritis{color:var(--redT)}.lv-dekat{color:var(--yelT)}.lv-normal{color:var(--ink)}
 
 /* ---------- header (acuan: example/antrean-example.html .topbar) ---------- */
@@ -135,12 +134,9 @@ body[data-layout=auth] .wrap,body[data-layout=focus] .wrap{max-width:none;paddin
 .state .state-code{margin-top:14px;color:var(--muted);font-size:var(--text-xs)}
 .qmax:has(>.state){flex:1;display:flex;flex-direction:column;max-width:none}
 .qmax>.state{margin-top:auto;margin-bottom:auto}
-.calm{display:flex;gap:12px;align-items:flex-start;margin-top:22px;padding:14px 18px;background:var(--grnTint);border-radius:8px;color:var(--grnT)}
-.calm.wait{background:var(--blueTint);color:var(--blueT)}
-.calm div{color:var(--ink)}.calm b{display:block;font-weight:600}.calm span{font-size:var(--text-sm);color:var(--n800)}
 .callout{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:8px;font-size:var(--text-sm);line-height:1.5;margin:0 0 14px}
 .callout > .i{flex:none;width:20px;height:20px;margin-top:calc((1.5em - 20px) / 2)}
-.calm > .i,.res > .i{flex:none;margin-top:2px}
+.res > .i{flex:none;margin-top:2px}
 .callout b{font-weight:600}
 .callout.yel{background:var(--yelTint)}.callout.yel svg{color:var(--yelT)}
 .callout.red{background:var(--redTint)}.callout.red svg{color:var(--redT)}
@@ -412,7 +408,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
   .cpage .tapeline__track,.cpage .tapeline__marks{left:24px;right:24px}
   .cpage .tapeline__track{top:14px}
   .cpage .mark:not(.mark--ref) span{display:none}   /* label sempit: hanya detik yang dirujuk */
-  .cpage .evidence__body,.cpage .decision,.cpage .process{padding:var(--space-3)}
+  .cpage .evidence__body,.cpage .decision{padding:var(--space-3)}
   .cpage .verdict h2{font-size:19px}
   .cpage .vs{display:none}
   .check-progress{padding:var(--space-3)}
@@ -513,7 +509,6 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .st-bodies{display:flex;flex-direction:column}
 .st-body{margin-top:16px;border:1px solid var(--line);border-radius:8px;background:var(--surf);overflow:hidden}
 .st-body+.st-body{margin-top:12px}
-.st-empty{margin:0;padding:14px;font-size:var(--text-sm);color:var(--muted)}
 .sp-btn{grid-template-columns:20px minmax(0,1fr) auto 16px;gap:12px;align-items:start;padding:12px 14px}
 .sp-ic{display:flex;align-items:flex-start;padding-top:2px;color:var(--muted)}
 .step.t-yel .sp-ic{color:var(--yelT)}.step.t-red .sp-ic{color:var(--redT)}.step.t-blue .sp-ic{color:var(--blueT)}
@@ -746,7 +741,6 @@ body[data-layout=auth] .foot-sim{display:none}
 /* maskot dekoratif (web/assets/mascot/): radius kartu, ukuran dari atribut width/height */
 img.mascot{display:block;border-radius:var(--radius-md)}
 .mascot-box{display:flex;justify-content:center;margin:18px auto 8px}
-.mascot-stack{margin:auto;width:100%;display:flex;flex-direction:column;align-items:center}
 /* ---------- hubungkan toko, Telegram ---------- */
 .cx{width:100%;max-width:664px;margin:0 auto;padding:43px 29px 58px;flex:1;display:flex;flex-direction:column}
 .cx .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:43px}

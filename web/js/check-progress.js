@@ -79,7 +79,6 @@ export function progressSegments(c, steps = []) {
   const state = checkProgressState(c, steps);
   const rows = latestSteps(steps);
   const byKind = kind => rows.filter(s => kindOf(s) === kind);
-  const hasTrace = rows.length > 0;
   const segments = [];
   const add = (kind, name, records, id = kind) => segments.push({ id, kind, name, records, status: groupStatus(records, state), detail: resultOf(records) });
 

@@ -1,7 +1,7 @@
 // Panel persetujuan (gerbang G1, G2, G3) yang menempel di bawah layar.
 // Tidak ada aksi ke marketplace tanpa melewati panel ini: tombol hijau mengirim payload_hash
 // yang dikunci server; kalau isinya berubah atau lewat 30 menit, server menolak.
-import { $, $$, esc, rp, I, countdown, fmtDate, errorText, toast } from './ui.js';
+import { $, $$, esc, rp, I, countdown, errorText, toast } from './ui.js';
 import { planLines } from './plain.js';
 
 // Satu kalimat seller per aksi (tanpa nama method, return_sn, nama berkas, atau kode hash).
@@ -325,5 +325,3 @@ export function createDock(ctx, hooks) {
     destroy() { hide(); if (ro) ro.disconnect(); window.removeEventListener('resize', pad); document.body.style.paddingBottom = ''; }
   };
 }
-
-export { fmtDate };
