@@ -59,11 +59,21 @@ func ForCase(d CaseData) []Tool {
 		name, _ := args["name"].(string)
 		name = normalizeEvidenceLabel(name)
 		for _, f := range d.BuyerEvidence {
-			if strings.EqualFold(f.Name, name) {
+			if normalizeEvidenceLabel(f.Name) == name {
 				return f, d.Evidence[f.Name], nil
 			}
 		}
 		return returns.EvidenceFile{}, nil, fmt.Errorf("label bukti pembeli tidak dikenal")
+	}
+	labels := make([]string, 0, len(d.BuyerEvidence))
+	for _, f := range d.BuyerEvidence {
+		labels = append(labels, f.Name)
+	}
+	openBuyerDescription := "Buka satu bukti pembeli untuk dilihat isinya, termasuk video unboxing bila tersedia."
+	if len(labels) > 0 {
+		openBuyerDescription += " Gunakan salah satu label netral persis berikut: " + strings.Join(labels, ", ") + "."
+	} else {
+		openBuyerDescription += " Tidak ada label bukti pembeli yang tersedia."
 	}
 
 	// Data inti kasus dikembalikan dari memori (orkestrator mengambilnya dari marketplace sebelum loop);
@@ -114,7 +124,7 @@ func ForCase(d CaseData) []Tool {
 		{
 			Name:        "evidence.open_buyer_evidence",
 			Label:       "Lihat video unboxing pembeli",
-			Description: "Buka satu bukti pembeli untuk dilihat isinya, termasuk video unboxing bila tersedia.",
+			Description: openBuyerDescription,
 			Parameters:  obj(map[string]*genai.Schema{"name": str}, "name"),
 			Call: func(ctx context.Context, args map[string]any) (Result, error) {
 				f, data, err := evidenceOf(args)
@@ -170,23 +180,34 @@ func ForCase(d CaseData) []Tool {
 }
 
 func normalizeEvidenceLabel(name string) string {
-	name = strings.TrimSpace(name)
-	if dot := strings.Index(name, ". "); dot > 0 {
-		allDigits := true
-		for _, r := range name[:dot] {
-			if r < '0' || r > '9' {
-				allDigits = false
+	name = strings.ToLower(strings.TrimSpace(name))
+	for {
+		before := name
+		for _, prefix := range []string{"- ", "* ", "• ", "– ", "— "} {
+			if strings.HasPrefix(name, prefix) {
+				name = strings.TrimSpace(strings.TrimPrefix(name, prefix))
 				break
 			}
 		}
-		if allDigits {
-			name = strings.TrimSpace(name[dot+2:])
+		digits := 0
+		for digits < len(name) && name[digits] >= '0' && name[digits] <= '9' {
+			digits++
+		}
+		if digits > 0 && digits < len(name) {
+			switch name[digits] {
+			case '.', ')', ':':
+				name = strings.TrimSpace(name[digits+1:])
+			case '-':
+				name = strings.TrimSpace(name[digits+1:])
+			}
+		}
+		if open := strings.Index(name, " ("); open > 0 {
+			name = strings.TrimSpace(name[:open])
+		}
+		if name == before {
+			return name
 		}
 	}
-	if open := strings.LastIndex(name, " ("); open > 0 && strings.HasSuffix(name, ")") {
-		name = strings.TrimSpace(name[:open])
-	}
-	return name
 }
 
 func itemName(d returns.ReturnDetail) string {

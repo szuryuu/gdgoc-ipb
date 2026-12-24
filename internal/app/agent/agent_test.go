@@ -278,21 +278,34 @@ var evidenceImg = []returns.EvidenceFile{{Name: "foto.svg", Type: "image"}}
 // --- test ---
 
 // Tool untuk model hanya baca: tidak ada confirm/offer/dispute/upload/accept_offer.
-func TestBuyerEvidenceToolAcceptsDisplayedListEntry(t *testing.T) {
-	var buyer []returns.EvidenceFile
-	buyer = append(buyer, returns.EvidenceFile{Name: "foto pembeli 1", Type: "image"})
+func TestBuyerEvidenceToolAcceptsListFormattedLabelsAndRejectsUnknown(t *testing.T) {
+	const label = "foto pembeli 1"
 	var open tools.Tool
 	for _, tool := range tools.ForCase(tools.CaseData{
-		BuyerEvidence: buyer,
-		Evidence:      map[string][]byte{"foto pembeli 1": []byte("gambar")},
+		BuyerEvidence: []returns.EvidenceFile{{Name: label, Type: "image"}},
+		Evidence:      map[string][]byte{label: []byte("gambar")},
 	}) {
 		if tool.Name == "evidence.open_buyer_evidence" {
 			open = tool
 		}
 	}
-	result, err := open.Call(context.Background(), map[string]any{"name": "1. foto pembeli 1 (image)"})
-	if err != nil || !result.Observed || result.EvidenceLabel != "foto pembeli 1" {
-		t.Fatalf("baris daftar bukti tidak bisa dibuka: result=%+v err=%v", result, err)
+	if !strings.Contains(open.Description, label) {
+		t.Fatalf("instruksi tool tidak memuat label netral persis: %q", open.Description)
+	}
+	for _, input := range []string{
+		label,
+		"  FOTO PEMBELI 1  ",
+		"- foto pembeli 1 (image)",
+		"* 1. Foto Pembeli 1 (IMAGE)",
+		"• 1) foto pembeli 1 (image)",
+	} {
+		result, err := open.Call(context.Background(), map[string]any{"name": input})
+		if err != nil || !result.Observed || result.EvidenceLabel != label {
+			t.Errorf("format label %q ditolak: result=%+v err=%v", input, result, err)
+		}
+	}
+	if _, err := open.Call(context.Background(), map[string]any{"name": "- foto pembeli palsu (image)"}); err == nil {
+		t.Fatal("label bukti palsu harus ditolak")
 	}
 }
 
