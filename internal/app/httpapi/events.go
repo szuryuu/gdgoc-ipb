@@ -11,6 +11,7 @@ import (
 
 	"clockwork/internal/app/auth"
 	"clockwork/internal/app/store"
+	"clockwork/internal/platform"
 )
 
 // caseEvents adalah SSE GET /api/cases/{id}/events (docs/API.md): mengirim snapshot langkah trace,
@@ -75,9 +76,12 @@ func (s *server) caseEvents(w http.ResponseWriter, r *http.Request, sess auth.Se
 	defer cancel()
 	tick := time.NewTicker(15 * time.Second) // komentar SSE supaya proxy tidak memutus aliran
 	defer tick.Stop()
+	shutdown := platform.ShutdownSignal(ctx) // server berhenti: akhiri aliran supaya Shutdown tidak menunggu klien
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-shutdown:
 			return
 		case <-tick.C:
 			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {

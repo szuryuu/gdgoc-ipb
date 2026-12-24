@@ -10,6 +10,7 @@ import (
 
 	"clockwork/internal/app/agent"
 	"clockwork/internal/app/approval"
+	"clockwork/internal/app/casesync"
 	"clockwork/internal/app/events"
 	"clockwork/internal/app/httpapi"
 	"clockwork/internal/app/marketplace"
@@ -94,6 +95,9 @@ func main() {
 	go scheduler.RunRecovery(ctx, verifier, log, 2*time.Minute)
 	// Pemulihan pekerjaan analisis 'running' yang macet (crash saat analisis berjalan).
 	go scheduler.RunAnalysisRecovery(ctx, queue, log, 2*time.Minute)
+	// Sinkron marketplace: dipakai bersama oleh API dan penjadwal latar (satu sinkron per toko pada satu waktu).
+	syncer := &casesync.Syncer{Pool: pool, ReturnsFor: returnsFor}
+	go scheduler.RunShopSync(ctx, syncer, log, time.Minute)
 	// Pembersihan toko demo idle dan penegakan batas DEMO_MAX_SHOPS.
 	go scheduler.RunDemoCleanup(ctx, pool, cfg.DemoMaxShops, log, 15*time.Minute)
 
@@ -112,6 +116,7 @@ func main() {
 		SecureCookies:      cfg.SecureCookies(),
 		Log:                log,
 		Analyzer:           queue,
+		Syncer:             syncer,
 		Events:             hub,
 		ApprovalTTL:        cfg.ApprovalTokenTTL,
 		ApprovalVerifier:   verifier,

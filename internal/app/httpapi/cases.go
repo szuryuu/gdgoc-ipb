@@ -91,9 +91,12 @@ func newCaseSummary(c store.ListCasesRow) caseSummary {
 	return out
 }
 
+// queueSyncInterval membatasi sinkron antrean: paling sering sekali per toko dalam rentang ini.
+const queueSyncInterval = 30 * time.Second
+
 func (s *server) listCases(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 	ctx := r.Context()
-	syncErr := s.syncer.Sync(ctx, sess.Shop.ID)
+	syncErr := s.syncer.SyncIfStale(ctx, sess.Shop.ID, queueSyncInterval)
 	rows, err := store.New(s.Pool).ListCases(ctx, sess.Shop.ID)
 	if err != nil {
 		s.serverError(w, "baca kasus", err)
@@ -382,8 +385,9 @@ func isPackingUpload(name string) bool {
 }
 
 func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	// Hanya DB: halaman kasus polling tiap beberapa detik, jadi tidak boleh memanggil marketplace.
+	// Data segar datang dari sinkron antrean, penjadwal latar, dan sinkron setelah aksi penjual.
 	ctx := r.Context()
-	syncErr := s.syncer.Sync(ctx, sess.Shop.ID)
 	c, err := store.New(s.Pool).GetCase(ctx, store.GetCaseParams{ShopID: sess.Shop.ID, ID: r.PathValue("id")})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found", "Kasus tidak ditemukan.", false)
@@ -392,12 +396,6 @@ func (s *server) getCase(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 	if err != nil {
 		s.serverError(w, "baca kasus", err)
 		return
-	}
-	if syncErr != nil {
-		// Ada data lama di database: tampilkan itu daripada halaman gagal.
-		if !errors.Is(syncErr, context.Canceled) {
-			s.Log.Warn("sinkron dari marketplace gagal", "err", syncErr)
-		}
 	}
 	if s.Analyzer != nil {
 		s.Analyzer.Enqueue(ctx, sess.Shop.ID)

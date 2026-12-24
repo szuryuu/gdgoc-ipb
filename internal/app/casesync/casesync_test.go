@@ -27,11 +27,18 @@ type fake struct {
 	err       error
 	detailErr error
 	evidence  map[string][]returns.EvidenceFile
+	lists     int
+	details   map[string]int // jumlah get_return_detail per return_sn
+	listDelay time.Duration
 }
 
 func (f *fake) GetReturnList(_ context.Context, p returns.ListParams) ([]returns.Return, error) {
+	if f.listDelay > 0 {
+		time.Sleep(f.listDelay)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lists++
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -46,6 +53,10 @@ func (f *fake) GetReturnList(_ context.Context, p returns.ListParams) ([]returns
 func (f *fake) GetReturnDetail(_ context.Context, sn string) (returns.ReturnDetail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.details == nil {
+		f.details = map[string]int{}
+	}
+	f.details[sn]++
 	if f.detailErr != nil {
 		return returns.ReturnDetail{}, f.detailErr
 	}
@@ -139,6 +150,7 @@ func TestSyncStoresEvidence(t *testing.T) {
 
 	// sinkron ulang memperbarui daftar bukti (data marketplace, bukan hasil pemeriksaan)
 	f.evidence["111"] = []returns.EvidenceFile{{Name: "lampcrack2.svg", Type: "image"}}
+	f.all[0].UpdateTime++ // marketplace menaikkan update_time saat ada perubahan
 	if err := s.Sync(ctx, "s1"); err != nil {
 		t.Fatal(err)
 	}
@@ -155,6 +167,7 @@ func TestSyncDetailFailureLeavesDataUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.detailErr = fmt.Errorf("detail retur tidak bisa diambil")
+	f.all[0].UpdateTime++ // retur berubah, jadi detailnya harus diambil
 	if err := s.Sync(ctx, "s1"); err == nil {
 		t.Fatal("kegagalan detail harus melaporkan galat")
 	}
@@ -256,6 +269,7 @@ func TestSyncKeepsAnalysisAndFollowsMarketplaceTransitions(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.all[0].DueDate = t0.Add(10 * time.Minute).Unix() // tenggat bergeser
+	f.all[0].UpdateTime++
 	f.all[1].Status = "ACCEPTED"
 	f.all[2].Status = "SELLER_DISPUTE"
 	if err := s.Sync(ctx, "s1"); err != nil {
@@ -394,5 +408,159 @@ func TestSyncIsPerShop(t *testing.T) {
 
 	if err := s.Sync(ctx, "shop_tidak_ada"); err == nil {
 		t.Errorf("toko yang tidak ada harus ditolak")
+	}
+}
+
+func (f *fake) counts() (lists, details int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, n := range f.details {
+		details += n
+	}
+	return f.lists, details
+}
+
+func TestSyncSkipsDetailForUnchangedReturns(t *testing.T) {
+	ctx := context.Background()
+	pool, f, s := setup(t, ret("111", "REQUESTED"), ret("222", "REQUESTED"))
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, d := f.counts(); d != 2 {
+		t.Fatalf("sinkron pertama: %d detail, mau 2", d)
+	}
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if l, d := f.counts(); l != 2 || d != 2 {
+		t.Fatalf("sinkron kedua tanpa perubahan: %d daftar, %d detail; mau 2 daftar, 2 detail", l, d)
+	}
+
+	// hanya satu retur yang berubah (update_time naik): hanya detailnya yang diambil
+	f.all[1].UpdateTime++
+	f.all[1].RefundAmount = 100000
+	f.evidence = map[string][]returns.EvidenceFile{"222": {{Name: "baru.svg", Type: "image"}}}
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if f.details["111"] != 1 || f.details["222"] != 2 {
+		t.Fatalf("detail per retur: %v", f.details)
+	}
+	var raw []byte
+	if err := pool.QueryRow(ctx, `SELECT evidence FROM cases WHERE id = 'R-02'`).Scan(&raw); err != nil || !bytes.Contains(raw, []byte("baru.svg")) {
+		t.Fatalf("bukti retur yang berubah harus terbarui: %s %v", raw, err)
+	}
+
+	// status berubah dalam detik yang sama (update_time sama) tetap terdeteksi
+	f.all[0].Status = "ACCEPTED"
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if f.details["111"] != 2 || rows(t, pool)["R-01"].Status != "done" {
+		t.Fatalf("perubahan status harus tersinkron: detail=%v status=%s", f.details, rows(t, pool)["R-01"].Status)
+	}
+}
+
+func TestSyncIfStaleLimitsFrequencyAndCoalescesConcurrentCalls(t *testing.T) {
+	ctx := context.Background()
+	_, f, s := setup(t, ret("111", "REQUESTED"))
+	now := t0
+	s.Now = func() time.Time { return now }
+	f.listDelay = 50 * time.Millisecond
+
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.SyncIfStale(ctx, "s1", 30*time.Second); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if l, _ := f.counts(); l != 1 {
+		t.Fatalf("10 panggilan serentak = %d sinkron, mau 1", l)
+	}
+	now = t0.Add(29 * time.Second)
+	_ = s.SyncIfStale(ctx, "s1", 30*time.Second)
+	if l, _ := f.counts(); l != 1 {
+		t.Fatalf("29 dtk kemudian: %d sinkron, mau 1", l)
+	}
+	now = t0.Add(30 * time.Second)
+	_ = s.SyncIfStale(ctx, "s1", 30*time.Second)
+	if l, _ := f.counts(); l != 2 {
+		t.Fatalf("30 dtk kemudian: %d sinkron, mau 2", l)
+	}
+	// Sync langsung (penjadwal) selalu jalan dan menyegarkan batas antrean
+	now = t0.Add(40 * time.Second)
+	if err := s.Sync(ctx, "s1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.SyncIfStale(ctx, "s1", 30*time.Second)
+	if l, _ := f.counts(); l != 3 {
+		t.Fatalf("setelah Sync langsung: %d sinkron, mau 3", l)
+	}
+}
+
+func TestSyncIfStaleDoesNotHammerFailingMarketplace(t *testing.T) {
+	ctx := context.Background()
+	_, f, s := setup(t, ret("111", "REQUESTED"))
+	now := t0
+	s.Now = func() time.Time { return now }
+	f.err = fmt.Errorf("marketplace mati")
+	for i := 0; i < 5; i++ {
+		if err := s.SyncIfStale(ctx, "s1", 30*time.Second); err == nil {
+			t.Fatal("galat marketplace harus dilaporkan")
+		}
+	}
+	if l, _ := f.counts(); l != 1 {
+		t.Fatalf("5 panggilan saat marketplace mati = %d percobaan, mau 1", l)
+	}
+	f.err = nil
+	if err := s.SyncIfStale(ctx, "s1", 30*time.Second); err == nil {
+		t.Fatal("dalam masa tunggu, galat sebelumnya tetap dikembalikan")
+	}
+	now = t0.Add(6 * time.Second)
+	if err := s.SyncIfStale(ctx, "s1", 30*time.Second); err != nil {
+		t.Fatalf("setelah masa tunggu harus mencoba lagi: %v", err)
+	}
+}
+
+func TestSyncReturnFetchesOneDetailAndNoList(t *testing.T) {
+	ctx := context.Background()
+	pool, f, s := setup(t, ret("111", "REQUESTED"), ret("222", "REQUESTED"))
+	if err := s.SyncReturn(ctx, "s1", "222"); err != nil {
+		t.Fatal(err)
+	}
+	if l, d := f.counts(); l != 0 || d != 1 {
+		t.Fatalf("SyncReturn: %d daftar, %d detail; mau 0 daftar, 1 detail", l, d)
+	}
+	got := rows(t, pool)
+	if len(got) != 1 || got["R-01"].ReturnSn != "222" {
+		t.Fatalf("hanya retur itu yang masuk: %v", got)
+	}
+	// retur yang sama disinkron ulang walau update_time sama, dan tidak menggandakan kasus
+	f.all[1].Status = "ACCEPTED"
+	if err := s.SyncReturn(ctx, "s1", "222"); err != nil {
+		t.Fatal(err)
+	}
+	got = rows(t, pool)
+	if len(got) != 1 || got["R-01"].Status != "done" {
+		t.Fatalf("status harus diperbarui: %v", got)
+	}
+}
+
+func TestActiveShopsExpireAfterWindow(t *testing.T) {
+	_, _, s := setup(t)
+	now := t0
+	s.Now = func() time.Time { return now }
+	s.Touch("a")
+	now = t0.Add(20 * time.Minute)
+	s.Touch("b")
+	now = t0.Add(35 * time.Minute)
+	got := s.ActiveShops(30 * time.Minute)
+	if len(got) != 1 || got[0] != "b" {
+		t.Fatalf("toko aktif = %v, mau [b]", got)
 	}
 }

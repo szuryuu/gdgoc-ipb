@@ -110,13 +110,7 @@ func transcodeVideo(ctx context.Context, original []byte, originalName, dir stri
 
 	transcodeCtx, cancel := context.WithTimeout(ctx, videoTranscodeTimeout)
 	defer cancel()
-	filter := "scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=15"
-	cmd := exec.CommandContext(transcodeCtx, "ffmpeg",
-		"-hide_banner", "-loglevel", "error", "-y", "-autorotate",
-		"-i", input, "-vf", filter, "-an", "-c:v", encoder,
-		"-b:v", "1800k", "-maxrate", "2000k", "-bufsize", "4000k",
-		"-pix_fmt", "yuv420p", "-fps_mode", "cfr", "-movflags", "+faststart", output,
-	)
+	cmd := exec.CommandContext(transcodeCtx, "ffmpeg", transcodeArgs(encoder, input, output)...)
 	stderr, runErr := cmd.CombinedOutput()
 	if transcodeCtx.Err() != nil {
 		return nil, fmt.Errorf("transcode video: %w", transcodeCtx.Err())
@@ -137,6 +131,19 @@ func transcodeVideo(ctx context.Context, original []byte, originalName, dir stri
 		return nil, errors.New("hasil transcode kosong")
 	}
 	return prepared, nil
+}
+
+// transcodeArgs builds the ffmpeg command line. Rotation metadata is applied by
+// ffmpeg's default autorotate; do not add -autorotate: in ffmpeg 6.x it takes a
+// value, so a bare flag swallows the next argument and the command fails.
+func transcodeArgs(encoder, input, output string) []string {
+	filter := "scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=15"
+	return []string{
+		"-hide_banner", "-loglevel", "error", "-y",
+		"-i", input, "-vf", filter, "-an", "-c:v", encoder,
+		"-b:v", "1800k", "-maxrate", "2000k", "-bufsize", "4000k",
+		"-pix_fmt", "yuv420p", "-fps_mode", "cfr", "-movflags", "+faststart", output,
+	}
 }
 
 func availableH264Encoder(ctx context.Context) (string, error) {

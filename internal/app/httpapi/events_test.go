@@ -10,22 +10,26 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"google.golang.org/genai"
 
 	"clockwork/internal/app/agent"
+	"clockwork/internal/app/casesync"
 	"clockwork/internal/app/events"
 	"clockwork/internal/app/httpapi"
 	"clockwork/internal/app/marketplace"
 	"clockwork/internal/app/orders"
 	"clockwork/internal/app/returns"
 	"clockwork/internal/app/store"
+	"clockwork/internal/platform"
 	"clockwork/internal/testdb"
 	"clockwork/web"
 )
@@ -120,12 +124,17 @@ func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
 		Sleep:       func(time.Duration) {},
 		AnalyzeOnly: map[string]bool{},
 	})
+	slowReturnsFor := func(shopID string) returns.Client {
+		return returns.NewMockClient(slow.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+	}
+	var skew atomic.Int64 // detik; memajukan jam sinkron supaya batas 30 dtk antrean tidak melewati sinkron lambat
 	h, err := httpapi.New(httpapi.Deps{
-		Static: web.FS,
-		Pool:   pool,
-		ReturnsFor: func(shopID string) returns.Client {
-			return returns.NewMockClient(slow.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
-		},
+		Static:     web.FS,
+		Pool:       pool,
+		ReturnsFor: slowReturnsFor,
+		Syncer: &casesync.Syncer{Pool: pool, ReturnsFor: slowReturnsFor, Now: func() time.Time {
+			return time.Now().Add(time.Duration(skew.Load()) * time.Second)
+		}},
 		MarketplaceBaseURL: m.URL,
 		MarketplaceShopID:  "2000001",
 		WebAPIMode:         "http",
@@ -186,6 +195,7 @@ func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
 	_ = stream.Body.Close()
 
 	// Batalkan juga request baca antrean di tengah sinkron (mock lambat menahan handler).
+	skew.Add(31)
 	reqCtx, cancelReq := context.WithCancel(context.Background())
 	cancReq, _ := http.NewRequestWithContext(reqCtx, "GET", srv.URL+"/api/cases", nil)
 	for _, c := range cookies {
@@ -436,5 +446,53 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 	run, err = store.New(pool).GetRun(context.Background(), store.GetRunParams{ShopID: shopID, CaseID: "R-01"})
 	if err != nil || run.Status != "queued" {
 		t.Fatalf("setelah recheck run: %v %v", run.Status, err)
+	}
+}
+
+// Server berhenti: aliran SSE kasus yang masih terbuka harus selesai, tidak menunggu klien putus.
+func TestCaseEventsEndWhenServerShutsDown(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false) // sinkron
+	if _, err := e.pool.Exec(context.Background(), `UPDATE cases SET status = 'checking' WHERE id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
+
+	stop := make(chan struct{})
+	srv := httptest.NewUnstartedServer(e.h)
+	srv.Config.BaseContext = func(net.Listener) context.Context {
+		return platform.WithShutdownSignal(context.Background(), stop)
+	}
+	srv.Start()
+	defer srv.Close()
+
+	req, _ := http.NewRequest("GET", srv.URL+"/api/cases/R-01/events", nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("SSE: %d", resp.StatusCode)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := io.Copy(io.Discard, resp.Body); done <- err }()
+	select {
+	case err := <-done:
+		t.Fatalf("aliran berakhir sebelum shutdown: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	close(stop)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("aliran harus berakhir bersih: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("aliran SSE tidak selesai saat server berhenti")
 	}
 }

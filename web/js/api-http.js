@@ -74,7 +74,11 @@ export const httpApi = {
     es.addEventListener('trace', parse(on.trace || (() => {})));      // DRAF: satu catatan trace per kejadian
     es.addEventListener('done', parse(d => { es.close(); (on.done || (() => {}))(d); }));
     es.addEventListener('failed', parse(d => { es.close(); (on.failed || (() => {}))(d); }));
-    es.onerror = () => { if (es.readyState === EventSource.CLOSED && on.error) on.error(); };
+    es.onopen = () => { if (on.open) on.open(); };
+    es.onerror = () => {
+      if (on.drop) on.drop();   // putus sementara: browser menyambung ulang sendiri, onopen menyusul
+      if (es.readyState === EventSource.CLOSED && on.error) on.error();
+    };
     return () => es.close();
   },
 

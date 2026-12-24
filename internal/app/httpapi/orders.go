@@ -49,7 +49,7 @@ func (s *server) listOrders(w http.ResponseWriter, r *http.Request, sess auth.Se
 
 	// Sinkron awal mengisi metadata kasus untuk halaman unggah; pencarian berikutnya cukup membaca DB.
 	if q == "" && s.ReturnsFor != nil {
-		if syncErr := s.syncer.Sync(r.Context(), sess.Shop.ID); syncErr != nil && !errors.Is(syncErr, context.Canceled) {
+		if syncErr := s.syncer.SyncIfStale(r.Context(), sess.Shop.ID, queueSyncInterval); syncErr != nil && !errors.Is(syncErr, context.Canceled) {
 			s.Log.Warn("sinkron kasus sebelum daftar pesanan gagal", "err", syncErr)
 		}
 	}

@@ -464,7 +464,7 @@ func (s *server) devDisputeResult(w http.ResponseWriter, r *http.Request, sess a
 		return
 	}
 	// Sinkronkan sekarang supaya status kasus langsung menjadi Selesai (bukan menunggu polling).
-	if err := s.syncer.Sync(r.Context(), sess.Shop.ID); err != nil {
+	if err := s.syncer.SyncReturn(r.Context(), sess.Shop.ID, c.ReturnSn); err != nil {
 		s.Log.Warn("sinkronkan hasil banding", "case", c.ID, "err", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "done"})

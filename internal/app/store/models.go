@@ -108,6 +108,7 @@ type Case struct {
 	DemoUploadDay           pgtype.Date
 	DemoUploadReserved      bool
 	DemoUploadGeminiStarted bool
+	MarketplaceUpdateTime   int64
 }
 
 type CaseStep struct {
@@ -189,6 +190,16 @@ type MonthlyCheckUsage struct {
 	MonthStart pgtype.Date
 	CaseID     string
 	CreatedAt  time.Time
+}
+
+type PackingVideo struct {
+	ShopID      string
+	OrderSn     string
+	Filename    string
+	SizeBytes   int64
+	DurationS   int32
+	StoragePath string
+	CreatedAt   time.Time
 }
 
 type Session struct {

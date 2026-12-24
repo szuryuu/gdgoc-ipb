@@ -2,22 +2,12 @@ package store
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// PackingVideo adalah metadata video packing milik satu toko dan satu pesanan.
+// Tipe PackingVideo dihasilkan sqlc dari tabel packing_videos (models.go); jangan didefinisikan ulang di sini.
 // Filename sengaja netral; storage path tetap disimpan agar ekstensi media asli tidak hilang.
-type PackingVideo struct {
-	ShopID      string
-	OrderSn     string
-	Filename    string
-	SizeBytes   int64
-	DurationS   int32
-	StoragePath string
-	CreatedAt   time.Time
-}
 
 func (q *Queries) GetPackingVideo(ctx context.Context, shopID, orderSN string) (PackingVideo, error) {
 	var v PackingVideo

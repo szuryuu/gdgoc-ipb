@@ -111,7 +111,7 @@ func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess aut
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Marketplace tidak bisa membuat kasus uji. Coba lagi sebentar lagi.", true)
 		return
 	}
-	if err := s.syncer.Sync(r.Context(), sess.Shop.ID); err != nil {
+	if err := s.syncer.SyncReturn(r.Context(), sess.Shop.ID, returnSN); err != nil {
 		releaseReservation()
 		writeError(w, http.StatusBadGateway, "marketplace_error", "Kasus uji belum bisa diambil dari marketplace. Coba lagi sebentar lagi.", true)
 		return

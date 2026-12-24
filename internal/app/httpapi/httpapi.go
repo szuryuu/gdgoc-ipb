@@ -54,6 +54,7 @@ type Deps struct {
 	Now                func() time.Time // default time.Now
 	HTTP               *http.Client     // untuk mengambil thumb; default timeout 10 detik
 	Analyzer           *agent.Queue     // pekerja analisis kasus; kasus baru masuk antrean lewat Enqueue
+	Syncer             *casesync.Syncer // opsional: dibagi dengan penjadwal latar; default dibuat di New
 	Events             *events.Hub      // pembaruan langsung (SSE) per kasus
 	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
 	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
@@ -82,7 +83,8 @@ type server struct {
 	Deps
 	auth   *auth.Manager
 	syncer *casesync.Syncer
-	index  []byte
+	index  *asset            // index.html dengan meta mode API
+	assets map[string]*asset // berkas statis lain, kunci: path tanpa "/" di depan
 }
 
 func New(d Deps) (http.Handler, error) {
@@ -112,11 +114,19 @@ func New(d Deps) (http.Handler, error) {
 	if !bytes.Contains(raw, []byte(indexMeta)) {
 		return nil, errors.New("index.html tidak memuat " + indexMeta + "; mode API tidak bisa diatur")
 	}
+	if d.Syncer == nil {
+		d.Syncer = &casesync.Syncer{Pool: d.Pool, ReturnsFor: d.ReturnsFor, Now: d.Now}
+	}
+	assets, err := newAssets(d.Static)
+	if err != nil {
+		return nil, fmt.Errorf("baca berkas statis: %w", err)
+	}
 	s := &server{
 		Deps:   d,
 		auth:   &auth.Manager{Pool: d.Pool, Secret: []byte(d.SessionSecret), Secure: d.SecureCookies, Now: d.Now},
-		syncer: &casesync.Syncer{Pool: d.Pool, ReturnsFor: d.ReturnsFor, Now: d.Now},
-		index:  bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="clockwork-api" content="`+d.WebAPIMode+`">`), 1),
+		syncer: d.Syncer,
+		index:  newAsset(".html", bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="clockwork-api" content="`+d.WebAPIMode+`">`), 1)),
+		assets: assets,
 	}
 
 	mux := http.NewServeMux()
@@ -160,6 +170,9 @@ func New(d Deps) (http.Handler, error) {
 	})
 	static := http.FileServerFS(d.Static)
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.serveAsset(w, r) {
+			return
+		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if name != "" {
 			if _, err := fs.Stat(d.Static, name); err == nil {
@@ -171,10 +184,10 @@ func New(d Deps) (http.Handler, error) {
 			static.ServeHTTP(w, r)
 			return
 		}
-		s.serveIndexStatus(w, http.StatusNotFound)
+		s.serveIndexStatus(w, r, http.StatusNotFound)
 	}))
 
-	return requireXHR(mux), nil
+	return noStoreAPI(requireXHR(mux)), nil
 }
 
 // capabilities mengembalikan daftar fitur yang sudah diimplementasikan.
@@ -205,15 +218,12 @@ func (s *server) capabilities(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.capabilityValues())
 }
 
-func (s *server) serveIndex(w http.ResponseWriter, _ *http.Request) {
-	s.serveIndexStatus(w, http.StatusOK)
+func (s *server) serveIndex(w http.ResponseWriter, r *http.Request) {
+	s.serveIndexStatus(w, r, http.StatusOK)
 }
 
-func (s *server) serveIndexStatus(w http.ResponseWriter, status int) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(status)
-	_, _ = w.Write(s.index)
+func (s *server) serveIndexStatus(w http.ResponseWriter, r *http.Request, status int) {
+	s.index.serve(w, r, status)
 }
 
 func isAssetPath(p string) bool {
@@ -251,6 +261,7 @@ func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.Session)
 			s.serverError(w, "cari sesi", err)
 			return
 		}
+		s.syncer.Touch(sess.Shop.ID) // penjadwal latar hanya menyinkronkan toko yang sedang dipakai
 		h(w, r, sess)
 	})
 }

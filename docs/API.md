@@ -220,6 +220,10 @@ With an empty `q`, orders without a packing video come first, then orders with a
 { "cases": [ CaseSummary, ... ] }
 ```
 
+Marketplace data freshness: the queue syncs with the marketplace at most once per 30 seconds per shop. A background job
+syncs shops with recent activity every 60 seconds, and a sent seller action or a new test case syncs only its own return
+immediately. `GET /api/cases/{id}` reads the database only and never calls the marketplace.
+
 **CaseSummary**
 
 ```json

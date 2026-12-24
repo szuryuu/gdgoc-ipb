@@ -489,6 +489,10 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 	// Perbarui status kasus.
 	histEntry := buildHistoryEntry(now, row.Option, row.Amount.Int64)
 	updatedCase := s.updateCaseAfterApproval(ctx, q, c, row, now, histEntry)
+	// Marketplace baru saja berubah karena aksi ini: ambil statusnya sekarang, untuk retur ini saja.
+	if err := s.syncer.SyncReturn(ctx, sess.Shop.ID, c.ReturnSn); err != nil && !errors.Is(err, context.Canceled) {
+		s.Log.Warn("sinkron setelah aksi penjual gagal", "case", c.ID, "err", err)
+	}
 
 	s.writeAuditEntry(ctx, sess, apr, row, now, "sent")
 	s.publishTrace(sess.Shop.ID, apr.CaseID)

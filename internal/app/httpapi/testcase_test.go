@@ -184,6 +184,28 @@ func TestCreateTestCaseQueuesAfterTheBrowserLoadsIt(t *testing.T) {
 	}
 }
 
+// Antrean dibatasi 30 dtk per toko, tetapi kasus uji yang baru dibuat harus langsung muncul.
+func TestCreateTestCaseAppearsInQueueWithinSyncInterval(t *testing.T) {
+	e, _ := newTestCaseEnvWithAnalyzeOnly(t, map[string]bool{"R-99": true})
+	cookies := e.login(t)
+	if rec := e.do(http.MethodGet, "/api/cases", cookies, false); rec.Code != 200 {
+		t.Fatalf("antrean awal: %d %s", rec.Code, rec.Body)
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, testCaseRequestWithOrder(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}, "2612230003TEST"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	caseID := decode(t, rec)["case_id"].(string)
+	queue := decode(t, e.do(http.MethodGet, "/api/cases", cookies, false))["cases"].([]any)
+	for _, c := range queue {
+		if c.(map[string]any)["id"] == caseID {
+			return
+		}
+	}
+	t.Fatalf("kasus uji %s tidak muncul di antrean: %v", caseID, queue)
+}
+
 type testcaseVideo struct{}
 
 func (testcaseVideo) UploadVideo(context.Context, io.Reader, string, string) (agent.VideoUploadResult, error) {
