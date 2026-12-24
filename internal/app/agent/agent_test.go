@@ -331,6 +331,40 @@ func TestToolsReadOnly(t *testing.T) {
 	}
 }
 
+func TestFetchDataPrefersAppPackingVideo(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-APP", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{
+		{Name: "buyer.mp4", Type: "video"}, {Name: "packing.mp4", Type: "video"},
+	})
+	dir := t.TempDir()
+	h.a.MediaDir = dir
+	storagePath := filepath.Join("packing", h.shop, "OS-R-APP", "packing.mov")
+	fullPath := filepath.Join(dir, storagePath)
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fullPath, []byte("app-packing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.New(h.pool).UpsertPackingVideo(context.Background(), store.PackingVideo{
+		ShopID: h.shop, OrderSn: "OS-R-APP", Filename: "packing.mp4", SizeBytes: 11, DurationS: 1,
+		StoragePath: filepath.ToSlash(storagePath), CreatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := h.getCase("R-APP")
+	d, err := h.a.fetchData(h.a.newRunner(context.Background(), h.shop, c.ID, 1), marketplaceShop{marketplaceShopID: "999"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.packingVideo != "packing.mp4" || string(d.evidence["packing.mp4"]) != "app-packing" {
+		t.Fatalf("packing aplikasi tidak diprioritaskan: name=%q bytes=%q", d.packingVideo, d.evidence["packing.mp4"])
+	}
+	if len(d.detail.Evidence) != 2 || d.detail.Evidence[1].Name != "packing.mp4" {
+		t.Fatalf("daftar evidence setelah override salah: %+v", d.detail.Evidence)
+	}
+}
+
 func TestLocalDemoKeepsBuyerAndPackingVideoOwnership(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
