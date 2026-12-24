@@ -3,6 +3,7 @@ import { createDock } from '../approval.js';
 import { setCases } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { createProses } from './proses.js';
+import { createPoller } from '../poller.js';
 import { createProgressMemory, elapsedSeconds, evidenceCardStatus, formatElapsed, patchCheckProgress, patchEvidenceStatuses, renderCheckProgress } from '../check-progress.js';
 
 const RESULT = {
@@ -183,7 +184,7 @@ function mergeStep(steps, st) {
 export async function render(ctx, app) {
   app.classList.add('cpage');
   const id = ctx.params[0].toUpperCase();
-  let dock = null, unwatch = null, deadlineTimer = null, pollTimer = null, elapsedTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
+  let dock = null, unwatch = null, deadlineTimer = null, elapsedTimer = null, proses = null, steps = [], traceError = null, deepLinked = false;
   let lastProgressSignature = '';
   let tapeMemory = createProgressMemory();   // progres lakban tidak mundur selama satu pemeriksaan
   let elapsedStartedAt = '';
@@ -193,6 +194,8 @@ export async function render(ctx, app) {
     try { steps = (await ctx.api.getTrace(c.id, c)).steps; traceError = null; }
     catch (e) { if (!ctx.isCurrent() || ctx.handleError(e)) return; steps = []; traceError = e; }
   }
+
+  const poller = createPoller(() => load(true));
 
   async function load(soft = false) {
     if (!soft) app.innerHTML = skeletonCase();
@@ -299,15 +302,16 @@ export async function render(ctx, app) {
   }
 
   function stopCheckUpdates() {
-    clearInterval(pollTimer);
-    pollTimer = null;
+    poller.stop();
     if (unwatch) { unwatch(); unwatch = null; }
   }
 
   function startCheckUpdates(c) {
-    if (document.hidden || !(c.status === 'checking' && !c.quota_blocked) || pollTimer || unwatch) return;
-    pollTimer = setInterval(() => load(true), 2500);
+    if (document.hidden || !(c.status === 'checking' && !c.quota_blocked) || poller.active || unwatch) return;
+    poller.start();
     unwatch = ctx.api.watchCase(c.id, {
+      open: () => poller.streamUp(),
+      drop: () => poller.streamDown(),
       trace: st => { steps = mergeStep(steps, st); if (proses) proses.set(steps); else if (currentCase && currentCase.status === 'checking') patchProgress(currentCase); },
       done: async () => {
         try {

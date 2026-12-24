@@ -98,5 +98,5 @@ test('timer and polling patch without replacing the progress mount', () => {
   assert.match(view, /patchCheckProgress\(root, c, steps, tapeMemory\)/);
   assert.match(view, /patchEvidenceStatuses\(app, c, steps, tapeMemory\)/);
   assert.match(view, /document\.addEventListener\('visibilitychange'/);
-  assert.match(view, /setInterval\(\(\) => load\(true\), 2500\)/);
+  assert.match(view, /createPoller\(\(\) => load\(true\)\)/);
 });
