@@ -620,6 +620,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	validationRetry := false
 	seenCalls := map[string]tools.Result{} // panggilan identik tidak diulang dalam satu pemeriksaan
 	requiredPromptSent := false
+	findingPromptSent := false
 	// buyerFiles melacak berkas yang dibuka via open_buyer_evidence; pemiliknya ditentukan tool, bukan model.
 	buyerFiles := map[string]bool{}
 	// knownFiles: semua nama berkas yang bisa dikembalikan tool untuk kasus ini.
@@ -742,6 +743,15 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 					}
 					contents = append(contents, &genai.Content{Role: "model", Parts: modelParts}, &genai.Content{Role: "user", Parts: responseParts})
 					continue
+				}
+				missingFindings := missingObservedFindings(d, obs.Findings)
+				if len(missingFindings) > 0 {
+					if !findingPromptSent {
+						findingPromptSent = true
+						contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: []*genai.Part{{Text: requiredFindingPrompt(missingFindings)}}})
+						continue
+					}
+					appendMissingObservedFindings(&obs, missingFindings)
 				}
 				if d.packingObservationFailed {
 					guardVideo(&obs, false)
@@ -993,6 +1003,56 @@ func requiredEvidencePrompt(missing []requiredEvidence) string {
 		}
 	}
 	return "Sebelum menjawab JSON, buka semua bukti wajib yang belum diperiksa dengan tool yang sesuai. Label yang belum dibuka: " + strings.Join(labels, ", ") + ". Jangan melewati bukti ini; panggil tool untuk masing-masing label lalu baru laporkan temuan."
+}
+
+// missingObservedFindings mencari video wajib yang sudah berhasil dibuka tetapi belum disebut
+// dengan label sumbernya. Foto tidak masuk karena hanya video yang diwajibkan untuk diamati.
+func missingObservedFindings(d *caseData, findings []rules.Finding) []requiredEvidence {
+	missing := make([]requiredEvidence, 0, len(d.buyerEvidence)+1)
+	seen := func(label string) bool {
+		if label == "" {
+			return true
+		}
+		for _, finding := range findings {
+			if strings.Contains(strings.ToLower(finding.Source), strings.ToLower(label)) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, evidence := range d.buyerEvidence {
+		if evidence.Type != "video" || !d.observedEvidence[evidence.Name] {
+			continue
+		}
+		label := d.evidenceLabels[evidence.Name]
+		if !seen(label) {
+			missing = append(missing, requiredEvidence{label: label, tool: "evidence.open_buyer_evidence"})
+		}
+	}
+	if d.packingObserved() {
+		label := d.evidenceLabels[d.packingVideo]
+		if !seen(label) {
+			missing = append(missing, requiredEvidence{label: label, tool: "evidence.open_packing_video", packing: true})
+		}
+	}
+	return missing
+}
+
+func requiredFindingPrompt(missing []requiredEvidence) string {
+	labels := make([]string, 0, len(missing))
+	for _, evidence := range missing {
+		if evidence.label != "" {
+			labels = append(labels, evidence.label)
+		}
+	}
+	return "Setiap bukti wajib yang sudah berhasil dibuka harus memiliki minimal satu temuan berlabel. Tambahkan temuan untuk setiap label berikut, dan cantumkan label sumber persis di field source: " + strings.Join(labels, ", ") + ". Temuannya boleh netral bila isi bukti tidak mendukung sisi mana pun."
+}
+
+func appendMissingObservedFindings(obs *rules.Observation, missing []requiredEvidence) {
+	for _, evidence := range missing {
+		text := evidence.label + " berhasil dibuka, tetapi tidak menghasilkan temuan spesifik."
+		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: text, Source: evidence.label, Clarity: "low"})
+	}
 }
 
 func appendPackingFailureFinding(obs *rules.Observation) {

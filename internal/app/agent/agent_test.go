@@ -427,6 +427,52 @@ func TestMissingRequiredEvidenceIncludesEveryBuyerVideoAndPacking(t *testing.T) 
 	}
 }
 
+func TestMissingObservedFindingsIncludesEachOpenedVideo(t *testing.T) {
+	d := &caseData{
+		buyerEvidence:    []returns.EvidenceFile{{Name: "buyer-1.mp4", Type: "video"}, {Name: "buyer-2.mp4", Type: "video"}},
+		packingVideo:     "packing.mp4",
+		observedEvidence: map[string]bool{"buyer-1.mp4": true, "buyer-2.mp4": true, "packing.mp4": true},
+		evidenceLabels:   map[string]string{"buyer-1.mp4": "video unboxing pembeli", "buyer-2.mp4": "video unboxing pembeli 2", "packing.mp4": "video packing"},
+	}
+	findings := []rules.Finding{{Source: "video unboxing pembeli, detik 0:03"}}
+	missing := missingObservedFindings(d, findings)
+	if len(missing) != 2 || missing[0].label != "video unboxing pembeli 2" || missing[1].label != "video packing" {
+		t.Fatalf("temuan bukti wajib yang kurang = %#v", missing)
+	}
+}
+
+func TestObservedPackingWithoutFindingGetsOneFollowUpThenNeutralFinding(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2, 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		default:
+			return genText(explJSON("partial", "Video packing berhasil dibuka, tetapi tidak menghasilkan temuan spesifik. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, finding := range analysis.Findings {
+		if finding.Source == "video packing" {
+			found = finding.Side == "neutral" && strings.Contains(finding.Text, "tidak menghasilkan temuan spesifik")
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("temuan netral video packing tidak ditemukan: %#v", analysis.Findings)
+	}
+	if fm.calls() != 4 {
+		t.Fatalf("jumlah panggilan model = %d, mau 4 (buka, JSON, lanjutan, penjelasan)", fm.calls())
+	}
+}
+
 func TestPackingModelFollowUpOpensRequiredVideo(t *testing.T) {
 	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
 		switch n {
