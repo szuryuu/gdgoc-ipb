@@ -93,14 +93,18 @@ function drawBell() {
   $('#bpList').innerHTML = rows || `<div class="bpEmpty">Belum ada yang perlu kamu putuskan.${waiting ? ` ${waiting}` : ''}</div>`;
 }
 
+// updateHeader jalan tiap 30 detik dan tiap store berubah: tulis ke DOM hanya kalau isinya berubah.
+const setText = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
+const setHtml = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
+
 export function updateHeader(path = '') {
   const s = store.session;
   if (!s) return;
-  $('#meBtn').textContent = s.user.initials;
+  setText($('#meBtn'), s.user.initials);
   $('#meBtn').setAttribute('aria-label', `Akun ${s.user.name}`);
-  $('#popName').textContent = s.user.name;
-  $('#popMail').textContent = s.user.email;
-  $('#popShop').textContent = s.shop.connected ? 'Shopee' : 'Belum';
+  setText($('#popName'), s.user.name);
+  setText($('#popMail'), s.user.email);
+  setText($('#popShop'), s.shop.connected ? 'Shopee' : 'Belum');
   const tg = $('#hTg');
   const tgDis = (store.caps || {}).telegram === false;
   if (tgDis) {
@@ -109,13 +113,13 @@ export function updateHeader(path = '') {
     tg.removeAttribute('href');
     tg.setAttribute('aria-disabled', 'true');
     tg.className = 'tg off';
-    tg.innerHTML = `${I('send')}<span class="tg__label">Hubungkan Telegram</span><span class="soon">Segera</span>`;
+    setHtml(tg, `${I('send')}<span class="tg__label">Hubungkan Telegram</span><span class="soon">Segera</span>`);
   } else {
     tg.hidden = false;
     tg.setAttribute('href', '#/telegram');
     tg.removeAttribute('aria-disabled');
     tg.className = 'tg' + (s.telegram.connected ? '' : ' off');
-    tg.innerHTML = s.telegram.connected ? '<span class="dot"></span><span class="tg__label">Notifikasi Telegram aktif</span>' : `${I('send')}<span class="tg__label">Hubungkan Telegram</span>`;
+    setHtml(tg, s.telegram.connected ? '<span class="dot"></span><span class="tg__label">Notifikasi Telegram aktif</span>' : `${I('send')}<span class="tg__label">Hubungkan Telegram</span>`);
   }
 
   // Telegram menu item
@@ -123,10 +127,10 @@ export function updateHeader(path = '') {
   if (tgItem) {
     if (tgDis) {
       tgItem.setAttribute('aria-disabled', 'true');
-      $('#popTg').textContent = 'Segera';
+      setText($('#popTg'), 'Segera');
     } else {
       tgItem.removeAttribute('aria-disabled');
-      $('#popTg').textContent = s.telegram.connected ? 'Aktif' : 'Belum';
+      setText($('#popTg'), s.telegram.connected ? 'Aktif' : 'Belum');
     }
   }
 
@@ -159,13 +163,13 @@ export function updateHeader(path = '') {
   const n = needsAttention(cases).length;
   const cnt = $('#navCnt');
   cnt.hidden = !n;
-  cnt.textContent = n;
+  setText(cnt, n);
   cnt.setAttribute('aria-label', `${n} kasus perlu perhatian`);
 
   const urg = urgentCases(cases).length;
   const bc = $('#bellCnt');
   bc.hidden = !n;
-  bc.textContent = n;
+  setText(bc, n);
   bc.className = 'bellCnt ' + (urg ? 'b-red' : 'b-blue');
   $('#bellBtn').setAttribute('aria-label', n ? `Notifikasi, ${n} perlu keputusan${urg ? `, ${urg} mendesak` : ''}` : 'Notifikasi');
   if (!$('#bellPop').hidden) drawBell();   // ticker 30 dtk ikut menyegarkan sisa waktu di panel

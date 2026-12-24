@@ -1,11 +1,10 @@
 import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, toast, brandTape } from '../ui.js';
-import { setCases, store } from '../store.js';
+import { setCases, store, byDeadline } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { QUEUE_FILTERS, filterQueue, normalizeQueueFilter, queueHash } from '../queue-filter.js';
 
 const PROCESSING = ['waiting_buyer', 'appeal_in_progress'];
-const byDeadline = (a, b) => (Date.parse(a.deadline_at || '9999') - Date.parse(b.deadline_at || '9999'));
 const QUEUE_GROUPS = [
   ['Perlu keputusanmu', c => c.status === 'needs_decision'],
   ['Pemeriksaan gagal', c => c.status === 'check_failed'],
@@ -255,8 +254,12 @@ function bindThumbFallback(app) {
 // Antrean ikut terbarui langsung: satu aliran SSE ke kasus checking paling dekat tenggatnya.
 // Begitu kasus itu selesai, antrean dirender ulang dan mengawasi kasus berikutnya (tanpa reload).
 let unwatchQueue = null;
-function watchChecking(ctx, app) {
+function stopWatching() {
   if (unwatchQueue) { unwatchQueue(); unwatchQueue = null; }
+}
+function watchChecking(ctx, app) {
+  stopWatching();
+  ctx.onCleanup(stopWatching);   // tutup aliran saat pindah halaman
   const next = store.cases.filter(c => c.status === 'checking' && !c.quota_blocked).sort(byDeadline)[0];
   if (!next || !ctx.api.watchCase || ctx.api.mode !== 'http') return;
   const rerender = () => { if (!ctx.isCurrent()) return; render(ctx, app); };

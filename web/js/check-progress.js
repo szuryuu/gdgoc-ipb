@@ -1,4 +1,4 @@
-import { esc } from './ui.js';
+import { esc, mmss } from './ui.js';
 
 const GENERIC_FAILURE = /pemeriksaan berhenti/i;
 const PAD = n => String(n).padStart(2, '0');
@@ -79,7 +79,6 @@ export function progressSegments(c, steps = []) {
   const state = checkProgressState(c, steps);
   const rows = latestSteps(steps);
   const byKind = kind => rows.filter(s => kindOf(s) === kind);
-  const hasTrace = rows.length > 0;
   const segments = [];
   const add = (kind, name, records, id = kind) => segments.push({ id, kind, name, records, status: groupStatus(records, state), detail: resultOf(records) });
 
@@ -134,8 +133,7 @@ export function elapsedSeconds(startedAt, now = Date.now()) {
 }
 
 export function formatElapsed(seconds) {
-  const s = Math.max(0, Number(seconds) || 0);
-  return `${Math.floor(s / 60)}:${PAD(s % 60)}`;
+  return mmss(Math.max(0, Number(seconds) || 0));
 }
 
 export function formatRetryTime(iso) {

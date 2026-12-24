@@ -60,6 +60,14 @@ func (a *Analyzer) log() *slog.Logger {
 	return a.Log
 }
 
+// warnIf mencatat galat dari penulisan best-effort (alur tidak berubah). Pembatalan konteks
+// saat shutdown tidak dicatat.
+func (a *Analyzer) warnIf(what, caseID string, err error) {
+	if err != nil && !errors.Is(err, context.Canceled) {
+		a.log().Warn(what, "case", caseID, "err", err)
+	}
+}
+
 func (a *Analyzer) now() time.Time {
 	if a.Now != nil {
 		return a.Now()
@@ -1383,10 +1391,10 @@ func recordUsage(r *runner, kind, model string, resp *genai.GenerateContentRespo
 	r.a.log().Info("gemini", "model", model, "case", r.caseID, "kind", kind, "status", status,
 		"in_tokens", in, "out_tokens", out, "ms", dur.Milliseconds())
 	q := store.New(r.a.Pool)
-	_ = q.InsertModelCall(r.ctx, store.InsertModelCallParams{
+	r.a.warnIf("catat panggilan model", r.caseID, q.InsertModelCall(r.ctx, store.InsertModelCallParams{
 		ShopID: r.shopID, CaseID: r.caseID, Model: model, Kind: kind,
 		InputTokens: in, OutputTokens: out, Status: status, DurationMs: pgint4(int32(dur.Milliseconds())),
-	})
+	}))
 }
 
 func applyUsage(step *TraceStep, resp *genai.GenerateContentResponse) {

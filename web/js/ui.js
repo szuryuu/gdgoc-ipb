@@ -29,10 +29,10 @@ export function timeLeft(iso, now = Date.now()) {
   return { short: `${m} m`, long: `${m} menit`, level };
 }
 
+export const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
 export function countdown(iso, now = Date.now()) {
-  const ms = Math.max(0, Date.parse(iso) - now);
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return mmss(Math.floor(Math.max(0, Date.parse(iso) - now) / 1000));
 }
 
 const ICONS = {

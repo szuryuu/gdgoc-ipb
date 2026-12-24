@@ -53,7 +53,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	}
 	if c.Status != "checking" {
 		// Sudah dianalisis (mis. lewat pemicu lain): tidak ada yang dikerjakan.
-		_ = q.FinishRun(ctx, store.FinishRunParams{ShopID: shopID, CaseID: caseID, Status: "done"})
+		a.warnIf("tutup pekerjaan yang sudah selesai", caseID, q.FinishRun(ctx, store.FinishRunParams{ShopID: shopID, CaseID: caseID, Status: "done"}))
 		return
 	}
 
@@ -134,7 +134,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	}
 	if !allowed.Valid || !allowed.Bool {
 		const msg = "Pemeriksaan bulan ini sudah habis."
-		_ = q.SetCaseQuotaBlocked(ctx, store.SetCaseQuotaBlockedParams{ShopID: shopID, ID: caseID})
+		a.warnIf("tandai kasus menunggu kuota", caseID, q.SetCaseQuotaBlocked(ctx, store.SetCaseQuotaBlockedParams{ShopID: shopID, ID: caseID}))
 		if err := q.BlockRunForQuota(ctx, store.BlockRunForQuotaParams{ShopID: shopID, CaseID: caseID, Error: pgtext(msg)}); err != nil {
 			a.log().Warn("tunda kasus karena kuota paket", "case", caseID, "err", err)
 		}
@@ -241,11 +241,11 @@ func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseI
 	step.StartedAt = &now
 	step.FinishedAt = &now
 	_ = r.step(step)
-	_ = q.SetCaseAnalysis(ctx, store.SetCaseAnalysisParams{
+	a.warnIf("tandai kasus gagal diperiksa", caseID, q.SetCaseAnalysis(ctx, store.SetCaseAnalysisParams{
 		ShopID: shopID, ID: caseID, Status: "check_failed",
 		Analysis: json.RawMessage("null"), CheckError: pgtext(msg),
-	})
-	_ = q.FailRun(ctx, store.FailRunParams{ShopID: shopID, CaseID: caseID, Error: pgtext(msg)})
+	}))
+	a.warnIf("tutup pekerjaan gagal", caseID, q.FailRun(ctx, store.FailRunParams{ShopID: shopID, CaseID: caseID, Error: pgtext(msg)}))
 	r.publish(events.Event{Type: "failed", Data: map[string]any{"index": 1, "message": msg}})
 	a.log().Warn("pemeriksaan gagal", "case", caseID, "pesan", msg)
 }
@@ -283,15 +283,15 @@ func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, c
 	}); err != nil {
 		a.log().Error("jadwal ulang gagal", "case", r.caseID, "err", err)
 	}
-	_ = q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext(message)})
-	_ = q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: r.shopID, CaseID: r.caseID,
-		CheckState: state, CheckStep: "matching", NextAt: timePtr(next), Error: pgtext(message)})
+	a.warnIf("simpan pesan tunda pemeriksaan", r.caseID, q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext(message)}))
+	a.warnIf("simpan status tunda pemeriksaan", r.caseID, q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: r.shopID, CaseID: r.caseID,
+		CheckState: state, CheckStep: "matching", NextAt: timePtr(next), Error: pgtext(message)}))
 	a.log().Warn("pemeriksaan tertunda", "case", r.caseID, "pesan", message, "jadwal_ulang", next)
 }
 
 func (a *Analyzer) setRunState(ctx context.Context, q *store.Queries, shopID, caseID, state, step string, next *time.Time, errText string) {
-	_ = q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: shopID, CaseID: caseID,
-		CheckState: state, CheckStep: step, NextAt: next, Error: pgtext(errText)})
+	a.warnIf("simpan status pemeriksaan", caseID, q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: shopID, CaseID: caseID,
+		CheckState: state, CheckStep: step, NextAt: next, Error: pgtext(errText)}))
 }
 
 // composeAnalysis membangun kolom cases.analysis persis bentuk CaseDetail di docs/API.md.
@@ -393,15 +393,6 @@ func packingEvidence(c store.Case, d *caseData) map[string]any {
 		"media":   fmt.Sprintf("/api/cases/%s/media/%s", c.ID, d.packingVideo),
 		"caption": "Kondisi paket sebelum dikirim", "sub": sub, "referenced": referenced,
 	}
-}
-
-func mentionsFile(findings []rules.Finding, name string) bool {
-	for _, f := range findings {
-		if strings.Contains(f.Source, name) {
-			return true
-		}
-	}
-	return false
 }
 
 func frameEvidence(c store.Case, d *caseData, findings []rules.Finding) []any {
@@ -507,10 +498,10 @@ func (a *Analyzer) commitCaseResult(ctx context.Context, c store.Case, analysis 
 	if hash != "" {
 		q := store.New(a.Pool)
 		if canonical, err := canonicalAnalysis(analysis, c.ID); err == nil {
-			_ = q.PutAnalysisCache(ctx, store.PutAnalysisCacheParams{
+			a.warnIf("simpan cache analisis", caseID, q.PutAnalysisCache(ctx, store.PutAnalysisCacheParams{
 				ContentHash: hash, Analysis: canonical, Model: a.ModelName,
 				RulesVersion: rules.Version, PromptVersion: PromptVersion,
-			})
+			}))
 		}
 	}
 	// Status kasus dan status run berubah dalam satu transaksi: invariant "checking ↔ ada run aktif".

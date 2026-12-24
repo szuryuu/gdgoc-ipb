@@ -19,12 +19,6 @@ export const TONE = {
 };
 
 const T0 = Date.UTC(2000, 0, 1);
-const clock = iso => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const p = n => String(n).padStart(2, '0');
-  return `${p(d.getHours())}.${p(d.getMinutes())}`;
-};
 // Hari ini hanya jam; hari lain dengan tanggal.
 export function fmtClock(iso, seconds = false) {
   if (!iso || Date.parse(iso) < T0) return '';

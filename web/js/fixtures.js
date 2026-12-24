@@ -2,8 +2,7 @@
 // Semua toko, pembeli, pesanan, dan retur di sini rekaan.
 import { mediaUrl as m } from './media.js';
 import { makeTrace } from './fixtures-trace.js';
-
-const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+import { rp } from './ui.js';
 
 export const STANDARD_STEPS = [
   ['Ambil detail retur', 'returns.get_return_detail', 300],

@@ -3,7 +3,7 @@ import { createDock } from '../approval.js';
 import { setCases } from '../store.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { createProses } from './proses.js';
-import { evidenceCardStatus, patchCheckProgress, patchEvidenceStatuses, renderCheckProgress } from '../check-progress.js';
+import { elapsedSeconds, evidenceCardStatus, formatElapsed, patchCheckProgress, patchEvidenceStatuses, renderCheckProgress } from '../check-progress.js';
 
 const RESULT = {
   accepted: c => ({ tone: 'neutral', title: 'Retur diterima', text: `${rp(c.outcome.amount)} dikembalikan penuh ke pembeli pada ${fmtDate(c.outcome.at)}.` }),
@@ -260,11 +260,7 @@ export async function render(ctx, app) {
       elapsedStartedAt = '';
       return;
     }
-    const tick = () => {
-      const at = Date.parse(panel.startedAt);
-      const seconds = Number.isFinite(at) ? Math.max(0, Math.floor((Date.now() - at) / 1000)) : 0;
-      elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    };
+    const tick = () => { elapsed.textContent = formatElapsed(elapsedSeconds(panel.startedAt)); };
     if (restart || elapsedStartedAt !== panel.startedAt || !elapsedTimer) {
       clearInterval(elapsedTimer);
       elapsedStartedAt = panel.startedAt;

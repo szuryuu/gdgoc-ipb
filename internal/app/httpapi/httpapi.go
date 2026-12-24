@@ -251,7 +251,7 @@ func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.Session)
 			s.serverError(w, "cari sesi", err)
 			return
 		}
-		h(w, r.WithContext(auth.WithSession(r.Context(), sess)), sess)
+		h(w, r, sess)
 	})
 }
 
