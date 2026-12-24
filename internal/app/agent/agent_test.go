@@ -521,7 +521,7 @@ func TestObservedPackingWithoutFindingGetsOneFollowUpThenNeutralFinding(t *testi
 	var found bool
 	for _, finding := range analysis.Findings {
 		if finding.Source == "video packing" {
-			found = finding.Side == "neutral" && finding.Text == "Video packing sudah diperiksa, tapi tidak ada temuan yang jelas."
+			found = finding.Side == "neutral" && finding.Text == "Video packing belum cukup terlihat untuk menarik kesimpulan."
 			break
 		}
 	}
@@ -556,7 +556,7 @@ func TestObservedPackingUnavailableClaimGetsFollowUpAndNeutralFallback(t *testin
 			if finding.Text == "Video packing tidak tersedia untuk diperiksa." {
 				t.Fatal("klaim video packing tidak tersedia lolos setelah dibuka")
 			}
-			found = finding.Side == "neutral" && finding.Text == "Video packing sudah diperiksa, tapi tidak ada temuan yang jelas."
+			found = finding.Side == "neutral" && finding.Text == "Video packing belum cukup terlihat untuk menarik kesimpulan."
 		}
 	}
 	if !found {
@@ -605,7 +605,7 @@ func TestPackingModelFollowUpOpensRequiredVideo(t *testing.T) {
 		case 2:
 			return genToolCall("evidence.open_packing_video", nil)
 		case 3:
-			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "Semua barang terlihat utuh dan lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"}))
+			return genText(packingObservationJSON(0.9, completePacking(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
 		default:
 			return genText(explJSON("dispute", "Video packing memperlihatkan barang utuh dan lengkap sebelum paket ditutup. Banding layak diajukan."))
 		}
@@ -623,7 +623,7 @@ func TestPackingDeterministicFallbackOpensAfterModelRefuses(t *testing.T) {
 		case 1, 2:
 			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
 		case 3:
-			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "Barang terlihat lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"}))
+			return genText(packingObservationJSON(0.9, completePacking(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
 		default:
 			return genText(explJSON("dispute", "Video packing memperlihatkan barang lengkap sebelum paket ditutup. Banding layak diajukan."))
 		}
@@ -640,7 +640,9 @@ func TestPackingContentDamageSupportsBuyer(t *testing.T) {
 		case 1:
 			return genToolCall("evidence.open_packing_video", nil)
 		case 2:
-			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "Barang sudah sobek sebelum dikirim.", Source: "video packing", Clarity: "high"}))
+			p := completePacking(rules.VideoAnswerYes)
+			p.KondisiUtuh = checklistAnswer(rules.VideoAnswerNo, "00:02", "Barang sudah sobek sebelum dikirim.")
+			return genText(packingObservationJSON(0.9, p, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
 		default:
 			return genText(explJSON("partial", "Video packing memperlihatkan barang sudah sobek sebelum dikirim. Menawarkan refund sebagian lebih sesuai."))
 		}
@@ -657,7 +659,7 @@ func TestPackingContentWithoutVisibleContentsStaysNeutral(t *testing.T) {
 		case 1:
 			return genToolCall("evidence.open_packing_video", nil)
 		case 2:
-			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Isi barang tidak terlihat dari video.", Source: "video packing", Clarity: "high"}))
+			return genText(packingObservationJSON(0.9, completePacking(rules.VideoAnswerNotVisible), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
 		default:
 			return genText(explJSON("partial", "Video packing tidak memperlihatkan isi barang. Menawarkan refund sebagian lebih terukur."))
 		}
@@ -1559,9 +1561,9 @@ func TestVideoFilesUseNeutralNamesAndAreDeleted(t *testing.T) {
 		case 1:
 			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
 		case 2:
-			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+			return genText(unboxingObservationJSON(0.9, completeUnboxing(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"})), nil
 		default:
-			return genText(explJSON("accept", "Video pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+			return genText(explJSON("partial", "Bukti video belum cukup kuat. Menawarkan refund sebagian paling terukur.")), nil
 		}
 	}
 	h.run()
@@ -1595,11 +1597,11 @@ func TestVideo503RetriesAndCleansUp(t *testing.T) {
 		case 2:
 			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
 		case 3:
-			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+			return genText(unboxingObservationJSON(0.9, completeUnboxing(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"})), nil
 		case 4:
 			return nil, &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
 		default:
-			return genText(explJSON("accept", "Video pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+			return genText(explJSON("partial", "Bukti video belum cukup kuat. Menawarkan refund sebagian paling terukur.")), nil
 		}
 	}
 	h.run()
@@ -1927,7 +1929,9 @@ func TestExplanationInvalidEvidenceRetriesThenUsesTemplate(t *testing.T) {
 		case 1:
 			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
 		case 2:
-			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+			u := completeUnboxing(rules.VideoAnswerYes)
+			u.KardusTersegelAwal = checklistAnswer(rules.VideoAnswerNo, "00:01", "Kardus sudah rusak sejak awal.")
+			return genText(unboxingObservationJSON(0.9, u, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"})), nil
 		default:
 			return genText(explJSON("accept", "Foto pembeli menunjukkan retak. Menerima retur ini paling cepat selesai.")), nil
 		}

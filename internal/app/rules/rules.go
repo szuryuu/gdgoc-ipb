@@ -31,16 +31,56 @@ type VideoItem struct {
 	Kondisi  string `json:"kondisi"`
 }
 
+const (
+	VideoAnswerYes        = "ya"
+	VideoAnswerNo         = "tidak"
+	VideoAnswerNotVisible = "tidak terlihat"
+)
+
+// VideoAnswer is one checklist answer. Side is deliberately absent: agent code maps
+// these answers to findings so the model cannot choose which party an observation favors.
+type VideoAnswer struct {
+	Jawaban string `json:"jawaban"`
+	Detik   string `json:"detik"`
+	Temuan  string `json:"temuan"`
+}
+
+type VideoToolAnswer struct {
+	Jawaban      string `json:"jawaban"`
+	Detik        string `json:"detik"`
+	MenyentuhIsi string `json:"menyentuh_isi"`
+	Temuan       string `json:"temuan"`
+}
+
+type PackingChecklist struct {
+	BarangTerlihatSebelumDimasukkan VideoAnswer `json:"barang_terlihat_sebelum_dimasukkan"`
+	KondisiUtuh                     VideoAnswer `json:"kondisi_utuh"`
+	SatuRekamanTanpaPotongan        VideoAnswer `json:"satu_rekaman_tanpa_potongan"`
+	KardusTersegelAkhir             VideoAnswer `json:"kardus_tersegel_akhir"`
+}
+
+type UnboxingChecklist struct {
+	KardusTersegelAwal VideoAnswer     `json:"kardus_tersegel_awal"`
+	AlatPembuka        VideoToolAnswer `json:"alat_pembuka"`
+	KerusakanPertama   VideoAnswer     `json:"kerusakan_pertama"`
+	KerusakanSejalur   VideoAnswer     `json:"kerusakan_sejalur"`
+}
+
 type VideoObservation struct {
-	Barang    []VideoItem `json:"barang"`
+	Packing  *PackingChecklist  `json:"packing,omitempty"`
+	Unboxing *UnboxingChecklist `json:"unboxing,omitempty"`
+
+	// Legacy fields remain readable for old cached analyses and API fixtures. New
+	// observe_video responses use the checklist fields above.
+	Barang    []VideoItem `json:"barang,omitempty"`
 	SegelAwal struct {
 		MulaiTertutup string  `json:"video_mulai_dari_paket_tertutup"`
 		Detik         *string `json:"detik_untuk_diperiksa"`
-	} `json:"segel_awal"`
+	} `json:"segel_awal,omitempty"`
 	NomorLabel struct {
 		Teks  *string `json:"teks"`
 		Detik *string `json:"detik"`
-	} `json:"nomor_di_label"`
+	} `json:"nomor_di_label,omitempty"`
 }
 
 // Observation is the model's observation. Confidence is deliberately not a decision input.

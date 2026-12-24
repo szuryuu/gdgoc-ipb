@@ -429,7 +429,7 @@ func presentedFindings(c store.Case, obs rules.Observation) []rules.Finding {
 	for _, finding := range obs.Findings {
 		appendFinding(finding)
 	}
-	if obs.Video == nil {
+	if obs.Video == nil || obs.Video.Packing != nil || obs.Video.Unboxing != nil {
 		return out
 	}
 	normalizeAt := func(raw string) string {

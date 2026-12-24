@@ -769,8 +769,15 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				obs, perr = parseObservation(text, d.packingObserved())
 			}
 			if perr == nil {
+				sanitizeObservationTimestamps(&obs, d)
+				if checklistErr := validateObservedVideoChecklist(d, obs); checklistErr != nil {
+					perr = checklistErr
+				}
+			}
+			if perr == nil {
 				translateObservationEvidence(&obs, d.labelEvidence, d.evidenceLabels, buyerFiles, knownFiles)
 				rejectEvidenceAvailabilityFindings(d, &obs)
+				mapVideoChecklistFindings(d, &obs)
 				missing := missingRequiredEvidence(d)
 				if len(missing) > 0 {
 					if !requiredPromptSent {
@@ -827,6 +834,12 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				return obs, nil
 			}
 			if validationRetry {
+				if isIncompleteVideoChecklist(perr) {
+					analyzeStep.Status = "done"
+					analyzeStep.Result = sp("Checklist video tetap tidak lengkap; dipakai temuan netral.")
+					r.step(analyzeStep)
+					return neutralObservationAfterChecklistFailure(d, obs), nil
+				}
 				if filenameLeak || strings.Contains(perr.Error(), "nama berkas") {
 					analyzeStep.Status = "done"
 					analyzeStep.Result = sp("Jawaban model menyebut nama berkas; dipakai temuan netral cadangan.")
@@ -841,6 +854,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			validationRetry = true
 			privacyRejected := filenameLeak || strings.Contains(perr.Error(), "nama berkas")
 			instruction := "Jawabanmu tidak sesuai format. Jawab ulang hanya dengan JSON yang sah sesuai skema. Jangan menyalin nama berkas, nomor pesanan, atau teks label pengiriman."
+			if isIncompleteVideoChecklist(perr) {
+				instruction = videoChecklistFollowUpPrompt(d)
+			}
 			if !privacyRejected {
 				contents = append(contents, modelContent(resp))
 			}
@@ -971,7 +987,11 @@ func sanitizeObservationTimestamps(obs *rules.Observation, d *caseData) {
 		kept = append(kept, finding)
 	}
 	obs.Findings = kept
+	sanitizeVideoChecklistTimestamps(obs, d)
 	if obs.Video == nil {
+		return
+	}
+	if obs.Video.Packing != nil || obs.Video.Unboxing != nil {
 		return
 	}
 	if observedVideoName(d, "video unboxing pembeli") == "" {
