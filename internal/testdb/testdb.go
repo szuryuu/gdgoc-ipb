@@ -14,7 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/platform"
+	"clockwork/internal/platform"
 )
 
 func New(t testing.TB) *pgxpool.Pool {

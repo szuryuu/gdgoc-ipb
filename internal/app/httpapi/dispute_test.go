@@ -18,15 +18,15 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/testdb"
-	"returjaga/seed"
-	"returjaga/web"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/mock/api"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/testdb"
+	"clockwork/seed"
+	"clockwork/web"
 )
 
 // disputeAnalysisJSON adalah hasil pemeriksaan sintetis untuk R-01 seed (barang tidak lengkap):

@@ -23,13 +23,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
-	"returjaga/internal/app/tools"
-	"returjaga/internal/testdb"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/rules"
+	"clockwork/internal/app/store"
+	"clockwork/internal/app/tools"
+	"clockwork/internal/testdb"
 )
 
 // --- klien palsu ---

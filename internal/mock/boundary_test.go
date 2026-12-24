@@ -35,14 +35,14 @@ func touchSources(t *testing.T) {
 func TestMockDoesNotImportApp(t *testing.T) {
 	touchSources(t)
 	out, err := exec.Command("go", "list", "-deps", "-test", "-f", "{{.ImportPath}}",
-		"returjaga/internal/mock/...", "returjaga/cmd/mock").CombinedOutput()
+		"clockwork/internal/mock/...", "clockwork/cmd/mock").CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, out)
 	}
 	n := 0
 	for _, pkg := range strings.Fields(string(out)) {
 		n++
-		if strings.HasPrefix(pkg, "returjaga/internal/app") {
+		if strings.HasPrefix(pkg, "clockwork/internal/app") {
 			t.Errorf("mock bergantung pada %s", pkg)
 		}
 	}

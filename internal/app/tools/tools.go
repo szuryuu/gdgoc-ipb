@@ -11,9 +11,9 @@ import (
 
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/rules"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/rules"
 )
 
 // Result adalah keluaran satu tool: ringkasan teks untuk model, plus (untuk gambar) media yang ikut dikirim.

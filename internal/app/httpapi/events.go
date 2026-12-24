@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/store"
 )
 
 // caseEvents adalah SSE GET /api/cases/{id}/events (docs/API.md): mengirim snapshot langkah trace,

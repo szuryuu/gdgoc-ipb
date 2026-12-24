@@ -20,12 +20,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
-	"returjaga/internal/app/tools"
+	"clockwork/internal/app/events"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/rules"
+	"clockwork/internal/app/store"
+	"clockwork/internal/app/tools"
 )
 
 // Analyzer menjalankan pemeriksaan satu kasus: ambil data -> periksa bukti -> hitung pilihan -> keputusanmu.

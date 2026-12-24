@@ -27,13 +27,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/plans"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/events"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/plans"
+	"clockwork/internal/app/rules"
+	"clockwork/internal/app/store"
 )
 
 // --- helper ---

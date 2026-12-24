@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/testdb"
-	"returjaga/seed"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
+	"clockwork/internal/mock/api"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/testdb"
+	"clockwork/seed"
 )
 
 const (

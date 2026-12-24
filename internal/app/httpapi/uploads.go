@@ -19,10 +19,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/store"
 )
 
 var uploadOrderSN = regexp.MustCompile(`^[0-9A-Z]{10,20}$`)

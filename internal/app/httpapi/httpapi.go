@@ -18,13 +18,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/agent"
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/casesync"
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/agent"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/casesync"
+	"clockwork/internal/app/events"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
 )
 
 // Go dan image alpine tidak punya tipe MIME bawaan untuk berkas ini.

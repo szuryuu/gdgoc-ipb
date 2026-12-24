@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/casesync"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
+	"clockwork/internal/app/casesync"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
+	"clockwork/internal/testdb"
 )
 
 // fake hanya mengisi GetReturnList dan GetReturnDetail; method lain nil dan akan panik bila dipanggil.

@@ -11,10 +11,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/platform"
-	"returjaga/seed"
+	"clockwork/internal/mock/api"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/platform"
+	"clockwork/seed"
 )
 
 func main() {

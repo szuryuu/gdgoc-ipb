@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/testdb"
+	"clockwork/web"
 )
 
 // newApprovalEnv membuat lingkungan tes dengan TTL pendek dan verifier sungguhan.

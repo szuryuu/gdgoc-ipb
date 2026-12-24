@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"returjaga/internal/app/auth"
+	"clockwork/internal/app/auth"
 )
 
 type sessionBody struct {
