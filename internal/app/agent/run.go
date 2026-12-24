@@ -36,6 +36,7 @@ type Analyzer struct {
 	Model          ModelClient
 	ModelName      string
 	VideoModel     string // GEMINI_VIDEO_MODEL; video inference is intentionally separate from text/image model.
+	VideoThinking  string // GEMINI_VIDEO_THINKING; default LOW for observe_video.
 	Video          VideoClient
 	MediaDir       string // local demo evidence and generated frames
 	FrameExtractor FrameExtractor
@@ -620,14 +621,20 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				d.videoDurations[name] = duration
 			}
 			sum := sha256.Sum256(data)
+			transcodeStarted := time.Now()
 			modelData, preprocessed := a.prepareVideo(ctx, d, r.caseID, name, data)
+			transcodeDuration := time.Since(transcodeStarted)
 			modelMIME, extension := d.videoNames[name], path.Ext(name)
 			if preprocessed {
 				modelMIME, extension = "video/mp4", ".mp4"
 			}
 			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], extension)
-			fileNames, _, uri, err := a.uploadVideo(ctx, r, modelData, modelMIME, neutral)
+			fileNames, upload, err := a.uploadVideo(ctx, r, modelData, modelMIME, neutral)
 			d.videoFiles = append(d.videoFiles, fileNames...)
+			a.log().Info("video observe timing", "case", r.caseID, "kind", "observe_video",
+				"original_bytes", len(data), "preprocessed_bytes", len(modelData), "preprocessed", preprocessed,
+				"transcode_ms", transcodeDuration.Milliseconds(), "upload_ms", upload.UploadDuration.Milliseconds(),
+				"active_wait_ms", upload.ActiveWaitDuration.Milliseconds())
 			if len(fileNames) > 0 {
 				d.geminiFileSent = true
 				if markErr := store.MarkDemoUploadGeminiStarted(ctx, a.Pool, r.shopID, r.caseID); markErr != nil {
@@ -637,7 +644,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			if err != nil {
 				return tools.Result{}, err
 			}
-			return tools.Result{Text: "Video dibuka untuk diamati.", Parts: []*genai.FunctionResponsePart{genai.NewFunctionResponsePartFromURI(uri, modelMIME)}}, nil
+			return tools.Result{Text: "Video dibuka untuk diamati.", Parts: []*genai.FunctionResponsePart{genai.NewFunctionResponsePartFromURI(upload.URI, modelMIME)}}, nil
 		},
 	})
 	decls := make([]*genai.FunctionDeclaration, 0, len(ts))
@@ -654,6 +661,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	}
 	if d.hasVideo() {
 		cfg.MediaResolution = genai.MediaResolutionMedium
+		cfg.ThinkingConfig = &genai.ThinkingConfig{ThinkingLevel: videoThinkingLevel(a.VideoThinking)}
 	}
 	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: observeUserPrompt(d)}}}}
 
@@ -1331,6 +1339,23 @@ func (a *Analyzer) callTimeout(kind string) time.Duration {
 		return videoCallTimeout
 	}
 	return modelCallTimeout
+}
+
+func videoThinkingLevel(value string) genai.ThinkingLevel {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case string(genai.ThinkingLevelMinimal):
+		return genai.ThinkingLevelMinimal
+	case string(genai.ThinkingLevelLow):
+		return genai.ThinkingLevelLow
+	case string(genai.ThinkingLevelMedium):
+		return genai.ThinkingLevelMedium
+	case string(genai.ThinkingLevelHigh):
+		return genai.ThinkingLevelHigh
+	case string(genai.ThinkingLevelXhigh):
+		return genai.ThinkingLevelXhigh
+	default:
+		return genai.ThinkingLevelLow
+	}
 }
 
 // recordUsage mencatat token tiap panggilan model ke log dan tabel model_calls (make gemini-usage).

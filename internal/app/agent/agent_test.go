@@ -80,15 +80,15 @@ type fakeVideo struct {
 	err     error
 }
 
-func (f *fakeVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, neutralName string) (string, string, error) {
+func (f *fakeVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, neutralName string) (VideoUploadResult, error) {
 	if f.err != nil {
-		return "", "", f.err
+		return VideoUploadResult{}, f.err
 	}
 	f.names = append(f.names, neutralName)
 	if f.name == "" {
 		f.name = "files/evidence-uji"
 	}
-	return f.name, "https://files.example/evidence", nil
+	return VideoUploadResult{Name: f.name, URI: "https://files.example/evidence"}, nil
 }
 func (f *fakeVideo) DeleteVideo(_ context.Context, name string) error {
 	f.deleted = append(f.deleted, name)
@@ -100,12 +100,12 @@ type retryVideo struct {
 	deleted []string
 }
 
-func (f *retryVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, _ string) (string, string, error) {
+func (f *retryVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, _ string) (VideoUploadResult, error) {
 	f.calls++
 	if f.calls == 1 {
-		return "files/transient", "", &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
+		return VideoUploadResult{Name: "files/transient"}, &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
 	}
-	return "files/active", "https://files.example/active", nil
+	return VideoUploadResult{Name: "files/active", URI: "https://files.example/active"}, nil
 }
 func (f *retryVideo) DeleteVideo(_ context.Context, name string) error {
 	f.deleted = append(f.deleted, name)

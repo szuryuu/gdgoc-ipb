@@ -82,6 +82,9 @@ func TestVideoPreprocessFailureFallsBackAndIsLogged(t *testing.T) {
 	if !strings.Contains(logs.String(), "pra-proses video gagal") {
 		t.Fatalf("alasan fallback tidak tercatat: %s", logs.String())
 	}
+	if strings.Contains(logs.String(), "evidence.mp4") {
+		t.Fatalf("nama berkas asli masuk log: %s", logs.String())
+	}
 }
 
 func TestVideoWorkDirectoryCleanupOnSuccessFailureAndPanic(t *testing.T) {

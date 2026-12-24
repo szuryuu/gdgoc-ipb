@@ -22,7 +22,8 @@ type ModelClient interface {
 
 // Gemini membungkus SDK resmi google.golang.org/genai.
 type Gemini struct {
-	c *genai.Client
+	c     *genai.Client
+	files videoFilesAPI
 }
 
 func NewGemini(ctx context.Context, apiKey string) (*Gemini, error) {
@@ -30,7 +31,7 @@ func NewGemini(ctx context.Context, apiKey string) (*Gemini, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Gemini{c: c}, nil
+	return &Gemini{c: c, files: c.Files}, nil
 }
 
 func (g *Gemini) Generate(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
