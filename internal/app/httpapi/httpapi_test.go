@@ -243,6 +243,44 @@ func TestIndexModeAndStatic(t *testing.T) {
 	}
 }
 
+func TestWebUnknownPaths(t *testing.T) {
+	h, err := httpapi.New(httpapi.Deps{Static: web.FS, WebAPIMode: "http", SessionSecret: "uji"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+
+	for _, path := range []string{"/kasus/R-01", "/a/b/c"} {
+		page := do(path)
+		if page.Code != http.StatusNotFound || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") || !strings.Contains(page.Body.String(), `<meta name="clockwork-api" content="http">`) {
+			t.Fatalf("unknown page %s: status=%d content-type=%q body=%q", path, page.Code, page.Header().Get("Content-Type"), page.Body.String())
+		}
+	}
+
+	index := do("/").Body.String()
+	assetRef := regexp.MustCompile(`(?:src|href)="([^"]+)"`)
+	for _, match := range assetRef.FindAllStringSubmatch(index, -1) {
+		ref := match[1]
+		if strings.HasPrefix(ref, "#") {
+			continue
+		}
+		if !strings.HasPrefix(ref, "/") {
+			t.Errorf("asset URL %q harus dimulai dengan /", ref)
+		}
+	}
+
+	errorShape(t, do("/api/alamat-yang-tidak-ada"), http.StatusNotFound, "not_found")
+
+	asset := do("/css/tidak-ada.css")
+	if asset.Code != http.StatusNotFound || strings.Contains(asset.Body.String(), `<meta name="clockwork-api"`) {
+		t.Fatalf("unknown asset: status=%d body=%q", asset.Code, asset.Body.String())
+	}
+}
+
 // Logo "G" Google di halaman masuk: SVG resmi yang ikut ter-embed di web/ dan disajikan lokal (200), bukan hotlink ke server Google.
 // Kalau berkas ini hilang dari web/js atau dari daftar go:embed, tombol masuk kehilangan logonya tanpa ada yang gagal.
 func TestGoogleLogoIsServedLocally(t *testing.T) {

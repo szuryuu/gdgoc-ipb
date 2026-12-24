@@ -74,7 +74,7 @@ export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" ar
 
 // Maskot dekoratif (web/assets/mascot/). name: "left" | "right"; size = lebar & tinggi tampil dalam px.
 export const mascot = (name, size, eager = false) =>
-  `<img class="mascot" src="assets/mascot/mascot-${name}.webp" srcset="assets/mascot/mascot-${name}-320.webp 320w, assets/mascot/mascot-${name}.webp 640w" sizes="${size}px" width="${size}" height="${size}" alt=""${eager ? '' : ' loading="lazy"'}>`;
+  `<img class="mascot" src="/assets/mascot/mascot-${name}.webp" srcset="/assets/mascot/mascot-${name}-320.webp 320w, /assets/mascot/mascot-${name}.webp 640w" sizes="${size}px" width="${size}" height="${size}" alt=""${eager ? '' : ' loading="lazy"'}>`;
 
 export const STATUS = {
   not_checked: ['Belum dicek', 'b-yel'],

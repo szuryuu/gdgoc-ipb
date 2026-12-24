@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -153,7 +154,21 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak dikenal.", false)
 	})
-	mux.Handle("/", http.FileServerFS(d.Static))
+	static := http.FileServerFS(d.Static)
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name != "" {
+			if _, err := fs.Stat(d.Static, name); err == nil {
+				static.ServeHTTP(w, r)
+				return
+			}
+		}
+		if isAssetPath(r.URL.Path) {
+			static.ServeHTTP(w, r)
+			return
+		}
+		s.serveIndexStatus(w, http.StatusNotFound)
+	}))
 
 	return requireXHR(mux), nil
 }
@@ -187,9 +202,20 @@ func (s *server) capabilities(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) serveIndex(w http.ResponseWriter, _ *http.Request) {
+	s.serveIndexStatus(w, http.StatusOK)
+}
+
+func (s *server) serveIndexStatus(w http.ResponseWriter, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(status)
 	_, _ = w.Write(s.index)
+}
+
+func isAssetPath(p string) bool {
+	clean := path.Clean(p)
+	return path.Ext(clean) != "" || clean == "/css" || clean == "/js" || clean == "/fonts" || clean == "/assets" ||
+		strings.HasPrefix(clean, "/css/") || strings.HasPrefix(clean, "/js/") || strings.HasPrefix(clean, "/fonts/") || strings.HasPrefix(clean, "/assets/")
 }
 
 // requireXHR: semua permintaan pengubah ke /api/ wajib membawa X-Requested-With: clockwork. Form lintas-situs

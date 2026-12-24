@@ -37,7 +37,8 @@ let sessionError = null;
 let sessionModalOpen = false;
 
 export function parseHash(hash = location.hash) {
-  let h = (hash || '').replace(/^#/, '');
+  const source = hash || (location.pathname !== '/' ? location.pathname + location.search : '');
+  let h = source.replace(/^#/, '');
   // alamat lama dari prototipe: #antrean, #kasus-r-01, #unggah
   if (h && !h.startsWith('/')) {
     const m = h.match(/^kasus-(.+)$/i);
@@ -45,6 +46,10 @@ export function parseHash(hash = location.hash) {
   }
   const [path, qs = ''] = h.split('?');
   return { path: path || '', query: Object.fromEntries(new URLSearchParams(qs)) };
+}
+
+function currentNavPath() {
+  return !location.hash && location.pathname !== '/' ? '' : parseHash().path;
 }
 
 export const go = (path, replace = false) => {
@@ -101,12 +106,15 @@ export async function route() {
   const seq = ++renderSeq;
   const appDiv = $('#app');
   if (cleanup) { try { cleanup(); } catch (e) { /* abaikan */ } cleanup = null; }
+  appDiv.classList.remove('not-found-host');
   closeModal();
 
   const { path, query } = parseHash();
   if (!path || path === '/') return go('/antrean', true);
 
-  let r = ROUTES.find(x => x.re.test(path));
+  // Client routes live in the hash; a direct server path is the not-found address even if it resembles a client route.
+  const directPath = !location.hash && location.pathname !== '/';
+  let r = directPath ? null : ROUTES.find(x => x.re.test(path));
   if (r && r.fixtureOnly && api.mode !== 'fixture') r = null;
   const params = r ? (path.match(r.re) || []).slice(1) : [];
 
@@ -138,9 +146,10 @@ export async function route() {
   }
 
   const view = r ? r.view : notFoundView;
+  appDiv.classList.toggle('not-found-host', !r);
   setLayout(r ? r.layout : (store.session ? 'app' : 'focus'));
   document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · ${PRODUCT_NAME}`;
-  updateHeader(path);
+  updateHeader(r ? path : '');
 
   const ctx = {
     path, query, params, api, store, go, handleError, netOk: () => showNet(false),
@@ -181,12 +190,12 @@ function tick() {
     el.classList.remove('lv-kritis', 'lv-dekat', 'lv-normal');
     el.classList.add('lv-' + t.level);
   });
-  updateHeader(parseHash().path);
+  updateHeader(currentNavPath());
 }
 
 async function boot() {
   mountHeader();
-  subscribe(() => updateHeader(parseHash().path));
+  subscribe(() => updateHeader(currentNavPath()));
   // Pemisah header muncul hanya saat halaman sudah digulir (sentinel, tanpa listener scroll).
   const tw = $('#topwatch');
   if (tw && 'IntersectionObserver' in window) {
@@ -213,7 +222,7 @@ async function boot() {
   setInterval(tick, 30000);
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && api.mode !== 'fixture') {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* pemasangan tetap opsional */ });
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* pemasangan tetap opsional */ });
   }
 }
 
