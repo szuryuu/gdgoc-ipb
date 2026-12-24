@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/genai"
 
 	"returjaga/internal/app/agent"
 	"returjaga/internal/app/approval"
@@ -183,18 +184,34 @@ func TestCreateTestCaseQueuesAfterTheBrowserLoadsIt(t *testing.T) {
 	}
 }
 
+type testcaseVideo struct{}
+
+func (testcaseVideo) UploadVideo(context.Context, io.Reader, string, string) (string, string, error) {
+	return "files/testcase-video", "https://files.example/testcase-video", nil
+}
+
+func (testcaseVideo) DeleteVideo(context.Context, string) error { return nil }
+
 func TestCreateTestCaseResolvesEveryMockEndpointPerShopBeforeModel(t *testing.T) {
 	pool, dir := testdb.New(t), t.TempDir()
 	m := demoRegistryMockServer(t, pool, dir)
 	defer m.Close()
-	model := &scriptedModel{script: func(n int) string {
-		if n%2 == 1 {
-			return `{"findings":[{"side":"seller","text":"Video packing menunjukkan paket disiapkan.","source":"video packing","clarity":"high"}],"confidence":0.9}`
-		}
-		return `{"option":"partial","text":"Video packing tersedia untuk ditinjau. Menawarkan refund sebagian adalah pilihan yang terukur."}`
-	}}
+	model := &scriptedModel{
+		script: func(n int) string {
+			if n == 2 {
+				return `{"findings":[{"side":"buyer","text":"Video unboxing menunjukkan kondisi barang.","source":"video unboxing pembeli, detik 0:01","clarity":"high"}],"confidence":0.9}`
+			}
+			return `{"option":"partial","text":"Bukti pembeli tersedia untuk ditinjau. Menawarkan refund sebagian adalah pilihan yang terukur."}`
+		},
+		call: func(n int) *genai.FunctionCall {
+			if n == 1 {
+				return &genai.FunctionCall{Name: "evidence.open_buyer_evidence", Args: map[string]any{"name": "buyer.mp4"}}
+			}
+			return nil
+		},
+	}
 	queue := agent.NewQueue(&agent.Analyzer{
-		Pool: pool, Model: model, ModelName: "gemini-palsu",
+		Pool: pool, Model: model, ModelName: "gemini-palsu", Video: testcaseVideo{},
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
 		},
@@ -293,7 +310,7 @@ func TestCreateTestCaseResolvesEveryMockEndpointPerShopBeforeModel(t *testing.T)
 	fetchDone := map[string]bool{}
 	for _, step := range trace {
 		switch step.Label {
-		case "Ambil detail retur", "Ambil data pesanan", "Ambil daftar bukti pembeli":
+		case "Sinkronkan detail retur", "Sinkronkan data pesanan", "Sinkronkan daftar bukti pembeli":
 			if step.Status != "done" {
 				t.Fatalf("langkah pengambilan data gagal: %+v", step)
 			}

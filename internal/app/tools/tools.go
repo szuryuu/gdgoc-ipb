@@ -162,7 +162,7 @@ func ForCase(d CaseData) []Tool {
 		{
 			Name:        "evidence.open_packing_video",
 			Label:       "Lihat video packing",
-			Description: "Lihat video packing seller bila tersedia.",
+			Description: "Lihat video packing kamu bila tersedia.",
 			Parameters:  obj(nil),
 			Call: func(ctx context.Context, args map[string]any) (Result, error) {
 				if d.PackingVideo == "" || d.OpenVideo == nil {

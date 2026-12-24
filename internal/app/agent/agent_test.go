@@ -393,7 +393,7 @@ func TestPackingObservationFeedsComparisonAndRules(t *testing.T) {
 	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
 		t.Fatal(err)
 	}
-	if analysis.Comparison["label"] != "Sedang dicek" {
+	if analysis.Comparison["Label"] != "Sedang dicek" {
 		t.Fatalf("comparison = %v, want video comparison", analysis.Comparison)
 	}
 	for _, fact := range analysis.Verdict.Facts {
@@ -1323,7 +1323,7 @@ func TestVideo503ExhaustionStaysCheckingAndRequeues(t *testing.T) {
 }
 
 func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
-	at, label := "0:01", "LABEL-LAIN"
+	at, label := "00:01", "LABEL-LAIN"
 	obs := rules.Observation{Findings: []rules.Finding{{Side: "buyer", Text: "retak", Source: "Video unboxing pembeli, detik 0:01", Clarity: "high"}}, Video: &rules.VideoObservation{}}
 	obs.Video.SegelAwal.MulaiTertutup, obs.Video.SegelAwal.Detik = "tidak", &at
 	obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik = &label, &at
@@ -1349,7 +1349,7 @@ func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
 }
 
 func TestSealAndPartialLabelStayNeutral(t *testing.T) {
-	at, partial := "0:02", "PESAN"
+	at, partial := "00:02", "PESAN"
 	obs := rules.Observation{Video: &rules.VideoObservation{}}
 	obs.Video.SegelAwal.MulaiTertutup, obs.Video.SegelAwal.Detik = "tidak", &at
 	obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik = &partial, &at
@@ -1365,11 +1365,39 @@ func TestSealAndPartialLabelStayNeutral(t *testing.T) {
 			t.Fatalf("kondisi segel tidak boleh jadi kesimpulan: %q", finding.Text)
 		}
 	}
-	if findings[0].Text != "Periksa kondisi paket di detik 0:02." {
+	if findings[0].Text != "Periksa kondisi paket di detik 00:02." {
 		t.Fatalf("teks segel %q", findings[0].Text)
 	}
 	if findings[1].Text != "Nomor label hanya terlihat sebagian; periksa frame ini." {
 		t.Fatalf("teks label sebagian %q", findings[1].Text)
+	}
+}
+
+func TestFindingTimestampValidation(t *testing.T) {
+	if got := timestampFromText("video packing, detik 0:03"); got != "00:03" {
+		t.Fatalf("timestamp = %q, want 00:03", got)
+	}
+	if got := timestampFromText("video packing, detik 1:60"); got != "" {
+		t.Fatalf("timestamp invalid second = %q", got)
+	}
+	d := &caseData{
+		packingVideo:     "packing.mp4",
+		observedEvidence: map[string]bool{"packing.mp4": true},
+		videoDurations:   map[string]float64{"packing.mp4": 4},
+	}
+	if !validObservedVideoTimestamp(d, "video packing", "00:03") {
+		t.Error("timestamp yang diamati dan masih dalam durasi harus valid")
+	}
+	obs := rules.Observation{Findings: []rules.Finding{{Source: "video packing, detik 1:60", Text: "paket"}}}
+	sanitizeObservationTimestamps(&obs, d)
+	if len(obs.Findings) != 0 {
+		t.Fatalf("timestamp rusak harus dibuang: %#v", obs.Findings)
+	}
+	if validObservedVideoTimestamp(d, "video packing", "00:04") {
+		t.Error("timestamp tepat setelah durasi harus ditolak")
+	}
+	if validObservedVideoTimestamp(d, "foto pembeli", "00:03") {
+		t.Error("timestamp dari sumber non-video harus ditolak")
 	}
 }
 

@@ -273,6 +273,7 @@ type caseData struct {
 	videoFiles       []string          // Files API names; always deleted after the run
 	geminiFileSent   bool              // at least one evidence file was accepted by Gemini
 	frames           []videoFrame
+	videoDurations   map[string]float64 // seconds, measured only after a video is opened
 }
 
 func (d *caseData) videoReady() bool { return d.packingVideo != "" }
@@ -287,14 +288,14 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 	if err != nil {
 		return nil, fmt.Errorf("baca kasus: %w", err)
 	}
-	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, observedEvidence: map[string]bool{}, videoNames: map[string]string{}, evidenceLabels: map[string]string{}, labelEvidence: map[string]string{}}
+	d := &caseData{evidence: map[string][]byte{}, hashes: map[string]string{}, observedEvidence: map[string]bool{}, videoNames: map[string]string{}, evidenceLabels: map[string]string{}, labelEvidence: map[string]string{}, videoDurations: map[string]float64{}}
 	// Legacy direct uploads use DEMO-; marketplace-created demo returns are intentionally read
 	// through the mock API like ordinary cases.
 	if strings.HasPrefix(c.ReturnSn, "DEMO-") && !strings.HasPrefix(c.ReturnSn, "DEMO-MOCK-") {
 		return a.fetchLocalDemoData(r, c, d)
 	}
 
-	_, err = r.readStep(1, "Ambil detail retur", "returns.get_return_detail",
+	_, err = r.readStep(1, "Sinkronkan detail retur", "returns.get_return_detail",
 		"return_sn "+c.ReturnSn, func() error {
 			d.detail, err = rc.GetReturnDetail(r.ctx, c.ReturnSn)
 			return err
@@ -303,7 +304,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		return nil, err
 	}
 
-	_, err = r.readStep(1, "Ambil data pesanan", "orders.get_order_detail",
+	_, err = r.readStep(1, "Sinkronkan data pesanan", "orders.get_order_detail",
 		"order_sn "+c.OrderSn, func() error {
 			d.order, err = oc.GetOrderDetail(r.ctx, c.OrderSn)
 			return err
@@ -312,7 +313,7 @@ func (a *Analyzer) fetchData(r *runner, shop marketplaceShop) (*caseData, error)
 		return nil, err
 	}
 
-	_, err = r.readStep(1, "Ambil daftar bukti pembeli", "returns.get_return_detail",
+	_, err = r.readStep(1, "Sinkronkan daftar bukti pembeli", "returns.get_return_detail",
 		"return_sn "+c.ReturnSn+", bagian bukti", func() error { return nil })
 	if err != nil {
 		return nil, err
@@ -397,14 +398,14 @@ func assignEvidenceLabels(d *caseData) {
 // fetchLocalDemoData keeps browser-created cases on the exact same analyzer path without
 // sending private uploads back through the marketplace HTTP boundary.
 func (a *Analyzer) fetchLocalDemoData(r *runner, c store.Case, d *caseData) (*caseData, error) {
-	_, err := r.readStep(1, "Ambil detail retur", "returns.get_return_detail", "kasus uji", func() error {
+	_, err := r.readStep(1, "Sinkronkan detail retur", "returns.get_return_detail", "kasus uji", func() error {
 		d.detail = returns.ReturnDetail{Return: returns.Return{ReturnSN: c.ReturnSn, OrderSN: c.OrderSn, Reason: c.ReasonCode, TextReason: strings.TrimPrefix(c.Title, "Pembeli bilang "), RefundAmount: c.ItemPrice, Status: "REQUESTED", Item: []returns.Item{{Name: c.ItemName, ItemPrice: c.ItemPrice, Amount: 1}}}}
 		return json.Unmarshal(c.Evidence, &d.detail.Evidence)
 	})
 	if err != nil {
 		return nil, err
 	}
-	_, err = r.readStep(1, "Ambil data pesanan", "orders.get_order_detail", "pesanan kasus uji", func() error {
+	_, err = r.readStep(1, "Sinkronkan data pesanan", "orders.get_order_detail", "pesanan kasus uji", func() error {
 		d.order = orders.Order{OrderSN: c.OrderSn, TotalAmount: c.ItemPrice}
 		return nil
 	})
@@ -535,6 +536,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	if d.observedEvidence == nil {
 		d.observedEvidence = map[string]bool{}
 	}
+	if d.videoDurations == nil {
+		d.videoDurations = map[string]float64{}
+	}
 	toolEvidence := make(map[string][]byte, len(d.evidenceLabels))
 	toolMIME := make(map[string]string, len(d.evidenceLabels))
 	toolBuyerEvidence := make([]returns.EvidenceFile, 0, len(d.buyerEvidence))
@@ -570,6 +574,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			data, ok := d.evidence[name]
 			if !ok || len(data) == 0 {
 				return tools.Result{}, fmt.Errorf("isi bukti %s tidak bisa diambil", label)
+			}
+			if duration, probeErr := probeVideoDuration(ctx, data); probeErr == nil {
+				d.videoDurations[name] = duration
 			}
 			sum := sha256.Sum256(data)
 			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], path.Ext(name))
@@ -796,6 +803,91 @@ func enforcePackingOwnership(obs *rules.Observation, d *caseData) {
 			obs.Findings[i].Side = "seller"
 		}
 	}
+}
+
+func sanitizeObservationTimestamps(obs *rules.Observation, d *caseData) {
+	kept := obs.Findings[:0]
+	for _, finding := range obs.Findings {
+		rawAt := timestampRE.FindString(finding.Source)
+		at := timestampFromText(finding.Source)
+		rawTextAt := timestampRE.FindString(finding.Text)
+		textAt := timestampFromText(finding.Text)
+		if (rawAt != "" && at == "") || (rawTextAt != "" && textAt == "") {
+			continue
+		}
+		if textAt != "" && (at == "" || textAt != at) {
+			continue
+		}
+		if at != "" && !validObservedVideoTimestamp(d, finding.Source, at) {
+			continue
+		}
+		kept = append(kept, finding)
+	}
+	obs.Findings = kept
+	if obs.Video == nil {
+		return
+	}
+	if observedVideoName(d, "video unboxing pembeli") == "" {
+		obs.Video = nil
+		return
+	}
+	for i := range obs.Video.Barang {
+		if at := timestampFromText(obs.Video.Barang[i].Detik); at == "" || !validObservedVideoTimestamp(d, "video unboxing pembeli", at) {
+			obs.Video.Barang[i].Detik = ""
+		} else {
+			obs.Video.Barang[i].Detik = at
+		}
+	}
+	if at := obs.Video.SegelAwal.Detik; at != nil {
+		if normalized := timestampFromText(*at); normalized == "" || !validObservedVideoTimestamp(d, "video unboxing pembeli", normalized) {
+			obs.Video.SegelAwal.Detik = nil
+		} else {
+			*at = normalized
+		}
+	}
+	if at := obs.Video.NomorLabel.Detik; at != nil {
+		if normalized := timestampFromText(*at); normalized == "" || !validObservedVideoTimestamp(d, "video unboxing pembeli", normalized) {
+			obs.Video.NomorLabel.Detik = nil
+		} else {
+			*at = normalized
+		}
+	}
+}
+
+func observedVideoName(d *caseData, source string) string {
+	lower := strings.ToLower(source)
+	if strings.Contains(lower, "packing") {
+		if d.packingVideo != "" && d.observedEvidence[d.packingVideo] {
+			return d.packingVideo
+		}
+		return ""
+	}
+	var only string
+	for _, evidence := range d.buyerEvidence {
+		if evidence.Type != "video" || !d.observedEvidence[evidence.Name] {
+			continue
+		}
+		label := strings.ToLower(d.evidenceLabels[evidence.Name])
+		if label != "" && strings.Contains(lower, label) {
+			return evidence.Name
+		}
+		if only != "" {
+			return ""
+		}
+		only = evidence.Name
+	}
+	return only
+}
+
+func validObservedVideoTimestamp(d *caseData, source, at string) bool {
+	lower := strings.ToLower(source)
+	if !strings.Contains(lower, "video") && !strings.Contains(lower, "packing") && !strings.Contains(lower, "unboxing") {
+		return false
+	}
+	name := observedVideoName(d, source)
+	duration, known := d.videoDurations[name]
+	seconds, valid := timestampSeconds(at)
+	return name != "" && d.observedEvidence[name] && known && valid && seconds < duration
 }
 
 func missingRequiredBuyerEvidence(d *caseData) bool {

@@ -61,7 +61,7 @@ function stageHTML(st, isOpen) {
 function stageBody(st, isOpen, detail) {
   const body = st.steps.length
     ? `<ul class="steps">${st.steps.map(s => stepHTML(s, !!detail[stepKey(s)])).join('')}</ul>`
-    : '<p class="st-empty">Belum ada langkah.</p>';
+    : '';
   return `<div class="st-body" id="stb-${st.key}" ${isOpen ? '' : 'hidden'}>${body}</div>`;
 }
 

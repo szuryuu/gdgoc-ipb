@@ -260,8 +260,9 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 	presented := presentedFindings(c, obs)
 	findings := make([]map[string]any, 0, len(presented))
 	for _, f := range presented {
-		row := map[string]any{"side": f.Side, "text": f.Text, "source": f.Source, "clarity": f.Clarity}
-		if at := timestampFromText(f.Source); at != "" {
+		at := timestampFromText(f.Source)
+		row := map[string]any{"side": f.Side, "text": displayFindingText(f.Text), "source": displayFindingSource(f.Source), "clarity": f.Clarity}
+		if at != "" {
 			row["at"] = at
 			row["video"] = videoSourceFromText(f.Source)
 		}
@@ -364,45 +365,79 @@ func mentionsFile(findings []rules.Finding, name string) bool {
 func frameEvidence(c store.Case, d *caseData, findings []rules.Finding) []any {
 	out := make([]any, 0, len(d.frames))
 	for _, frame := range d.frames {
+		at := timestampFromText(frame.At)
+		if at == "" {
+			at = frame.At
+		}
 		referenced := false
 		for _, f := range findings {
-			referenced = timestampFromText(f.Source) == frame.At && videoSourceFromText(f.Source) == frame.Source
+			referenced = timestampFromText(f.Source) == at && videoSourceFromText(f.Source) == frame.Source
 			if referenced {
 				break
 			}
 		}
-		out = append(out, map[string]any{"media": fmt.Sprintf("/api/cases/%s/frames/%s", c.ID, frame.Name), "t": frame.At, "source": frame.Source, "referenced": referenced})
+		out = append(out, map[string]any{"media": fmt.Sprintf("/api/cases/%s/frames/%s", c.ID, frame.Name), "t": at, "source": frame.Source, "referenced": referenced})
 	}
 	return out
 }
 
 func presentedFindings(c store.Case, obs rules.Observation) []rules.Finding {
-	out := append([]rules.Finding(nil), obs.Findings...)
+	out := make([]rules.Finding, 0, len(obs.Findings)+3)
+	appendFinding := func(f rules.Finding) { out = append(out, f) }
+	for _, finding := range obs.Findings {
+		appendFinding(finding)
+	}
 	if obs.Video == nil {
 		return out
+	}
+	normalizeAt := func(raw string) string {
+		if at := timestampFromText(raw); at != "" {
+			return at
+		}
+		return raw
 	}
 	for _, item := range obs.Video.Barang {
 		if item.Terlihat != "ya" || item.Detik == "" {
 			continue
 		}
-		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + item.Detik,
+		at := normalizeAt(item.Detik)
+		appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + at,
 			Text: fmt.Sprintf("%s terlihat dalam kondisi %s.", item.Nama, item.Kondisi)})
 	}
 	if obs.Video.SegelAwal.MulaiTertutup != "ya" && obs.Video.SegelAwal.Detik != nil && *obs.Video.SegelAwal.Detik != "" {
-		out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *obs.Video.SegelAwal.Detik,
-			Text: "Periksa kondisi paket di detik " + *obs.Video.SegelAwal.Detik + "."})
+		at := normalizeAt(*obs.Video.SegelAwal.Detik)
+		appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + at,
+			Text: "Periksa kondisi paket di detik " + at + "."})
 	}
 	if text, at := obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik; text != nil && at != nil && *text != "" && *at != "" {
+		atText := normalizeAt(*at)
 		label, order := normalizeLabel(*text), normalizeLabel(c.OrderSn)
 		if len(label) < len(order) {
-			out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
+			appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + atText,
 				Text: "Nomor label hanya terlihat sebagian; periksa frame ini."})
 		} else if label != order {
-			out = append(out, rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + *at,
+			appendFinding(rules.Finding{Side: "neutral", Clarity: "medium", Source: "Video unboxing pembeli, detik " + atText,
 				Text: "Nomor label yang terlihat berbeda dari nomor pesanan; periksa frame ini."})
 		}
 	}
 	return out
+}
+
+func displayFindingText(text string) string {
+	text = findingTimestampRE.ReplaceAllString(text, "")
+	text = strings.ReplaceAll(text, "  ", " ")
+	text = strings.ReplaceAll(text, " di .", ".")
+	text = strings.ReplaceAll(text, " pada .", ".")
+	return strings.TrimSpace(text)
+}
+
+func displayFindingSource(source string) string {
+	source = timestampRE.ReplaceAllString(source, "")
+	source = strings.Trim(source, " \t,;:-")
+	source = strings.ReplaceAll(source, "video packing seller", "video packing kamu")
+	source = strings.ReplaceAll(source, "Video packing seller", "Video packing kamu")
+	source = strings.ReplaceAll(source, "VIDEO PACKING SELLER", "VIDEO PACKING KAMU")
+	return source
 }
 
 func normalizeLabel(s string) string {

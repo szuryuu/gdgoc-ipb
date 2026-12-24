@@ -14,7 +14,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v8"
+const PromptVersion = "prompt-v9"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ` + brand.ProductName + ` yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
