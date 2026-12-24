@@ -27,9 +27,11 @@ test('antrean menyimpan filter di hash dan punya keadaan kosong yang bisa dihapu
   assert.equal(queueHash('Lampu meja', 'needs_decision'), '#/antrean?q=Lampu+meja&status=needs_decision');
   assert.equal(queueHash('', 'all'), '#/antrean');
   assert.equal(filterQueue(cases, 'barang-yang-tidak-ada').length, 0);
-  assert.match(queue, /placeholder="Nama barang, nomor pesanan, atau nomor kasus"/);
+  assert.match(queue, /placeholder="Barang, pesanan, atau no\. kasus"/);
+  assert.match(queue, /class="toolbar"/);
+  assert.match(queue, /class="quota"/);
   assert.match(queue, /Menampilkan \$\{filtered\.length\} dari \$\{cases\.length\} kasus\./);
-  assert.match(queue, /title: 'Tidak ada kasus yang cocok\.'/);
+  assert.match(queue, /Tidak ada kasus yang cocok\./);
   assert.match(queue, /Hapus filter/);
   assert.match(queue, /setTimeout\(\(\) => \{/);
   assert.match(queue, /}, 150\)/);

@@ -77,42 +77,69 @@ function groupedCases(cases) {
     .filter(([, list]) => list.length);
 }
 
-function queueCards(groups) {
-  return groups.map(([title, list], i) => `<section class="queue-card${i === 0 ? ' queue-card--lead' : ''}" aria-labelledby="qc-${i}">
-    <h2 id="qc-${i}">${title} <span class="count">${list.length}</span></h2>
-    ${list.map(row).join('')}</section>`).join('');
+function groupBody([title, list], id) {
+  return `<h2 id="${id}">${title} <span class="count">${list.length}</span></h2>
+    ${list.map(row).join('')}`;
 }
 
-function filterControls(cases, active) {
+function queueSection(group, i) {
+  return `<section class="queue-card" aria-labelledby="qc-${i}">${groupBody(group, `qc-${i}`)}</section>`;
+}
+
+function filterControls(cases, active, pricing) {
   const count = key => key === 'all' ? cases.length : cases.filter(c => c.status === key).length;
-  return `<div class="queue-filters">
-    <label class="fld queue-search"><span>Cari kasus</span><input id="queueSearch" type="search" autocomplete="off" placeholder="Nama barang, nomor pesanan, atau nomor kasus"></label>
-    <div class="queue-filter-chips" role="group" aria-label="Saring berdasarkan status">${QUEUE_FILTERS.map(([key, label]) => {
+  const current = pricing && pricing.current;
+  const used = current ? Number(current.used || 0) : 0;
+  const limit = current ? Number(current.limit || 0) : 0;
+  const pct = limit ? Math.min(100, Math.max(0, used / limit * 100)) : 0;
+  const quota = current && limit ? `<div class="quota" role="img" aria-label="${esc(`${used} dari ${limit} pemeriksaan bulan ini terpakai`)}">
+    <div class="quota__bar"><span style="width:${pct}%"></span></div>
+    <span><b>${esc(String(used))} dari ${esc(String(limit))}</b> pemeriksaan bulan ini</span>
+  </div>` : '';
+  return `<div class="toolbar">
+    <div class="toolbar__top">
+      <div class="search queue-search"><label for="queueSearch">Cari kasus</label><div class="search__box">${I('search')}<input id="queueSearch" type="search" autocomplete="off" placeholder="Barang, pesanan, atau no. kasus"></div></div>
+      ${quota}
+    </div>
+    <div class="chips queue-filter-chips" role="group" aria-label="Filter status">${QUEUE_FILTERS.map(([key, label]) => {
       const n = count(key);
       return n || key === 'all' || key === active
-        ? `<button type="button" class="chip" data-status="${key}" aria-pressed="${String(key === active)}">${label}${n ? ` <span>${n}</span>` : ''}</button>`
+        ? `<button type="button" data-status="${key}" aria-pressed="${String(key === active)}">${label}${n ? ` <span>${n}</span>` : ''}</button>`
         : '';
     }).join('')}</div>
-    <p id="queueResultsSummary" class="sr" aria-live="polite"></p>
   </div>`;
 }
 
-function mountQueueFilters(ctx, app, cases) {
+function queueEmpty() {
+  return '<div class="queue-empty"><p>Tidak ada kasus yang cocok.</p><button type="button" id="queueClear">Hapus filter</button></div>';
+}
+
+function queueCards(groups, cases, active, pricing) {
+  const [lead, ...rest] = groups;
+  return `<section id="queueLead" class="queue-card queue-card--lead" aria-label="Daftar retur">
+    ${filterControls(cases, active, pricing)}
+    <p id="queueResultsSummary" class="summary" aria-live="polite"></p>
+    <div id="queueLeadBody">${groupBody(lead, 'queueLeadTitle')}</div>
+  </section><div id="queueOtherCards">${rest.map((group, i) => queueSection(group, i + 1)).join('')}</div>`;
+}
+
+function mountQueueFilters(ctx, app, cases, pricing) {
   const search = $('#queueSearch', app);
-  const results = $('#queueResults', app);
+  const leadBody = $('#queueLeadBody', app);
+  const otherCards = $('#queueOtherCards', app);
   const summary = $('#queueResultsSummary', app);
-  const chips = () => [...app.querySelectorAll('[data-status]')];
+  const chips = () => [...app.querySelectorAll('.queue-filter-chips [data-status]')];
   let status = normalizeQueueFilter(ctx.query.status);
   let timer = null;
 
   const draw = (query = search.value) => {
     const filtered = filterQueue(cases, query, status);
+    const groups = groupedCases(filtered);
     summary.textContent = `Menampilkan ${filtered.length} dari ${cases.length} kasus.`;
     chips().forEach(chip => chip.setAttribute('aria-pressed', String(chip.dataset.status === status)));
-    results.innerHTML = filtered.length
-      ? queueCards(groupedCases(filtered))
-      : stateBlock({ icon: 'search', title: 'Tidak ada kasus yang cocok.', actions: '<button class="btn" id="queueClear">Hapus filter</button>' });
-    const clear = $('#queueClear', results);
+    leadBody.innerHTML = groups.length ? groupBody(groups[0], 'queueLeadTitle') : queueEmpty();
+    otherCards.innerHTML = groups.slice(1).map((group, i) => queueSection(group, i + 1)).join('');
+    const clear = $('#queueClear', leadBody);
     if (clear) clear.addEventListener('click', () => {
       clearTimeout(timer);
       status = 'all';
@@ -121,6 +148,7 @@ function mountQueueFilters(ctx, app, cases) {
       draw('');
       search.focus();
     });
+    bindThumbFallback(app);
   };
 
   const updateHash = (query, replace) => {
@@ -166,15 +194,12 @@ export async function render(ctx, app) {
   if (!ctx.isCurrent()) return;
   ctx.netOk();
   setCases(cases);
-  const quotaLine = pricing && pricing.current
-    ? `<small class="queue-quota">${esc(String(pricing.current.used))} dari ${esc(String(pricing.current.limit))} pemeriksaan bulan ini terpakai</small>`
-    : '';
   app.classList.add('qpage');
   ctx.onCleanup(() => app.classList.remove('qpage'));
 
   if (!cases.length) {
     app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1>
-      <p>Belum ada retur. Retur baru dari marketplace akan muncul di sini.</p>${quotaLine}</div>
+      <p>Belum ada retur. Retur baru dari marketplace akan muncul di sini.</p></div>
       ${stateBlock({
         icon: 'inbox', title: 'Belum ada retur',
         text: 'Retur baru akan muncul di sini begitu pembeli mengajukannya, dan kamu juga dapat notifikasi di Telegram. Sambil menunggu, unggah video packing supaya buktinya siap kalau nanti dibutuhkan.',
@@ -205,9 +230,9 @@ export async function render(ctx, app) {
             : 'Semua retur sudah kamu jawab.';
 
   const active = normalizeQueueFilter(ctx.query.status);
-  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p>${quotaLine}</div>
-    ${filterControls(cases, active)}<div id="queueResults"></div>${installCard()}</div>`;
-  mountQueueFilters(ctx, app, cases);
+  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p></div>
+    <div id="queueResults">${queueCards(groupedCases(cases), cases, active, pricing)}</div>${installCard()}</div>`;
+  mountQueueFilters(ctx, app, cases, pricing);
   bindThumbFallback(app);
   bindInstall();
   watchChecking(ctx, app);
