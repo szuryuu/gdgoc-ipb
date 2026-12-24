@@ -23,17 +23,22 @@ UPDATE cases SET
     status             = CASE WHEN sqlc.arg(marketplace_status) = 'REQUESTED' THEN status ELSE sqlc.arg(status) END,
     outcome            = CASE WHEN sqlc.arg(marketplace_status) = 'REQUESTED' THEN outcome ELSE sqlc.narg(outcome)::jsonb END,
     evidence           = sqlc.arg(evidence),
+    marketplace_update_time = sqlc.arg(marketplace_update_time),
     synced_at          = sqlc.arg(synced_at)
 WHERE shop_id = sqlc.arg(shop_id) AND return_sn = sqlc.arg(return_sn);
+
+-- Status marketplace terakhir yang tersinkron per retur; sinkron melewati detail retur yang tidak berubah.
+-- name: ListCaseSyncState :many
+SELECT return_sn, marketplace_status, marketplace_update_time FROM cases WHERE shop_id = $1;
 
 -- name: InsertCase :exec
 INSERT INTO cases (shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price,
                    thumb_url, status, marketplace_status, deadline_at, outcome, buyer_masked, history, evidence,
-                   created_at, synced_at)
+                   created_at, synced_at, marketplace_update_time)
 VALUES (sqlc.arg(shop_id), sqlc.arg(id), sqlc.arg(seq), sqlc.arg(return_sn), sqlc.arg(order_sn), sqlc.arg(title),
         sqlc.arg(reason), sqlc.arg(reason_code), sqlc.arg(item_name), sqlc.arg(item_price), sqlc.narg(thumb_url),
         sqlc.arg(status), sqlc.arg(marketplace_status), sqlc.narg(deadline_at), sqlc.narg(outcome)::jsonb,
-        sqlc.arg(buyer_masked), sqlc.arg(history), sqlc.arg(evidence), sqlc.arg(created_at), sqlc.arg(synced_at));
+        sqlc.arg(buyer_masked), sqlc.arg(history), sqlc.arg(evidence), sqlc.arg(created_at), sqlc.arg(synced_at), sqlc.arg(marketplace_update_time));
 
 -- name: ListCases :many
 SELECT c.id, c.return_sn, c.order_sn, c.title, c.reason, c.item_name, c.item_price, c.thumb_url, c.status, c.deadline_at,

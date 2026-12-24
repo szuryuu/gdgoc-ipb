@@ -54,6 +54,7 @@ type Deps struct {
 	Now                func() time.Time // default time.Now
 	HTTP               *http.Client     // untuk mengambil thumb; default timeout 10 detik
 	Analyzer           *agent.Queue     // pekerja analisis kasus; kasus baru masuk antrean lewat Enqueue
+	Syncer             *casesync.Syncer // opsional: dibagi dengan penjadwal latar; default dibuat di New
 	Events             *events.Hub      // pembaruan langsung (SSE) per kasus
 	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
 	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
@@ -112,10 +113,13 @@ func New(d Deps) (http.Handler, error) {
 	if !bytes.Contains(raw, []byte(indexMeta)) {
 		return nil, errors.New("index.html tidak memuat " + indexMeta + "; mode API tidak bisa diatur")
 	}
+	if d.Syncer == nil {
+		d.Syncer = &casesync.Syncer{Pool: d.Pool, ReturnsFor: d.ReturnsFor, Now: d.Now}
+	}
 	s := &server{
 		Deps:   d,
 		auth:   &auth.Manager{Pool: d.Pool, Secret: []byte(d.SessionSecret), Secure: d.SecureCookies, Now: d.Now},
-		syncer: &casesync.Syncer{Pool: d.Pool, ReturnsFor: d.ReturnsFor, Now: d.Now},
+		syncer: d.Syncer,
 		index:  bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="clockwork-api" content="`+d.WebAPIMode+`">`), 1),
 	}
 
@@ -251,6 +255,7 @@ func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.Session)
 			s.serverError(w, "cari sesi", err)
 			return
 		}
+		s.syncer.Touch(sess.Shop.ID) // penjadwal latar hanya menyinkronkan toko yang sedang dipakai
 		h(w, r, sess)
 	})
 }

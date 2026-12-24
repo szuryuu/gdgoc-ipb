@@ -14,7 +14,7 @@ import (
 )
 
 const getCase = `-- name: GetCase :one
-SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence, quota_blocked, quota_blocked_month, demo_upload_day, demo_upload_reserved, demo_upload_gemini_started FROM cases WHERE shop_id = $1 AND id = $2
+SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence, quota_blocked, quota_blocked_month, demo_upload_day, demo_upload_reserved, demo_upload_gemini_started, marketplace_update_time FROM cases WHERE shop_id = $1 AND id = $2
 `
 
 type GetCaseParams struct {
@@ -57,6 +57,7 @@ func (q *Queries) GetCase(ctx context.Context, arg GetCaseParams) (Case, error) 
 		&i.DemoUploadDay,
 		&i.DemoUploadReserved,
 		&i.DemoUploadGeminiStarted,
+		&i.MarketplaceUpdateTime,
 	)
 	return i, err
 }
@@ -145,34 +146,35 @@ func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
 const insertCase = `-- name: InsertCase :exec
 INSERT INTO cases (shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price,
                    thumb_url, status, marketplace_status, deadline_at, outcome, buyer_masked, history, evidence,
-                   created_at, synced_at)
+                   created_at, synced_at, marketplace_update_time)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11,
         $12, $13, $14, $15::jsonb,
-        $16, $17, $18, $19, $20)
+        $16, $17, $18, $19, $20, $21)
 `
 
 type InsertCaseParams struct {
-	ShopID            string
-	ID                string
-	Seq               int32
-	ReturnSn          string
-	OrderSn           string
-	Title             string
-	Reason            string
-	ReasonCode        string
-	ItemName          string
-	ItemPrice         int64
-	ThumbUrl          pgtype.Text
-	Status            string
-	MarketplaceStatus string
-	DeadlineAt        *time.Time
-	Outcome           json.RawMessage
-	BuyerMasked       string
-	History           json.RawMessage
-	Evidence          json.RawMessage
-	CreatedAt         time.Time
-	SyncedAt          time.Time
+	ShopID                string
+	ID                    string
+	Seq                   int32
+	ReturnSn              string
+	OrderSn               string
+	Title                 string
+	Reason                string
+	ReasonCode            string
+	ItemName              string
+	ItemPrice             int64
+	ThumbUrl              pgtype.Text
+	Status                string
+	MarketplaceStatus     string
+	DeadlineAt            *time.Time
+	Outcome               json.RawMessage
+	BuyerMasked           string
+	History               json.RawMessage
+	Evidence              json.RawMessage
+	CreatedAt             time.Time
+	SyncedAt              time.Time
+	MarketplaceUpdateTime int64
 }
 
 func (q *Queries) InsertCase(ctx context.Context, arg InsertCaseParams) error {
@@ -197,8 +199,40 @@ func (q *Queries) InsertCase(ctx context.Context, arg InsertCaseParams) error {
 		arg.Evidence,
 		arg.CreatedAt,
 		arg.SyncedAt,
+		arg.MarketplaceUpdateTime,
 	)
 	return err
+}
+
+const listCaseSyncState = `-- name: ListCaseSyncState :many
+SELECT return_sn, marketplace_status, marketplace_update_time FROM cases WHERE shop_id = $1
+`
+
+type ListCaseSyncStateRow struct {
+	ReturnSn              string
+	MarketplaceStatus     string
+	MarketplaceUpdateTime int64
+}
+
+// Status marketplace terakhir yang tersinkron per retur; sinkron melewati detail retur yang tidak berubah.
+func (q *Queries) ListCaseSyncState(ctx context.Context, shopID string) ([]ListCaseSyncStateRow, error) {
+	rows, err := q.db.Query(ctx, listCaseSyncState, shopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCaseSyncStateRow
+	for rows.Next() {
+		var i ListCaseSyncStateRow
+		if err := rows.Scan(&i.ReturnSn, &i.MarketplaceStatus, &i.MarketplaceUpdateTime); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCases = `-- name: ListCases :many
@@ -312,27 +346,29 @@ UPDATE cases SET
     status             = CASE WHEN $10 = 'REQUESTED' THEN status ELSE $11 END,
     outcome            = CASE WHEN $10 = 'REQUESTED' THEN outcome ELSE $12::jsonb END,
     evidence           = $13,
-    synced_at          = $14
-WHERE shop_id = $15 AND return_sn = $16
+    marketplace_update_time = $14,
+    synced_at          = $15
+WHERE shop_id = $16 AND return_sn = $17
 `
 
 type UpdateCaseFromSyncParams struct {
-	OrderSn           string
-	Title             string
-	Reason            string
-	ReasonCode        string
-	ItemName          string
-	ItemPrice         int64
-	ThumbUrl          pgtype.Text
-	BuyerMasked       string
-	DeadlineAt        *time.Time
-	MarketplaceStatus string
-	Status            string
-	Outcome           json.RawMessage
-	Evidence          json.RawMessage
-	SyncedAt          time.Time
-	ShopID            string
-	ReturnSn          string
+	OrderSn               string
+	Title                 string
+	Reason                string
+	ReasonCode            string
+	ItemName              string
+	ItemPrice             int64
+	ThumbUrl              pgtype.Text
+	BuyerMasked           string
+	DeadlineAt            *time.Time
+	MarketplaceStatus     string
+	Status                string
+	Outcome               json.RawMessage
+	Evidence              json.RawMessage
+	MarketplaceUpdateTime int64
+	SyncedAt              time.Time
+	ShopID                string
+	ReturnSn              string
 }
 
 // Status dari marketplace REQUESTED tidak menimpa status/outcome hasil pemeriksaan aplikasi.
@@ -351,6 +387,7 @@ func (q *Queries) UpdateCaseFromSync(ctx context.Context, arg UpdateCaseFromSync
 		arg.Status,
 		arg.Outcome,
 		arg.Evidence,
+		arg.MarketplaceUpdateTime,
 		arg.SyncedAt,
 		arg.ShopID,
 		arg.ReturnSn,

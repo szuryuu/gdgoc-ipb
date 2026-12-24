@@ -14,12 +14,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"google.golang.org/genai"
 
 	"clockwork/internal/app/agent"
+	"clockwork/internal/app/casesync"
 	"clockwork/internal/app/events"
 	"clockwork/internal/app/httpapi"
 	"clockwork/internal/app/marketplace"
@@ -120,12 +122,17 @@ func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
 		Sleep:       func(time.Duration) {},
 		AnalyzeOnly: map[string]bool{},
 	})
+	slowReturnsFor := func(shopID string) returns.Client {
+		return returns.NewMockClient(slow.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+	}
+	var skew atomic.Int64 // detik; memajukan jam sinkron supaya batas 30 dtk antrean tidak melewati sinkron lambat
 	h, err := httpapi.New(httpapi.Deps{
-		Static: web.FS,
-		Pool:   pool,
-		ReturnsFor: func(shopID string) returns.Client {
-			return returns.NewMockClient(slow.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
-		},
+		Static:     web.FS,
+		Pool:       pool,
+		ReturnsFor: slowReturnsFor,
+		Syncer: &casesync.Syncer{Pool: pool, ReturnsFor: slowReturnsFor, Now: func() time.Time {
+			return time.Now().Add(time.Duration(skew.Load()) * time.Second)
+		}},
 		MarketplaceBaseURL: m.URL,
 		MarketplaceShopID:  "2000001",
 		WebAPIMode:         "http",
@@ -186,6 +193,7 @@ func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
 	_ = stream.Body.Close()
 
 	// Batalkan juga request baca antrean di tengah sinkron (mock lambat menahan handler).
+	skew.Add(31)
 	reqCtx, cancelReq := context.WithCancel(context.Background())
 	cancReq, _ := http.NewRequestWithContext(reqCtx, "GET", srv.URL+"/api/cases", nil)
 	for _, c := range cookies {

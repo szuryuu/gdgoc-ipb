@@ -108,6 +108,7 @@ type Case struct {
 	DemoUploadDay           pgtype.Date
 	DemoUploadReserved      bool
 	DemoUploadGeminiStarted bool
+	MarketplaceUpdateTime   int64
 }
 
 type CaseStep struct {
