@@ -229,6 +229,11 @@ func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseI
 		ctx = persist
 		q = store.New(a.Pool)
 	}
+	// Release before terminal writes so a database error in trace/case persistence
+	// cannot leave a monthly reservation stuck after any terminal failure path.
+	if _, err := q.ReleaseMonthlyCheck(ctx, store.ReleaseMonthlyCheckParams{ShopID: shopID, CaseID: caseID}); err != nil {
+		a.log().Warn("lepaskan kuota pemeriksaan gagal", "case", caseID, "err", err)
+	}
 	r := a.newRunner(ctx, shopID, caseID, 1)
 	step := TraceStep{Round: 1, Stage: 1, Step: 1, Kind: "analyze", Status: "failed",
 		Label: "Pemeriksaan berhenti", Result: sp(msg)}
@@ -241,7 +246,6 @@ func (a *Analyzer) failCase(ctx context.Context, q *store.Queries, shopID, caseI
 		Analysis: json.RawMessage("null"), CheckError: pgtext(msg),
 	})
 	_ = q.FailRun(ctx, store.FailRunParams{ShopID: shopID, CaseID: caseID, Error: pgtext(msg)})
-	_, _ = q.ReleaseMonthlyCheck(ctx, store.ReleaseMonthlyCheckParams{ShopID: shopID, CaseID: caseID})
 	r.publish(events.Event{Type: "failed", Data: map[string]any{"index": 1, "message": msg}})
 	a.log().Warn("pemeriksaan gagal", "case", caseID, "pesan", msg)
 }

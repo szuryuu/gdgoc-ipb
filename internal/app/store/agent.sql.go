@@ -138,7 +138,7 @@ func (q *Queries) DelayRun(ctx context.Context, arg DelayRunParams) error {
 }
 
 const delayRunAtAttempt = `-- name: DelayRunAtAttempt :exec
-UPDATE agent_runs SET status = 'queued', attempt = $3, next_at = $4, error = $5
+UPDATE agent_runs SET status = 'delayed', attempt = $3, next_at = $4, error = $5
 WHERE shop_id = $1 AND case_id = $2
 `
 

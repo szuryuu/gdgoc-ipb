@@ -35,14 +35,15 @@ func TestVideoObservationUsesMediumResolutionAndPerCallTimeouts(t *testing.T) {
 	if len(fm.configs) < 1 || fm.configs[0].MediaResolution != genai.MediaResolutionMedium {
 		t.Fatalf("media resolution observasi video = %#v, mau MEDIUM", fm.configs[0].MediaResolution)
 	}
-	if len(fm.timeouts) != 3 {
-		t.Fatalf("timeout tercatat %d, mau 3: %v", len(fm.timeouts), fm.timeouts)
+	if len(fm.timeouts) < 3 {
+		t.Fatalf("timeout tercatat %d, mau minimal 3: %v", len(fm.timeouts), fm.timeouts)
 	}
 	if fm.timeouts[0] < 170*time.Second || fm.timeouts[0] > 180*time.Second {
 		t.Fatalf("timeout observe_video %.1fs, mau 180s", fm.timeouts[0].Seconds())
 	}
-	if fm.timeouts[2] < 80*time.Second || fm.timeouts[2] > 90*time.Second {
-		t.Fatalf("timeout explain %.1fs, mau 90s", fm.timeouts[2].Seconds())
+	last := fm.timeouts[len(fm.timeouts)-1]
+	if last < 80*time.Second || last > 90*time.Second {
+		t.Fatalf("timeout explain %.1fs, mau 90s", last.Seconds())
 	}
 }
 
@@ -68,6 +69,7 @@ func TestVideo504SchedulesBusyRetryWithoutConsumingAnotherQuota(t *testing.T) {
 	if _, err := h.pool.Exec(context.Background(), "UPDATE agent_runs SET next_at = now() WHERE shop_id = $1 AND case_id = $2", h.shop, "R-01"); err != nil {
 		t.Fatal(err)
 	}
+	h.q.Enqueue(context.Background(), h.shop)
 	if !h.q.claimAndRun(context.Background()) {
 		t.Fatal("retry 504 tidak diklaim")
 	}

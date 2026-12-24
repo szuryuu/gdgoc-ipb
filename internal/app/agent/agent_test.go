@@ -926,7 +926,7 @@ func TestTemporary429SchedulesMinuteRetry(t *testing.T) {
 		t.Fatal("job tidak diklaim")
 	}
 	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if err != nil || run.CheckState != "waiting_model" || run.Status != "queued" || run.NextAt == nil {
+	if err != nil || run.CheckState != "waiting_model" || run.Status != "delayed" || run.NextAt == nil {
 		t.Fatalf("state retry menit = status=%s state=%s next=%v err=%v", run.Status, run.CheckState, run.NextAt, err)
 	}
 }
@@ -989,6 +989,26 @@ func TestStartupMarksInterruptedRunFailed(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("kasus sesudah startup = %s, mau check_failed", h.getCase("R-01").Status)
+}
+
+func TestWatchdogReleasesMonthlyCheck(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	ctx := context.Background()
+	if _, err := store.New(h.pool).ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{ShopID: h.shop, CaseID: "R-01", MaxChecks: 10}); err != nil {
+		t.Fatal(err)
+	}
+	h.q.Enqueue(ctx, h.shop)
+	if _, err := store.New(h.pool).ClaimRun(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.q.RecoverStuck(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(ctx, h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("watchdog meninggalkan kuota: used=%d err=%v", usage.Used, err)
+	}
 }
 
 func TestToolRoundLimit(t *testing.T) {
@@ -1325,8 +1345,7 @@ func TestEleventhFreePlanCaseIsBlockedBeforeModel(t *testing.T) {
 	}
 }
 
-// 429/RESOURCE_EXHAUSTED: percobaan ulang dengan backoff (maksimal 3), lalu kasus tetap checking,
-// langkah netral, dan dijadwalkan ulang; percobaan berikutnya boleh berhasil.
+// 429/RESOURCE_EXHAUSTED: satu retry cepat lalu job dijadwalkan ulang; percobaan berikutnya boleh berhasil.
 func TestQuotaBackoffThenRetry(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
@@ -1336,17 +1355,17 @@ func TestQuotaBackoffThenRetry(t *testing.T) {
 	}
 	h.run()
 
-	// 1 percobaan + 3 ulangan, lalu ErrQuotaExhausted.
-	if fm.calls() != MaxQuotaRetries+1 {
-		t.Fatalf("panggilan %d, mau %d", fm.calls(), MaxQuotaRetries+1)
+	// Satu percobaan awal + satu retry cepat; retry berikutnya dilakukan oleh queue.
+	if fm.calls() != 2 {
+		t.Fatalf("panggilan %d, mau 2", fm.calls())
 	}
 	c := h.getCase("R-01")
 	if c.Status != "checking" {
 		t.Fatalf("status %s, mau tetap checking (bukan merah)", c.Status)
 	}
 	run, _ := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if run.Status != "queued" || run.NextAt == nil || run.Attempt != 1 {
-		t.Fatalf("run %s next_at=%v attempt=%d, mau queued dengan jadwal ulang (next_at terisi, percobaan naik)", run.Status, run.NextAt, run.Attempt)
+	if run.Status != "delayed" || run.NextAt == nil || run.Attempt != 2 {
+		t.Fatalf("run %s next_at=%v attempt=%d, mau delayed dengan dua percobaan retry tercatat", run.Status, run.NextAt, run.Attempt)
 	}
 	delayed := false
 	for _, s := range h.trace("R-01") {
@@ -1371,6 +1390,7 @@ func TestQuotaBackoffThenRetry(t *testing.T) {
 	if _, err := h.pool.Exec(context.Background(), `UPDATE agent_runs SET next_at = now() WHERE shop_id = 'shop_uji' AND case_id = 'R-01'`); err != nil {
 		t.Fatal(err)
 	}
+	h.q.Enqueue(context.Background(), h.shop)
 	h.q.claimAndRun(context.Background())
 	if got := h.getCase("R-01").Status; got != "needs_decision" {
 		t.Fatalf("setelah jadwal ulang status %s, mau needs_decision", got)
@@ -1609,8 +1629,8 @@ func TestVideo503ExhaustionStaysCheckingAndRequeues(t *testing.T) {
 		t.Fatalf("status %s, mau tetap checking", got)
 	}
 	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if err != nil || run.Status != "queued" || run.NextAt == nil {
-		t.Fatalf("run = %#v, err=%v; mau queued dengan jadwal ulang", run, err)
+	if err != nil || run.Status != "delayed" || run.NextAt == nil {
+		t.Fatalf("run = %#v, err=%v; mau delayed dengan jadwal ulang", run, err)
 	}
 	found := false
 	for _, s := range h.trace("R-01") {

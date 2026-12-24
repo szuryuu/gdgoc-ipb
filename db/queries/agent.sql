@@ -49,7 +49,7 @@ UPDATE agent_runs SET status = 'queued', attempt = attempt + 1, next_at = $3, er
 WHERE shop_id = $1 AND case_id = $2;
 
 -- name: DelayRunAtAttempt :exec
-UPDATE agent_runs SET status = 'queued', attempt = $3, next_at = $4, error = $5
+UPDATE agent_runs SET status = 'delayed', attempt = $3, next_at = $4, error = $5
 WHERE shop_id = $1 AND case_id = $2;
 
 -- name: BlockRunForQuota :exec
