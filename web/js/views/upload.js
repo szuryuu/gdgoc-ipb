@@ -10,6 +10,8 @@ export async function render(ctx, app) {
   let activeIndex = -1;
   let searchTimer = null;
   let requestNo = 0;
+  let duration = null;
+  let durationRequest = 0;
   const order0 = String(ctx.query.order || '').trim().toUpperCase();
 
   app.innerHTML = `<div class="up"><h1>Unggah video packing</h1>
@@ -26,8 +28,11 @@ export async function render(ctx, app) {
         <div id="orderState" aria-live="polite"></div>
       </div>
       <div class="fld"><span id="fileLbl">Video packing</span>
-        <label class="drop" for="file" id="drop">${I('video')}<b id="fname">Pilih atau rekam video</b><span>MP4 atau MOV, maksimal 100 MB</span>
-          <input type="file" accept="video/mp4,video/quicktime" capture="environment" id="file" aria-labelledby="fileLbl" aria-describedby="fileMsg"></label>
+        <div class="drop-wrap">
+          <label class="drop" for="file" id="drop"><span class="drop-icon">${I('video')}</span><b id="fname">Pilih atau rekam video</b><span class="drop-meta" id="dropMeta">MP4 atau MOV, maksimal 100 MB</span>
+            <input type="file" accept="video/mp4,video/quicktime" capture="environment" id="file" aria-labelledby="fileLbl" aria-describedby="fileMsg"></label>
+          <button type="button" class="linkbtn drop-change" id="dropChange" hidden>Ganti</button>
+        </div>
         <small id="fileMsg" class="fmsg"></small>
         ${ctx.api.dev ? '<button type="button" class="linkbtn" id="devFile">Pakai video contoh (simulasi)</button>' : ''}
       </div>
@@ -36,7 +41,7 @@ export async function render(ctx, app) {
     </form>
     <div id="res" aria-live="polite"></div></div>`;
 
-  const ord = $('#ord'), orderList = $('#orderList'), fileIn = $('#file'), drop = $('#drop'), save = $('#save');
+  const ord = $('#ord'), orderList = $('#orderList'), fileIn = $('#file'), drop = $('#drop'), dropChange = $('#dropChange'), save = $('#save');
 
   function setMsg(id, text) {
     const el = $('#' + id);
@@ -136,14 +141,48 @@ export async function render(ctx, app) {
     searchTimer = setTimeout(() => searchOrders(ord.value.trim()), 150);
   }
 
+  function formatDuration(seconds) {
+    const total = Math.max(1, Math.round(seconds));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  }
+
+  function renderDrop() {
+    const valid = !!file && !$('#fileMsg').textContent;
+    $('#fname').textContent = valid ? 'Video dipilih' : 'Pilih atau rekam video';
+    $('#dropMeta').textContent = valid ? (duration ? `Durasi ${formatDuration(duration)}` : 'Durasi belum terbaca') : 'MP4 atau MOV, maksimal 100 MB';
+    drop.classList.toggle('has', valid);
+    dropChange.hidden = !valid;
+  }
+
+  function readDuration(f) {
+    const request = ++durationRequest;
+    const video = document.createElement('video');
+    const url = URL.createObjectURL(f);
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      if (request !== durationRequest || file !== f) { URL.revokeObjectURL(url); return; }
+      duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+      URL.revokeObjectURL(url);
+      renderDrop();
+    };
+    video.onerror = () => { URL.revokeObjectURL(url); if (request === durationRequest) renderDrop(); };
+    video.src = url;
+  }
+
   function pick(f) {
     file = f || null;
-    $('#fname').textContent = file ? file.name : 'Pilih atau rekam video';
-    drop.classList.toggle('has', !!file);
-    if (!file) return;
+    duration = null;
+    ++durationRequest;
+    if (!file) {
+      setMsg('fileMsg', '');
+      renderDrop();
+      return;
+    }
     if (!TYPES.includes(file.type)) setMsg('fileMsg', 'Format video harus MP4 atau MOV.');
     else if (file.size > MAX) setMsg('fileMsg', `Ukuran video ${(file.size / 1048576).toFixed(0)} MB. Maksimal 100 MB, coba rekam lebih pendek.`);
     else setMsg('fileMsg', '');
+    renderDrop();
+    if (!$('#fileMsg').textContent) readDuration(file);
   }
 
   fileIn.addEventListener('change', e => pick(e.target.files[0]));
@@ -185,6 +224,7 @@ export async function render(ctx, app) {
   document.addEventListener('click', onDocumentClick);
   ctx.onCleanup(() => { clearTimeout(searchTimer); document.removeEventListener('click', onDocumentClick); });
 
+  dropChange.addEventListener('click', () => { fileIn.value = ''; fileIn.click(); });
   const devFile = $('#devFile');
   if (devFile) devFile.addEventListener('click', () => pick(new File([new Uint8Array(2048)], 'packing-contoh.mp4', { type: 'video/mp4' })));
 
