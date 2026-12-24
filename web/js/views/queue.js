@@ -1,4 +1,4 @@
-import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, toast } from '../ui.js';
+import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, toast, brandTape } from '../ui.js';
 import { setCases, store } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
@@ -69,8 +69,7 @@ function row(c) {
 
 // Pita kraft + satu lakban hitam-kuning (tanpa animasi; isi sama dengan contoh).
 function band() {
-  const pair = `<span class="b">${PRODUCT_NAME}</span><span class="l">cek dulu, baru jawab retur</span>`;
-  return `<div class="band" aria-hidden="true"><div class="band__tape"><div class="band__text">${pair.repeat(5)}</div></div></div>`;
+  return `<div class="band" aria-hidden="true">${brandTape('band__tape', 5)}</div>`;
 }
 
 function groupedCases(cases) {

@@ -169,11 +169,10 @@ body[data-layout=auth] .wrap,body[data-layout=focus] .wrap{max-width:none;paddin
 /* Halaman yang memakai .content di bawah (antrean, kasus, riwayat): lebar = --wrap-w, padding = --wrap-px, sama dengan header. */
 main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;padding:0}
 .band{position:absolute;left:0;right:0;top:0;height:300px;background-color:var(--surface-kraft);background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.035) 0 2px,transparent 2px 7px);overflow:hidden}
+.brand-tape__run{flex:none;width:max-content;display:flex;white-space:nowrap;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.brand-tape__run>span{flex:none;padding:0 34px}
 .band__tape{position:absolute;left:-100px;right:-100px;top:150px;height:84px;transform:rotate(-3deg);background:var(--ink);overflow:hidden;display:flex;align-items:center}
-.band__text{flex:none;width:max-content;display:flex;white-space:nowrap;font-size:26px;color:var(--yel)}
-.band__text>span{flex:none;padding:0 34px}
-.band__text .b{font-weight:800}
-.band__text .l{font-weight:500}
+.band__tape .brand-tape__run{font-size:26px;color:var(--yel)}
 .content{position:relative;max-width:var(--wrap-w);margin:0 auto;padding:40px var(--wrap-px) 64px;display:flex;flex-direction:column;gap:24px}
 .intro{display:flex;flex-direction:column;gap:6px;max-width:560px}
 .intro h1{margin:0;font-size:32px;line-height:1.15;letter-spacing:-0.02em;font-weight:700}
@@ -227,8 +226,8 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 @media(max-width:759px){
   .band{height:250px}
   .band__tape{left:-60px;right:-60px;top:120px;height:52px;transform:rotate(-4deg)}
-  .band__text{font-size:17px}
-  .band__text>span{padding:0 18px}
+  .band__tape .brand-tape__run{font-size:17px}
+  .band__tape .brand-tape__run>span{padding:0 18px}
   .content{padding:24px 16px 32px;gap:6px}
   .intro h1{font-size:26px}
   .intro p{font-size:14px;max-width:320px}
@@ -603,11 +602,9 @@ body[data-layout=auth] .foot-sim{display:none}
 .tape{position:absolute;left:-200px;right:-200px;height:76px;overflow:hidden;display:flex;align-items:center}
 .tape--dark{top:250px;transform:rotate(-7deg);background:var(--ink);color:var(--yel)}
 .tape--light{top:430px;transform:rotate(5deg);background:rgba(255,255,255,.82);color:var(--blueT)}
-.tape__run{display:flex;flex:none;width:max-content;white-space:nowrap;font-size:22px;letter-spacing:-0.01em;will-change:transform;animation:login-tape-run 40s linear infinite}
-.tape--light .tape__run{animation-duration:55s;animation-direction:reverse}
-.tape__run>span{flex:none;padding:0 28px}
-.tape__run .brand{font-weight:800}
-.tape__run .line{font-weight:500}
+.tape .brand-tape__run{font-size:22px;will-change:transform;animation:login-tape-run 40s linear infinite}
+.tape--light .brand-tape__run{animation-duration:55s;animation-direction:reverse}
+.tape .brand-tape__run>span{padding:0 28px}
 @keyframes login-tape-run{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 .wordmark{position:absolute;left:56px;top:56px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:var(--ink)}
 .wordmark svg{width:28px;height:28px;flex:none}
@@ -616,7 +613,7 @@ body[data-layout=auth] .foot-sim{display:none}
 .pause .icon-play{display:none}
 .is-paused .pause .icon-pause{display:none}
 .is-paused .pause .icon-play{display:block}
-.is-paused .tape__run,.is-hidden .tape__run{animation-play-state:paused}
+.is-paused .brand-tape__run,.is-hidden .brand-tape__run{animation-play-state:paused}
 
 /* panel masuk (kanan) */
 .auth{flex:0 0 520px;background:var(--surf);padding:56px 72px;display:flex;flex-direction:column;justify-content:space-between}
@@ -641,8 +638,8 @@ body[data-layout=auth] .foot-sim{display:none}
   .kraft{flex:0 0 260px}
   .tape--light{display:none}
   .tape--dark{top:142px;height:56px;left:-120px;right:-120px;transform:rotate(-6deg)}
-  .tape--dark .tape__run{font-size:17px;animation-duration:60s}
-  .tape__run>span{padding:0 20px}
+  .tape--dark .brand-tape__run{font-size:17px;animation-duration:60s}
+  .tape .brand-tape__run>span{padding:0 20px}
   .wordmark{left:24px;top:24px;gap:8px;font-size:16px}
   .wordmark svg{width:24px;height:24px}
   .pause{right:16px;top:14px;bottom:auto}
@@ -663,7 +660,7 @@ body[data-layout=auth] .foot-sim{display:none}
 
 /* kurangi gerak */
 @media(prefers-reduced-motion:reduce){
-  .tape__run{animation:none}
+  .brand-tape__run{animation:none}
   .pause{display:none}
 }
 
@@ -751,9 +748,8 @@ body.modal-open{overflow:hidden}
 .pricing-page{position:relative}
 .pricing-band{position:absolute;left:0;right:0;top:0;height:330px;overflow:hidden;background-color:var(--surface-kraft);background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.035) 0 2px,transparent 2px 7px)}
 .pricing-band__tape{position:absolute;left:-100px;right:-100px;top:210px;height:72px;transform:rotate(-3deg);background:var(--ink);overflow:hidden;display:flex;align-items:center}
-.pricing-band__text{flex:none;width:max-content;display:flex;white-space:nowrap;font-size:var(--text-lg);color:var(--yel)}
-.pricing-band__text>span{flex:none;padding:0 var(--space-8)}
-.pricing-band__text .b{font-weight:800}.pricing-band__text .l{font-weight:500}
+.pricing-band__tape .brand-tape__run{font-size:var(--text-lg);color:var(--yel)}
+.pricing-band__tape .brand-tape__run>span{padding:0 var(--space-8)}
 .pricing-content{position:relative;padding-top:var(--space-8);padding-bottom:64px;display:flex;flex-direction:column;gap:var(--space-6)}
 .pricing-intro{max-width:760px;display:flex;flex-direction:column;gap:var(--space-2)}
 .pricing-intro h1{margin:0;font-size:var(--text-2xl);line-height:1.12;letter-spacing:-.025em;font-weight:700}
@@ -777,7 +773,7 @@ body.modal-open{overflow:hidden}
 .pricing-login-link{font-size:var(--text-sm);color:var(--blueT);font-weight:600;text-decoration:underline;text-underline-offset:3px;align-self:flex-start}
 .queue-quota{display:block;font-size:var(--text-xs);color:var(--n800);font-weight:600;margin-top:var(--space-1)}
 @media(max-width:1023px){.pricing-plans{grid-template-columns:minmax(0,1fr);max-width:520px}.pricing-why{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:759px){.pricing-topbar .pricing-wrap{height:56px;padding-left:16px;padding-right:16px}.pricing-topbar .brand{font-size:16px}.pricing-topbar .brand svg{width:24px;height:24px}.pricing-content{padding-top:var(--space-6);padding-bottom:var(--space-8);gap:var(--space-4)}.pricing-band{height:270px}.pricing-band__tape{top:170px;height:52px;left:-60px;right:-60px;transform:rotate(-4deg)}.pricing-band__text{font-size:var(--text-sm)}.pricing-band__text>span{padding:0 var(--space-4)}.pricing-intro h1{font-size:var(--text-xl)}.pricing-intro p{font-size:var(--text-sm)}.pricing-plans{margin-top:64px}.pricing-plan{padding:var(--space-4)}.pricing-plan--pick{padding:calc(var(--space-4) - 2px)}.pricing-bar{grid-template-columns:minmax(0,1fr);gap:var(--space-1)}}
+@media(max-width:759px){.pricing-topbar .pricing-wrap{height:56px;padding-left:16px;padding-right:16px}.pricing-topbar .brand{font-size:16px}.pricing-topbar .brand svg{width:24px;height:24px}.pricing-content{padding-top:var(--space-6);padding-bottom:var(--space-8);gap:var(--space-4)}.pricing-band{height:270px}.pricing-band__tape{top:170px;height:52px;left:-60px;right:-60px;transform:rotate(-4deg)}.pricing-band__tape .brand-tape__run{font-size:var(--text-sm)}.pricing-band__tape .brand-tape__run>span{padding:0 var(--space-4)}.pricing-intro h1{font-size:var(--text-xl)}.pricing-intro p{font-size:var(--text-sm)}.pricing-plans{margin-top:64px}.pricing-plan{padding:var(--space-4)}.pricing-plan--pick{padding:calc(var(--space-4) - 2px)}.pricing-bar{grid-template-columns:minmax(0,1fr);gap:var(--space-1)}}
 
 /* ---------- halaman tidak ditemukan ---------- */
 main.not-found-host{position:relative;display:block;max-width:none;padding:0}
@@ -786,8 +782,8 @@ main.not-found-host{position:relative;display:block;max-width:none;padding:0}
 .not-found-page{position:relative;min-height:calc(100vh - var(--hdr-h) - var(--net-h, 0px));min-height:calc(100dvh - var(--hdr-h) - var(--net-h, 0px));overflow:hidden}
 .not-found-page .band{height:300px}
 .not-found-page .band__tape{top:190px;height:72px}
-.not-found-page .band__text{font-size:22px}
-.not-found-page .band__text>span{padding:0 30px}
+.not-found-page .band__tape .brand-tape__run{font-size:22px}
+.not-found-page .band__tape .brand-tape__run>span{padding:0 30px}
 .not-found-content{position:relative;max-width:var(--wrap-w);margin:0 auto;padding:72px var(--wrap-px) 24px;display:flex;justify-content:center}
 .not-found-slip{position:relative;width:100%;max-width:560px;background:var(--surf);border:1px solid var(--line);border-radius:var(--radius-sm);padding:28px 28px 24px;box-shadow:0 1px 0 var(--line)}
 .not-found-slip__tape{position:absolute;top:-14px;left:50%;width:140px;height:28px;transform:translateX(-50%) rotate(-2deg);background:var(--yel);opacity:.55}
@@ -809,8 +805,8 @@ main.not-found-host{position:relative;display:block;max-width:none;padding:0}
   .not-found-page{min-height:calc(100vh - var(--hdr-h) - var(--net-h, 0px))}
   .not-found-page .band{height:240px}
   .not-found-page .band__tape{top:150px;height:52px;left:-60px;right:-60px;transform:rotate(-4deg)}
-  .not-found-page .band__text{font-size:17px}
-  .not-found-page .band__text>span{padding:0 18px}
+  .not-found-page .band__tape .brand-tape__run{font-size:17px}
+  .not-found-page .band__tape .brand-tape__run>span{padding:0 18px}
   .not-found-content{padding:48px 16px 40px}
   .not-found-slip{padding:24px 18px 20px}
   .not-found-stamp{position:static;display:inline-block;margin-top:16px;font-size:14px;transform:rotate(-4deg)}

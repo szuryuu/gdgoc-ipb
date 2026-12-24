@@ -1,4 +1,4 @@
-import { $, esc, I, rp, loadError, toast } from '../ui.js';
+import { $, esc, I, rp, loadError, toast, brandTape } from '../ui.js';
 import { brand } from '../ui.js';
 import { setSession } from '../store.js';
 
@@ -52,7 +52,7 @@ export async function render(ctx, app) {
   const tokoShare = toko.price && tumbuh.price ? Math.round(toko.price / tumbuh.price * 100) : 0;
   const priceText = `Contoh dari toko contoh: lampu meja ${rp(tumbuh.price)} yang terlihat utuh di video packing, tapi pembeli bilang retak. Kalau retur itu diterima tanpa dicek, rugimu sama dengan tiga bulan paket Toko.`;
 
-  app.innerHTML = `${publicTop}<div class="pricing-page"><div class="pricing-band" aria-hidden="true"><div class="pricing-band__tape"><div class="pricing-band__text"><span class="b">Clockwork</span><span class="l">cek dulu, baru jawab retur</span><span class="b">Clockwork</span><span class="l">cek dulu, baru jawab retur</span><span class="b">Clockwork</span><span class="l">cek dulu, baru jawab retur</span></div></div></div>
+  app.innerHTML = `${publicTop}<div class="pricing-page"><div class="pricing-band" aria-hidden="true">${brandTape('pricing-band__tape', 3)}</div>
     <main class="pricing-wrap pricing-content">
       <div class="pricing-intro"><h1>Bayar sesuai jumlah retur yang kamu cek.</h1><p>Mulai gratis. Naik paket kalau retur di tokomu bertambah.</p>${usage}</div>
       <section class="pricing-plans" aria-label="Paket">${plansHTML}</section>

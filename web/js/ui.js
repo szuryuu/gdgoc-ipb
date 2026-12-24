@@ -70,6 +70,12 @@ export const I = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" ari
 
 // Logo jam (wordmark), sama persis dengan web/icon.svg dan example/antrean-example.html.
 export const CLOCK = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1C1B18"/><circle cx="16" cy="16" r="9" fill="none" stroke="#FFFFFF" stroke-width="2.2"/><path d="M16 10v6l4 2.5" fill="none" stroke="#FBBC04" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const TAPE_TAGLINE = 'cek dulu, baru jawab retur';
+export const brandTape = (className, repeats = 5, animated = false) => {
+  const pair = `<span class="brand-tape__brand">${PRODUCT_NAME}</span><span class="brand-tape__line">${TAPE_TAGLINE}</span>`;
+  const text = animated ? pair.repeat(repeats) + pair.repeat(repeats) : pair.repeat(repeats);
+  return `<div class="brand-tape ${className}" aria-hidden="true"><div class="brand-tape__run">${text}</div></div>`;
+};
 export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" aria-label="${PRODUCT_NAME}, ke antrean retur">${CLOCK}<b>${PRODUCT_NAME}</b></a>`;
 
 // Maskot dekoratif (web/assets/mascot/). name: "left" | "right"; size = lebar & tinggi tampil dalam px.
