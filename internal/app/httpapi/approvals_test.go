@@ -175,6 +175,25 @@ func TestApprovalWaitsForSuccessfulAnalysis(t *testing.T) {
 	}
 }
 
+func TestLowConfidenceHasNoPreparedSuggestionButAllowsExplicitChoice(t *testing.T) {
+	e := newApprovalEnv(t)
+	cookies := e.login(t)
+	caseID := caseIDFromList(t, e, cookies)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE cases SET suggestion = NULL,
+		analysis = '{"verdict":{"title":"Tawarkan refund sebagian","text":"Bukti belum cukup.","confidence":"low"},"options":[{"key":"accept","title":"Terima retur","loss":89000},{"key":"partial","title":"Tawarkan refund sebagian","loss":26700}],"findings":[]}'`); err != nil {
+		t.Fatal(err)
+	}
+	detail := decode(t, e.do("GET", "/api/cases/"+caseID, cookies, false))
+	if detail["suggestion"] != nil {
+		t.Fatalf("saran keyakinan rendah = %v, mau null", detail["suggestion"])
+	}
+	list := decode(t, e.do("GET", "/api/cases", cookies, false))["cases"].([]any)
+	if got := list[0].(map[string]any)["suggestion"]; got != nil {
+		t.Fatalf("saran di antrean = %v, mau null", got)
+	}
+	createApproval(t, e, cookies, caseID, "accept", nil)
+}
+
 func TestCreateAndApproveAccept(t *testing.T) {
 	e := newApprovalEnv(t)
 	cookies := e.login(t)

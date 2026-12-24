@@ -448,6 +448,9 @@ func normalizeLabel(s string) string {
 
 // suggestionFromDecision menyusun suggestion CaseSummary dari keputusan dan kalimat pertama penjelasan.
 func suggestionFromDecision(dec rules.Decision, verdictText string) json.RawMessage {
+	if dec.Confidence == "low" {
+		return json.RawMessage("null")
+	}
 	reason := verdictText
 	if i := strings.IndexAny(reason, ".!?"); i > 0 {
 		reason = reason[:i]

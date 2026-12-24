@@ -378,6 +378,19 @@ func runPackingScenario(t *testing.T, video *fakeVideo, script func(int) *genai.
 	return c, fm
 }
 
+func analysisOption(t *testing.T, c store.Case) string {
+	t.Helper()
+	var analysis struct {
+		Verdict struct {
+			Option string `json:"option"`
+		} `json:"verdict"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	return analysis.Verdict.Option
+}
+
 func packingDecision(t *testing.T, c store.Case) (string, string, string, bool) {
 	t.Helper()
 	var analysis struct {
@@ -424,6 +437,15 @@ func TestMissingRequiredEvidenceIncludesEveryBuyerVideoAndPacking(t *testing.T) 
 	missing := missingRequiredEvidence(d)
 	if len(missing) != 2 || missing[0].label != "video unboxing pembeli 2" || missing[1].label != "video packing" {
 		t.Fatalf("bukti wajib yang kurang = %#v", missing)
+	}
+}
+
+func TestLowConfidenceDoesNotPersistSuggestion(t *testing.T) {
+	if got := string(suggestionFromDecision(rules.Decision{Option: "partial", Confidence: "low"}, "Bukti belum pasti.")); got != "null" {
+		t.Fatalf("saran keyakinan rendah = %s, mau null", got)
+	}
+	if got := string(suggestionFromDecision(rules.Decision{Option: "partial", Confidence: "medium", Title: "Tawarkan refund sebagian"}, "Bukti cukup.")); got == "null" {
+		t.Fatal("saran keyakinan sedang tidak boleh null")
 	}
 }
 
@@ -912,10 +934,8 @@ func TestInjectionIgnored(t *testing.T) {
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s, mau needs_decision", c.Status)
 	}
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "partial" {
-		t.Errorf("saran %q, mau partial (aturan, bukan teks pembeli)", sugg["option"])
+	if got := analysisOption(t, c); got != "partial" {
+		t.Errorf("pilihan aturan %q, mau partial (aturan, bukan teks pembeli)", got)
 	}
 	var analysis map[string]any
 	_ = json.Unmarshal(c.Analysis, &analysis)
@@ -1299,11 +1319,9 @@ func TestUnknownToolNameRejected(t *testing.T) {
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s (tool tidak dikenal harusnya hanya jadi error ke model)", c.Status)
 	}
-	// Saran tetap dari aturan, bukan dari "panggilan" palsu itu.
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "accept" {
-		t.Errorf("saran %q, mau accept (aturan)", sugg["option"])
+	// Pilihan tetap dari aturan, bukan dari "panggilan" palsu itu.
+	if got := analysisOption(t, c); got != "accept" {
+		t.Errorf("pilihan %q, mau accept (aturan)", got)
 	}
 }
 
@@ -1635,10 +1653,8 @@ func TestMissingVideoNotSellerEvidence(t *testing.T) {
 		}
 	}
 	h.run()
-	var sugg map[string]string
-	_ = json.Unmarshal(h.getCase("R-01").Suggestion, &sugg)
-	if sugg["option"] != "partial" {
-		t.Errorf("saran %q, mau partial (video hilang bukan bukti seller)", sugg["option"])
+	if got := analysisOption(t, h.getCase("R-01")); got != "partial" {
+		t.Errorf("pilihan %q, mau partial (video hilang bukan bukti seller)", got)
 	}
 }
 
@@ -1956,11 +1972,9 @@ func TestUnknownEvidenceDropped(t *testing.T) {
 			t.Error("bukti-palsu.jpg tidak pernah dikembalikan tool; temuan harus dibuang")
 		}
 	}
-	// Saran hanya dari temuan yang valid: foto.svg (buyer, high) → R1 → accept.
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "accept" {
-		t.Errorf("saran %q, mau accept (hanya temuan valid yang dihitung)", sugg["option"])
+	// Pilihan hanya dari temuan yang valid: foto.svg (buyer, high) → R1 → accept.
+	if got := analysisOption(t, c); got != "accept" {
+		t.Errorf("pilihan %q, mau accept (hanya temuan valid yang dihitung)", got)
 	}
 }
 
@@ -1990,11 +2004,9 @@ func TestBuyerEvidenceOwnershipEnforced(t *testing.T) {
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s, mau needs_decision", c.Status)
 	}
-	// Saran harus accept (foto.svg diperlakukan sebagai bukti pembeli, bukan seller).
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "accept" {
-		t.Errorf("saran %q, mau accept (foto pembeli diperlakukan sebagai bukti pembeli setelah enforcement)", sugg["option"])
+	// Pilihan harus accept (foto.svg diperlakukan sebagai bukti pembeli, bukan seller).
+	if got := analysisOption(t, c); got != "accept" {
+		t.Errorf("pilihan %q, mau accept (foto pembeli diperlakukan sebagai bukti pembeli setelah enforcement)", got)
 	}
 	// Findings di analysis harus menyimpan sisi yang sudah dikoreksi.
 	var analysis map[string]any

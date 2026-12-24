@@ -259,7 +259,7 @@ export async function render(ctx, app) {
         <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button></div></div>`;
     } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
       if (c.status === 'needs_decision' && c.analysis_stale) {
-        right = `<div class="panel yel"><div class="k">Hasil pemeriksaan lama</div>
+        right = `<div class="panel yel"><div class="k">Menunggu pemeriksaan ulang</div>
           <h2>Periksa ulang sebelum memutuskan</h2>
           <p>Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.</p>
           <div class="acts"><button class="btn pri" id="recheck">Periksa ulang</button></div></div>${historyList(c)}`;
@@ -279,7 +279,9 @@ export async function render(ctx, app) {
           : verdictCard(c);
         const waiting = c.status === 'waiting_buyer'
           ? `<div class="callout blue">${I('send')}<div><b>Tawaran ${rp(c.offer.amount)} sudah dikirim.</b> Pembeli bisa menerima, menolak, atau meminta nominal lain. Kamu dapat notifikasi begitu ada balasan.</div></div>` : '';
-        right = `${intro}${waiting}${c.status === 'needs_decision' ? options(visibleList, rec) : ''}${historyList(c)}`;
+        const recheck = c.status === 'needs_decision'
+          ? '<div class="acts"><button class="btn" id="recheck">Periksa ulang</button></div>' : '';
+        right = `${intro}${waiting}${c.status === 'needs_decision' ? options(visibleList, rec) : ''}${recheck}${historyList(c)}`;
       }
     } else if (c.status === 'appeal_in_progress') {
       const ap = c.appeal || {};

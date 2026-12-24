@@ -286,12 +286,20 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bo
 }
 
 func validAnalysis(c store.Case) bool {
-	if len(c.Analysis) == 0 || string(c.Analysis) == "null" || len(c.Suggestion) == 0 || string(c.Suggestion) == "null" {
+	if len(c.Analysis) == 0 || string(c.Analysis) == "null" {
 		return false
 	}
 	var a analysisJSON
 	if err := json.Unmarshal(c.Analysis, &a); err != nil || len(a.Options) == 0 || len(a.Verdict) == 0 || string(a.Verdict) == "null" {
 		return false
+	}
+	if len(c.Suggestion) == 0 || string(c.Suggestion) == "null" {
+		var verdict struct {
+			Confidence string `json:"confidence"`
+		}
+		if json.Unmarshal(a.Verdict, &verdict) != nil || verdict.Confidence != "low" {
+			return false
+		}
 	}
 	return true
 }
