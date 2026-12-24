@@ -218,6 +218,7 @@ async function boot() {
 
   await Promise.all([loadSession(), loadCaps()]);
   addEventListener('hashchange', route);
+  addEventListener('popstate', route);
   await route();
   setInterval(tick, 30000);
 

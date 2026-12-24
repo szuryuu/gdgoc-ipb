@@ -9,13 +9,13 @@ const store = readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
 test('antrean menampilkan kasus belum dicek dan pemeriksaan gagal', () => {
   assert.match(queue, /c\.status === 'not_checked'/);
   assert.match(queue, /c\.status === 'check_failed'/);
-  assert.match(queue, /\['Pemeriksaan gagal', failed\]/);
-  assert.match(queue, /\['Belum dicek', unchecked\]/);
+  assert.match(queue, /\['Pemeriksaan gagal', c => c\.status === 'check_failed'\]/);
+  assert.match(queue, /\['Belum dicek', c => c\.status === 'not_checked'\]/);
 });
 
 test('antrean memisahkan kasus yang tertahan kuota', () => {
   assert.match(queue, /c\.status === 'checking' && c\.quota_blocked/);
-  assert.match(queue, /\['Menunggu kuota', quota\]/);
+  assert.match(queue, /\['Menunggu kuota', c => c\.status === 'checking' && c\.quota_blocked\]/);
   assert.match(queue, /c\.status === 'checking' && c\.quota_blocked\s+\? 'Menunggu kuota'/);
 });
 

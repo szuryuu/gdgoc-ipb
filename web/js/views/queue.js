@@ -2,10 +2,19 @@ import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skelet
 import { setCases, store } from '../store.js';
 import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
+import { QUEUE_FILTERS, filterQueue, normalizeQueueFilter, queueHash } from '../queue-filter.js';
 
 const PROCESSING = ['waiting_buyer', 'appeal_in_progress'];
-const TAGLINE = 'cek dulu, baru jawab retur';
 const byDeadline = (a, b) => (Date.parse(a.deadline_at || '9999') - Date.parse(b.deadline_at || '9999'));
+const QUEUE_GROUPS = [
+  ['Perlu keputusanmu', c => c.status === 'needs_decision'],
+  ['Pemeriksaan gagal', c => c.status === 'check_failed'],
+  ['Belum dicek', c => c.status === 'not_checked'],
+  ['Menunggu kuota', c => c.status === 'checking' && c.quota_blocked],
+  ['Sedang dicek', c => c.status === 'checking' && !c.quota_blocked],
+  ['Sedang diproses', c => PROCESSING.includes(c.status)],
+  ['Selesai', c => c.status === 'done']
+];
 
 const OUTCOME = {
   accepted: 'retur diterima', partial_refund: 'refund sebagian', appeal_won: 'banding dikabulkan',
@@ -60,8 +69,80 @@ function row(c) {
 
 // Pita kraft + satu lakban hitam-kuning (tanpa animasi; isi sama dengan contoh).
 function band() {
-  const pair = `<span class="b">${PRODUCT_NAME}</span><span class="l">${TAGLINE}</span>`;
+  const pair = `<span class="b">${PRODUCT_NAME}</span><span class="l">cek dulu, baru jawab retur</span>`;
   return `<div class="band" aria-hidden="true"><div class="band__tape"><div class="band__text">${pair.repeat(5)}</div></div></div>`;
+}
+
+function groupedCases(cases) {
+  return QUEUE_GROUPS.map(([title, match]) => [title, cases.filter(match).sort(byDeadline)])
+    .filter(([, list]) => list.length);
+}
+
+function queueCards(groups) {
+  return groups.map(([title, list], i) => `<section class="queue-card${i === 0 ? ' queue-card--lead' : ''}" aria-labelledby="qc-${i}">
+    <h2 id="qc-${i}">${title} <span class="count">${list.length}</span></h2>
+    ${list.map(row).join('')}</section>`).join('');
+}
+
+function filterControls(cases, active) {
+  const count = key => key === 'all' ? cases.length : cases.filter(c => c.status === key).length;
+  return `<div class="queue-filters">
+    <label class="fld queue-search"><span>Cari kasus</span><input id="queueSearch" type="search" autocomplete="off" placeholder="Nama barang, nomor pesanan, atau nomor kasus"></label>
+    <div class="queue-filter-chips" role="group" aria-label="Saring berdasarkan status">${QUEUE_FILTERS.map(([key, label]) => {
+      const n = count(key);
+      return n || key === 'all' || key === active
+        ? `<button type="button" class="chip" data-status="${key}" aria-pressed="${String(key === active)}">${label}${n ? ` <span>${n}</span>` : ''}</button>`
+        : '';
+    }).join('')}</div>
+    <p id="queueResultsSummary" class="sr" aria-live="polite"></p>
+  </div>`;
+}
+
+function mountQueueFilters(ctx, app, cases) {
+  const search = $('#queueSearch', app);
+  const results = $('#queueResults', app);
+  const summary = $('#queueResultsSummary', app);
+  const chips = () => [...app.querySelectorAll('[data-status]')];
+  let status = normalizeQueueFilter(ctx.query.status);
+  let timer = null;
+
+  const draw = (query = search.value) => {
+    const filtered = filterQueue(cases, query, status);
+    summary.textContent = `Menampilkan ${filtered.length} dari ${cases.length} kasus.`;
+    chips().forEach(chip => chip.setAttribute('aria-pressed', String(chip.dataset.status === status)));
+    results.innerHTML = filtered.length
+      ? queueCards(groupedCases(filtered))
+      : stateBlock({ icon: 'search', title: 'Tidak ada kasus yang cocok.', actions: '<button class="btn" id="queueClear">Hapus filter</button>' });
+    const clear = $('#queueClear', results);
+    if (clear) clear.addEventListener('click', () => {
+      clearTimeout(timer);
+      status = 'all';
+      search.value = '';
+      history.pushState(null, '', queueHash('', status));
+      draw('');
+      search.focus();
+    });
+  };
+
+  const updateHash = (query, replace) => {
+    history[replace ? 'replaceState' : 'pushState'](null, '', queueHash(query, status));
+  };
+  search.value = ctx.query.q || '';
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      updateHash(search.value, true);
+      draw();
+    }, 150);
+  });
+  chips().forEach(chip => chip.addEventListener('click', () => {
+    clearTimeout(timer);
+    status = normalizeQueueFilter(chip.dataset.status);
+    updateHash(search.value, false);
+    draw();
+  }));
+  ctx.onCleanup(() => clearTimeout(timer));
+  draw();
 }
 
 function installCard() {
@@ -124,19 +205,10 @@ export async function render(ctx, app) {
             ? `Belum ada yang perlu kamu putuskan. ${checking.length + proc.length} retur sedang diproses.<span class="intro__more"> Kamu akan diberi tahu saat ada yang butuh keputusanmu.</span>`
             : 'Semua retur sudah kamu jawab.';
 
-  const groups = [];
-  if (need.length) groups.push(['Perlu keputusanmu', need]);
-  if (failed.length) groups.push(['Pemeriksaan gagal', failed]);
-  if (unchecked.length) groups.push(['Belum dicek', unchecked]);
-  if (quota.length) groups.push(['Menunggu kuota', quota]);
-  if (checking.length) groups.push(['Sedang dicek', checking]);
-  if (proc.length) groups.push(['Sedang diproses', proc]);
-  if (done.length) groups.push(['Selesai', done]);
-  const cards = groups.map(([title, list], i) => `<section class="queue-card${i === 0 ? ' queue-card--lead' : ''}" aria-labelledby="qc-${i}">
-    <h2 id="qc-${i}">${title} <span class="count">${list.length}</span></h2>
-    ${list.map(row).join('')}</section>`).join('');
-
-  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p>${quotaLine}</div>${cards}${installCard()}</div>`;
+  const active = normalizeQueueFilter(ctx.query.status);
+  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p>${quotaLine}</div>
+    ${filterControls(cases, active)}<div id="queueResults"></div>${installCard()}</div>`;
+  mountQueueFilters(ctx, app, cases);
   bindThumbFallback(app);
   bindInstall();
   watchChecking(ctx, app);
