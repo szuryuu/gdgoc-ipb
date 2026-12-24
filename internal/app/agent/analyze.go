@@ -76,7 +76,8 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	if c.DemoUploadGeminiStarted {
 		d.geminiFileSent = true
 	}
-	// Gemini Files are evidence copies, never retained after this single case run.
+	// Gemini Files and preprocessing derivatives are evidence copies, never retained after this single case run.
+	defer a.cleanupVideoWork(d, caseID)
 	defer func() {
 		for _, name := range d.videoFiles {
 			if a.Video != nil {

@@ -277,6 +277,9 @@ type caseData struct {
 	videoDurations           map[string]float64 // seconds, measured only after a video is opened
 	packingObservationFailed bool
 	failedEvidence           map[string]bool // nama asli -> media dicoba tetapi tidak berhasil dibuka
+	preprocessDir            string
+	preprocessed             map[string][]byte
+	preprocessFailed         map[string]bool
 }
 
 func (d *caseData) videoReady() bool { return d.packingVideo != "" }
@@ -534,11 +537,12 @@ func contentHash(d *caseData, model string) string {
 		RulesVersion  string         `json:"rules_version"`
 		PromptVersion string         `json:"prompt_version"`
 		Model         string         `json:"model"`
+		Preprocess    string         `json:"preprocess"`
 	}{
 		ReturnSN: d.detail.ReturnSN, OrderSN: d.detail.OrderSN, Reason: d.detail.Reason, TextReason: d.detail.TextReason,
 		RefundAmount: d.detail.RefundAmount, Items: d.detail.Item, Order: o,
 		Evidence: evidence, RulesVersion: rules.Version, PromptVersion: PromptVersion,
-		Model: model,
+		Model: model, Preprocess: VideoPreprocessVersion,
 	})
 	sum := sha256.Sum256(canonical)
 	return hex.EncodeToString(sum[:])
@@ -616,8 +620,13 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				d.videoDurations[name] = duration
 			}
 			sum := sha256.Sum256(data)
-			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], path.Ext(name))
-			fileNames, _, uri, err := a.uploadVideo(ctx, data, d.videoNames[name], neutral)
+			modelData, preprocessed := a.prepareVideo(ctx, d, r.caseID, name, data)
+			modelMIME, extension := d.videoNames[name], path.Ext(name)
+			if preprocessed {
+				modelMIME, extension = "video/mp4", ".mp4"
+			}
+			neutral := fmt.Sprintf("evidence-%x%s", sum[:8], extension)
+			fileNames, _, uri, err := a.uploadVideo(ctx, modelData, modelMIME, neutral)
 			d.videoFiles = append(d.videoFiles, fileNames...)
 			if len(fileNames) > 0 {
 				d.geminiFileSent = true
@@ -628,7 +637,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			if err != nil {
 				return tools.Result{}, err
 			}
-			return tools.Result{Text: "Video dibuka untuk diamati.", Parts: []*genai.FunctionResponsePart{genai.NewFunctionResponsePartFromURI(uri, d.videoNames[name])}}, nil
+			return tools.Result{Text: "Video dibuka untuk diamati.", Parts: []*genai.FunctionResponsePart{genai.NewFunctionResponsePartFromURI(uri, modelMIME)}}, nil
 		},
 	})
 	decls := make([]*genai.FunctionDeclaration, 0, len(ts))
