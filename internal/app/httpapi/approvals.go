@@ -401,11 +401,11 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 		// Marketplace gagal: rollback Consume (agar token bisa dipakai lagi saat retry).
 		if s.ApprovalVerifier != nil {
 			for _, ep := range consumed {
-				_ = s.ApprovalVerifier.RollbackConsume(ctx, aprID, ep)
+				s.logWriteErr("batalkan konsumsi token", aprID, s.ApprovalVerifier.RollbackConsume(ctx, aprID, ep))
 			}
 		}
 		// Kembalikan status ke 'failed' (seller bisa mencoba lagi).
-		_ = q.MarkApprovalFailed(ctx, aprID)
+		s.logWriteErr("tandai approval gagal", aprID, q.MarkApprovalFailed(ctx, aprID))
 		failedStep, failedLabel := 1, "Gagal dikirim ke marketplace."
 		if row.Option == "dispute" {
 			if disputeStep == 2 {
@@ -440,7 +440,7 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 
 	// Sukses: perbarui approval, kasus, trace, audit.
 	approvedBy := sess.User.Name
-	_ = q.MarkApprovalSent(ctx, store.MarkApprovalSentParams{ID: aprID, DecidedBy: approvedBy, DecidedAt: now})
+	s.logWriteErr("tandai approval terkirim", aprID, q.MarkApprovalSent(ctx, store.MarkApprovalSentParams{ID: aprID, DecidedBy: approvedBy, DecidedAt: now}))
 
 	// Perbarui trace stage 4 (Keputusanmu) → done.
 	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
@@ -630,10 +630,10 @@ func (s *server) updateCaseAfterApproval(ctx context.Context, q *store.Queries, 
 	hist = append(hist, histEntry)
 	histJSON, _ := json.Marshal(hist)
 
-	_ = q.UpdateCaseStatus(ctx, store.UpdateCaseStatusParams{
+	s.logWriteErr("perbarui status kasus", c.ID, q.UpdateCaseStatus(ctx, store.UpdateCaseStatusParams{
 		ShopID: c.ShopID, ID: c.ID, Status: status,
 		Outcome: outcome, Offer: offer, Appeal: appeal, History: histJSON,
-	})
+	}))
 
 	// Kembalikan kasus yang sudah diperbarui untuk respons.
 	c.Status = status
@@ -680,12 +680,12 @@ func (s *server) cancelApproval(w http.ResponseWriter, r *http.Request, sess aut
 	if apr.Amount.Valid {
 		amount = pgint8(apr.Amount.Int64)
 	}
-	_ = q.InsertAuditEntry(ctx, store.InsertAuditEntryParams{
+	s.logWriteErr("catat audit pembatalan", aprID, q.InsertAuditEntry(ctx, store.InsertAuditEntryParams{
 		ID: randID("aud_"), ShopID: sess.Shop.ID, At: now,
 		CaseID: apr.CaseID, Item: "", Action: actionForOption(apr.Option),
 		Endpoints: endpoints, Amount: amount, ApprovedBy: sess.User.Name,
 		Result: "cancelled", PayloadHash: apr.PayloadHash, ApprovalID: pgtext(aprID),
-	})
+	}))
 
 	// Perbarui trace stage 4 → cancelled.
 	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
@@ -797,7 +797,15 @@ func (s *server) writeTraceStep(ctx context.Context, shopID, caseID string, in t
 	if in.result != nil {
 		params.ResultRingkas = pgtype.Text{String: *in.result, Valid: true}
 	}
-	_ = store.New(s.Pool).UpsertTrace(ctx, params)
+	s.logWriteErr("tulis trace", caseID, store.New(s.Pool).UpsertTrace(ctx, params))
+}
+
+// logWriteErr mencatat galat dari penulisan best-effort setelah/di sekitar pengiriman ke marketplace.
+// Alur tidak berubah: yang dikirim sudah dikirim, jadi galat ini hanya boleh terlihat di log, bukan hilang.
+func (s *server) logWriteErr(what, ref string, err error) {
+	if err != nil {
+		s.Log.Error(what+" gagal", "ref", ref, "err", err)
+	}
 }
 
 // nextTraceAttempt mengembalikan nomor percobaan berikutnya untuk (round, stage, step).
@@ -843,11 +851,11 @@ func (s *server) writeAuditEntry(ctx context.Context, sess auth.Session, apr sto
 		amount = pgint8(row.Amount.Int64)
 	}
 
-	_ = store.New(s.Pool).InsertAuditEntry(ctx, store.InsertAuditEntryParams{
+	s.logWriteErr("catat audit", apr.ID, store.New(s.Pool).InsertAuditEntry(ctx, store.InsertAuditEntryParams{
 		ID: randID("aud_"), ShopID: sess.Shop.ID, At: now,
 		CaseID: apr.CaseID, Item: itemName, Action: actionForOption(row.Option),
 		Endpoints: endpoints, Amount: amount, ApprovedBy: sess.User.Name,
 		Result: result, PayloadHash: apr.PayloadHash,
 		ApprovalID: pgtext(apr.ID),
-	})
+	}))
 }
