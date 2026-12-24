@@ -203,6 +203,26 @@ func New(c Config) http.Handler {
 		ok(w, map[string]any{"order_list": orders})
 	}))
 
+	mux.Handle("GET /api/v2/order/get_order_list", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		q2 := r.URL.Query()
+		page, size := 0, 100
+		var err error
+		if v := q2.Get("page_no"); v != "" {
+			if page, err = strconv.Atoi(v); err != nil || page < 0 {
+				fail(w, http.StatusBadRequest, "error_param", "page_no harus bilangan bulat >= 0")
+				return
+			}
+		}
+		if v := q2.Get("page_size"); v != "" {
+			if size, err = strconv.Atoi(v); err != nil || size < 1 || size > 100 {
+				fail(w, http.StatusBadRequest, "error_param", "page_size harus 1 sampai 100")
+				return
+			}
+		}
+		list, more := c.storeFor(q2.Get("shop_id")).Orders(page, size)
+		ok(w, map[string]any{"more": more, "order_list": list})
+	}))
+
 	// Detail retur: sama dengan entri daftar, ditambah daftar bukti foto/video pembeli.
 	mux.Handle("GET /api/v2/returns/get_return_detail", signed(c, func(w http.ResponseWriter, r *http.Request) {
 		q3 := r.URL.Query()

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -465,6 +466,36 @@ func (s *Store) Returns(page, size int) (list []Return, more bool) {
 		end = len(s.returns)
 	}
 	return append([]Return(nil), s.returns[start:end]...), end < len(s.returns)
+}
+
+// Orders mengembalikan satu halaman pesanan terkirim terbaru.
+func (s *Store) Orders(page, size int) (list []Order, more bool) {
+	if s == nil || size <= 0 || page < 0 {
+		return []Order{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := make([]Order, 0, len(s.orders))
+	for _, o := range s.orders {
+		if o.ShipTime > 0 {
+			all = append(all, o)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].ShipTime != all[j].ShipTime {
+			return all[i].ShipTime > all[j].ShipTime
+		}
+		return all[i].OrderSN < all[j].OrderSN
+	})
+	start := page * size
+	if start >= len(all) {
+		return []Order{}, false
+	}
+	end := start + size
+	if end > len(all) {
+		end = len(all)
+	}
+	return append([]Order(nil), all[start:end]...), end < len(all)
 }
 
 func (s *Store) Order(sn string) (Order, bool) {
