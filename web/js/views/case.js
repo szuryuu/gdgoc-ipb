@@ -54,11 +54,13 @@ function fig(ev, which, c) {
     if (which !== 'seller') {
       return `<figure><figcaption><span>${label}</span></figcaption>
         <div class="shot empty">${I('info')}<b>Tidak ada foto dari pembeli</b><span>Pembeli tidak melampirkan bukti untuk retur ini.</span></div>
-        <p class="cap">Tanpa bukti dari pembeli, ${PRODUCT_NAME} hanya bisa memakai bukti dari sisimu.</p></figure>`;
+        <p class="cap">Tanpa bukti dari pembeli, ${PRODUCT_NAME} hanya bisa memakai bukti dari sisimu.</p>
+        <p class="capsub capsub--empty" aria-hidden="true"></p></figure>`;
     }
     return `<figure><figcaption><span>${label}</span></figcaption>
       <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video packing untuk pesanan ini.</span></div>
-      <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</p></figure>`;
+      <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</p>
+      <p class="capsub capsub--empty" aria-hidden="true"></p></figure>`;
   }
   const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
   const media = ev.media
