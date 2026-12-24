@@ -59,7 +59,7 @@ function fig(ev, which, c) {
     }
     return `<figure><figcaption><span>${label}</span></figcaption>
       <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video packing untuk pesanan ini.</span></div>
-      <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan.</p>
+      <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan. Rekam dari barang terlihat sampai kardus tersegel, lalu unggah untuk pesanan ini.</p>
       <div class="acts"><a class="btn pri" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
       <p class="capsub capsub--empty" aria-hidden="true"></p></figure>`;
   }

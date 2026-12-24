@@ -769,8 +769,21 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				obs, perr = parseObservation(text, d.packingObserved())
 			}
 			if perr == nil {
+				sanitizeObservationTimestamps(&obs, d)
+			}
+			if perr == nil {
 				translateObservationEvidence(&obs, d.labelEvidence, d.evidenceLabels, buyerFiles, knownFiles)
 				rejectEvidenceAvailabilityFindings(d, &obs)
+				mapVideoChecklistFindings(d, &obs)
+				if d.packingObservationFailed {
+					guardVideo(&obs, false)
+					appendPackingFailureFinding(&obs)
+				}
+				if len(obs.Findings) == 0 {
+					perr = fmt.Errorf("temuan kosong setelah validasi bukti")
+				}
+			}
+			if perr == nil {
 				missing := missingRequiredEvidence(d)
 				if len(missing) > 0 {
 					if !requiredPromptSent {
@@ -815,10 +828,6 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 					}
 					appendMissingObservedFindings(&obs, missingFindings)
 				}
-				if d.packingObservationFailed {
-					guardVideo(&obs, false)
-					appendPackingFailureFinding(&obs)
-				}
 				if validationRetry {
 					analyzeStep.Result = sp("Jawaban pertama tidak sesuai; jawaban kedua dipakai.")
 				}
@@ -827,20 +836,17 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				return obs, nil
 			}
 			if validationRetry {
-				if filenameLeak || strings.Contains(perr.Error(), "nama berkas") {
-					analyzeStep.Status = "done"
-					analyzeStep.Result = sp("Jawaban model menyebut nama berkas; dipakai temuan netral cadangan.")
-					r.step(analyzeStep)
-					return fallbackObservation(d), nil
-				}
-				analyzeStep.Status = "failed"
-				analyzeStep.Result = sp("Jawaban model tidak sesuai skema: " + perr.Error())
+				analyzeStep.Status = "done"
+				analyzeStep.Result = sp("Checklist atau temuan bebas tetap tidak valid; dipakai temuan netral.")
 				r.step(analyzeStep)
-				return rules.Observation{}, fmt.Errorf("skema tidak sah: %w", perr)
+				return neutralObservationAfterChecklistFailure(d, obs), nil
 			}
 			validationRetry = true
 			privacyRejected := filenameLeak || strings.Contains(perr.Error(), "nama berkas")
 			instruction := "Jawabanmu tidak sesuai format. Jawab ulang hanya dengan JSON yang sah sesuai skema. Jangan menyalin nama berkas, nomor pesanan, atau teks label pengiriman."
+			if d.hasVideo() && strings.Contains(perr.Error(), "temuan kosong") {
+				instruction = videoChecklistFollowUpPrompt(d)
+			}
 			if !privacyRejected {
 				contents = append(contents, modelContent(resp))
 			}
@@ -971,7 +977,11 @@ func sanitizeObservationTimestamps(obs *rules.Observation, d *caseData) {
 		kept = append(kept, finding)
 	}
 	obs.Findings = kept
+	sanitizeVideoChecklistTimestamps(obs, d)
 	if obs.Video == nil {
+		return
+	}
+	if obs.Video.Packing != nil || obs.Video.Unboxing != nil || len(obs.Video.Checklist) > 0 {
 		return
 	}
 	if observedVideoName(d, "video unboxing pembeli") == "" {
@@ -1199,9 +1209,11 @@ func requiredFindingPrompt(missing []requiredEvidence) string {
 
 func appendMissingObservedFindings(obs *rules.Observation, missing []requiredEvidence) {
 	for _, evidence := range missing {
-		text := evidence.label + " sudah diperiksa, tapi tidak ada temuan yang jelas."
+		text := evidence.label + " belum cukup terlihat untuk menarik kesimpulan."
 		if evidence.packing {
-			text = "Video packing sudah diperiksa, tapi tidak ada temuan yang jelas."
+			text = "Video packing belum cukup terlihat untuk menarik kesimpulan."
+		} else if strings.Contains(strings.ToLower(evidence.label), "video unboxing") {
+			text = "Video unboxing belum cukup terlihat untuk menarik kesimpulan."
 		}
 		obs.Findings = append(obs.Findings, rules.Finding{Side: "neutral", Text: text, Source: evidence.label, Clarity: "low"})
 	}

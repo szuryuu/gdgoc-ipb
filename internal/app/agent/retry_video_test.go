@@ -26,7 +26,7 @@ func TestVideoObservationUsesMediumResolutionAndPerCallTimeouts(t *testing.T) {
 		case 1:
 			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
 		case 2:
-			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+			return genText(unboxingObservationJSON(0.9, completeUnboxing(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"})), nil
 		default:
 			return genText(explJSON("accept", "Video pembeli memperlihatkan retak yang jelas.")), nil
 		}

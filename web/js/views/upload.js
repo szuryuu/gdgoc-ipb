@@ -9,7 +9,7 @@ export async function render(ctx, app) {
   const order0 = (ctx.query.order || '').toUpperCase();
 
   app.innerHTML = `<div class="up"><h1>Unggah video packing</h1>
-    <p>Rekam waktu packing, lalu sambungkan ke nomor pesanan. Kalau nanti ada retur, video ini langsung jadi bukti.</p>
+    <p>Rekam dari barang terlihat sampai kardus tersegel, lalu sambungkan ke nomor pesanan. Kalau nanti ada retur, video ini langsung jadi bukti.</p>
     <form id="upForm" novalidate>
       <label class="fld" for="ord"><span>Nomor pesanan</span>
         <input type="text" id="ord" value="${esc(order0)}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="contoh: 261211KQ8M3T2B" aria-describedby="ordMsg">
