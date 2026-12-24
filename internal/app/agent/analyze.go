@@ -161,7 +161,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		return
 	}
 
-	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.videoReady(), BuyerVideoAvailable: d.buyerVideoReady}
+	facts := rules.Case{ReasonCode: c.ReasonCode, ItemPrice: c.ItemPrice, Qty: qtyOf(d), VideoAvailable: d.packingObserved(), BuyerVideoAvailable: d.buyerVideoReady}
 	a.setRunState(ctx, q, shopID, caseID, "running", "calculating", nil, "")
 	dec := rules.Evaluate(obs, facts)
 	if dec.Failed {
@@ -341,9 +341,11 @@ func packingEvidence(c store.Case, d *caseData) map[string]any {
 	if d.packingVideo == "" {
 		return nil
 	}
-	referenced := d.observedEvidence != nil && d.observedEvidence[d.packingVideo]
+	referenced := d.packingObserved()
 	sub := "Belum dicocokkan"
-	if referenced {
+	if d.packingObservationFailed {
+		sub = "Tidak berhasil diperiksa"
+	} else if referenced {
 		sub = "Dipakai sebagai bukti"
 	}
 	return map[string]any{

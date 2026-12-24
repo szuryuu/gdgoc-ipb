@@ -73,9 +73,13 @@ type fakeVideo struct {
 	names   []string
 	deleted []string
 	name    string
+	err     error
 }
 
 func (f *fakeVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, neutralName string) (string, string, error) {
+	if f.err != nil {
+		return "", "", f.err
+	}
 	f.names = append(f.names, neutralName)
 	if f.name == "" {
 		f.name = "files/evidence-uji"
@@ -356,37 +360,34 @@ func TestLocalDemoKeepsBuyerAndPackingVideoOwnership(t *testing.T) {
 	}
 }
 
-func runPackingFinding(t *testing.T, finding rules.Finding, option, explanation string) store.Case {
+func runPackingScenario(t *testing.T, video *fakeVideo, script func(int) *genai.GenerateContentResponse) (store.Case, *fakeModel) {
 	t.Helper()
-	fm := &fakeModel{}
+	fm := &fakeModel{script: func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return script(n), nil
+	}}
 	h := newHarness(t, fm)
-	h.a.Video = &fakeVideo{}
+	h.a.Video = video
 	h.seedCase("R-01", "MISSING_ITEM", 89000, "barang kurang", []returns.EvidenceFile{
 		{Name: "buyer.svg", Type: "image"}, {Name: "packing.mp4", Type: "video"},
 	})
-	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
-		switch n {
-		case 1:
-			return genToolCall("evidence.open_packing_video", nil), nil
-		case 2:
-			return genText(obsJSON(0.9, finding)), nil
-		default:
-			return genText(explJSON(option, explanation)), nil
-		}
-	}
 	h.run()
 	c := h.getCase("R-01")
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s, mau needs_decision", c.Status)
 	}
-	return c
+	return c, fm
 }
 
-func packingDecision(t *testing.T, c store.Case) (string, string, bool) {
+func packingDecision(t *testing.T, c store.Case) (string, string, string, bool) {
 	t.Helper()
 	var analysis struct {
 		Findings []rules.Finding `json:"findings"`
-		Verdict  struct {
+		Evidence struct {
+			Seller struct {
+				Sub string `json:"sub"`
+			} `json:"seller"`
+		} `json:"evidence"`
+		Verdict struct {
 			Option string `json:"option"`
 		} `json:"verdict"`
 		Options []struct {
@@ -410,36 +411,128 @@ func packingDecision(t *testing.T, c store.Case) (string, string, bool) {
 			break
 		}
 	}
-	return side, analysis.Verdict.Option, hasDispute
+	return side, analysis.Verdict.Option, analysis.Evidence.Seller.Sub, hasDispute
 }
 
-func TestPackingIntactFindingSupportsBanding(t *testing.T) {
-	c := runPackingFinding(t,
-		rules.Finding{Side: "seller", Text: "Semua barang terlihat utuh dan lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"},
-		"dispute", "Video packing memperlihatkan barang utuh dan lengkap sebelum paket ditutup. Banding layak diajukan.")
-	side, option, hasDispute := packingDecision(t, c)
-	if side != "seller" || option != "dispute" || !hasDispute {
-		t.Fatalf("packing utuh: side=%q option=%q hasDispute=%t", side, option, hasDispute)
+func TestMissingRequiredEvidenceIncludesEveryBuyerVideoAndPacking(t *testing.T) {
+	d := &caseData{
+		buyerEvidence:    []returns.EvidenceFile{{Name: "buyer-1.mp4", Type: "video"}, {Name: "buyer-2.mp4", Type: "video"}},
+		packingVideo:     "packing.mp4",
+		observedEvidence: map[string]bool{"buyer-1.mp4": true},
+		evidenceLabels:   map[string]string{"buyer-1.mp4": "video unboxing pembeli 1", "buyer-2.mp4": "video unboxing pembeli 2", "packing.mp4": "video packing"},
+	}
+	missing := missingRequiredEvidence(d)
+	if len(missing) != 2 || missing[0].label != "video unboxing pembeli 2" || missing[1].label != "video packing" {
+		t.Fatalf("bukti wajib yang kurang = %#v", missing)
 	}
 }
 
-func TestPackingPreShippingDamageSupportsBuyer(t *testing.T) {
-	c := runPackingFinding(t,
-		rules.Finding{Side: "buyer", Text: "Barang sudah sobek sebelum dikirim.", Source: "video packing", Clarity: "high"},
-		"partial", "Video packing memperlihatkan barang sudah sobek sebelum dikirim. Menawarkan refund sebagian lebih sesuai.")
-	side, option, hasDispute := packingDecision(t, c)
+func TestPackingModelFollowUpOpensRequiredVideo(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		case 2:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "Semua barang terlihat utuh dan lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("dispute", "Video packing memperlihatkan barang utuh dan lengkap sebelum paket ditutup. Banding layak diajukan."))
+		}
+	})
+	side, option, sub, hasDispute := packingDecision(t, c)
+	if side != "seller" || option != "dispute" || sub != "Dipakai sebagai bukti" || !hasDispute || fm.calls() != 4 {
+		t.Fatalf("packing setelah follow-up: side=%q option=%q sub=%q hasDispute=%t calls=%d", side, option, sub, hasDispute, fm.calls())
+	}
+}
+
+func TestPackingDeterministicFallbackOpensAfterModelRefuses(t *testing.T) {
+	video := &fakeVideo{}
+	c, fm := runPackingScenario(t, video, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1, 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		case 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "Barang terlihat lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("dispute", "Video packing memperlihatkan barang lengkap sebelum paket ditutup. Banding layak diajukan."))
+		}
+	})
+	side, option, sub, hasDispute := packingDecision(t, c)
+	if len(video.names) != 1 || side != "seller" || option != "dispute" || sub != "Dipakai sebagai bukti" || !hasDispute || fm.calls() != 4 {
+		t.Fatalf("packing fallback: uploads=%d side=%q option=%q sub=%q hasDispute=%t calls=%d", len(video.names), side, option, sub, hasDispute, fm.calls())
+	}
+}
+
+func TestPackingContentDamageSupportsBuyer(t *testing.T) {
+	c, _ := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "Barang sudah sobek sebelum dikirim.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("partial", "Video packing memperlihatkan barang sudah sobek sebelum dikirim. Menawarkan refund sebagian lebih sesuai."))
+		}
+	})
+	side, option, _, hasDispute := packingDecision(t, c)
 	if side != "buyer" || option == "dispute" || hasDispute {
 		t.Fatalf("packing rusak sebelum kirim: side=%q option=%q hasDispute=%t", side, option, hasDispute)
 	}
 }
 
-func TestPackingWithoutVisibleContentsStaysNeutral(t *testing.T) {
-	c := runPackingFinding(t,
-		rules.Finding{Side: "neutral", Text: "Isi barang tidak terlihat dari video.", Source: "video packing", Clarity: "high"},
-		"partial", "Video packing tidak memperlihatkan isi barang. Menawarkan refund sebagian lebih terukur.")
-	side, option, hasDispute := packingDecision(t, c)
+func TestPackingContentWithoutVisibleContentsStaysNeutral(t *testing.T) {
+	c, _ := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Isi barang tidak terlihat dari video.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("partial", "Video packing tidak memperlihatkan isi barang. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	side, option, _, hasDispute := packingDecision(t, c)
 	if side != "neutral" || option == "dispute" || hasDispute {
 		t.Fatalf("packing tanpa isi terlihat: side=%q option=%q hasDispute=%t", side, option, hasDispute)
+	}
+}
+
+func TestFindingTextTruncatesAtWordBoundary(t *testing.T) {
+	long := strings.Repeat("barang terlihat utuh sebelum paket ditutup ", 12)
+	obs, err := parseObservation(obsJSON(0.9, rules.Finding{Side: "seller", Text: long, Source: "video packing", Clarity: "high"}), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := obs.Findings[0].Text
+	cut := strings.LastIndex(long[:maxFindingTextRunes-1], " ")
+	want := strings.TrimSpace(long[:cut]) + "…"
+	if got != want {
+		t.Fatalf("teks temuan = %q, mau pemotongan kata = %q", got, want)
+	}
+	if len([]rune(got)) > maxFindingTextRunes {
+		t.Fatalf("teks temuan terlalu panjang: %d", len([]rune(got)))
+	}
+}
+
+func TestPackingFailureContinuesWithoutSellerEvidence(t *testing.T) {
+	video := &fakeVideo{err: errors.New("video rusak")}
+	c, _ := runPackingScenario(t, video, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1, 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		case 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "Barang terlihat lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("partial", "Video packing tidak berhasil diperiksa. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	side, option, sub, hasDispute := packingDecision(t, c)
+	if side != "neutral" || option == "dispute" || sub != "Tidak berhasil diperiksa" || hasDispute {
+		t.Fatalf("packing gagal: side=%q option=%q sub=%q hasDispute=%t", side, option, sub, hasDispute)
+	}
+	if !strings.Contains(string(c.Analysis), "Video packing tidak berhasil diperiksa.") {
+		t.Fatal("temuan netral kegagalan packing tidak tercatat")
 	}
 }
 
@@ -529,7 +622,7 @@ func TestSchemaInvalidRetryOnce(t *testing.T) {
 func TestBuyerVideoObservationFailureStopsAndRefundsQuota(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
-	h.a.Video = &fakeVideo{}
+	h.a.Video = &fakeVideo{err: errors.New("video pembeli rusak")}
 	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "buyer.mp4", Type: "video"}})
 	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
 		switch n {

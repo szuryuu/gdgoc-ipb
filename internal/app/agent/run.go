@@ -259,25 +259,29 @@ type videoFrame struct {
 var errRequiredEvidence = errors.New("bukti wajib tidak berhasil diamati")
 
 type caseData struct {
-	detail           returns.ReturnDetail
-	order            orders.Order
-	evidence         map[string][]byte
-	hashes           map[string]string // nama berkas -> sha256 hex isi
-	buyerEvidence    []returns.EvidenceFile
-	observedEvidence map[string]bool // nama asli -> media berhasil dikirim ke model
-	buyerVideoReady  bool
-	packingVideo     string
-	videoNames       map[string]string // nama bukti video -> MIME type
-	evidenceLabels   map[string]string // nama asli -> label netral untuk model
-	labelEvidence    map[string]string // label netral -> nama asli
-	videoFiles       []string          // Files API names; always deleted after the run
-	geminiFileSent   bool              // at least one evidence file was accepted by Gemini
-	frames           []videoFrame
-	videoDurations   map[string]float64 // seconds, measured only after a video is opened
+	detail                   returns.ReturnDetail
+	order                    orders.Order
+	evidence                 map[string][]byte
+	hashes                   map[string]string // nama berkas -> sha256 hex isi
+	buyerEvidence            []returns.EvidenceFile
+	observedEvidence         map[string]bool // nama asli -> media berhasil dikirim ke model
+	buyerVideoReady          bool
+	packingVideo             string
+	videoNames               map[string]string // nama bukti video -> MIME type
+	evidenceLabels           map[string]string // nama asli -> label netral untuk model
+	labelEvidence            map[string]string // label netral -> nama asli
+	videoFiles               []string          // Files API names; always deleted after the run
+	geminiFileSent           bool              // at least one evidence file was accepted by Gemini
+	frames                   []videoFrame
+	videoDurations           map[string]float64 // seconds, measured only after a video is opened
+	packingObservationFailed bool
 }
 
 func (d *caseData) videoReady() bool { return d.packingVideo != "" }
-func (d *caseData) hasVideo() bool   { return d.buyerVideoReady || d.videoReady() }
+func (d *caseData) packingObserved() bool {
+	return d.videoReady() && d.observedEvidence[d.packingVideo] && !d.packingObservationFailed
+}
+func (d *caseData) hasVideo() bool { return d.buyerVideoReady || d.videoReady() }
 
 // fetchData mengambil detail retur, pesanan, dan isi berkas bukti dari marketplace sambil menulis
 // langkah trace tahap 1. Gagal = langkah failed dan pemeriksaan berhenti.
@@ -615,6 +619,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	rounds := 0
 	validationRetry := false
 	seenCalls := map[string]tools.Result{} // panggilan identik tidak diulang dalam satu pemeriksaan
+	requiredPromptSent := false
 	// buyerFiles melacak berkas yang dibuka via open_buyer_evidence; pemiliknya ditentukan tool, bukan model.
 	buyerFiles := map[string]bool{}
 	// knownFiles: semua nama berkas yang bisa dikembalikan tool untuk kasus ini.
@@ -622,6 +627,49 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	knownFiles := map[string]bool{}
 	for _, ev := range d.detail.Evidence {
 		knownFiles[ev.Name] = true
+	}
+	openRequired := func(req requiredEvidence) (tools.Result, error) {
+		t, ok := byName[req.tool]
+		if !ok {
+			return tools.Result{}, fmt.Errorf("tool wajib %s tidak tersedia", req.tool)
+		}
+		args := req.args()
+		step := TraceStep{Round: 1, Stage: 2, Step: r.nextStep(2), Kind: "read", Label: t.Label, Tool: sp(t.Name), Params: sp(briefParams(args))}
+		started := a.now()
+		step.StartedAt = &started
+		step.Status = "running"
+		step.Attempt = r.attempt
+		if err := r.step(step); err != nil {
+			return tools.Result{}, err
+		}
+		result, err := t.Call(r.ctx, args)
+		finished := a.now()
+		step.FinishedAt = &finished
+		if err != nil {
+			step.Status = "failed"
+			step.Result = sp("Tidak bisa dibuka: " + err.Error())
+			_ = r.step(step)
+			return tools.Result{}, err
+		}
+		if !result.Observed {
+			step.Status = "failed"
+			step.Result = sp("Bukti tidak berhasil diperiksa.")
+			_ = r.step(step)
+			return tools.Result{}, fmt.Errorf("bukti %s tidak berhasil diperiksa", req.label)
+		}
+		step.Status = "done"
+		step.Result = sp(result.Text)
+		_ = r.step(step)
+		seenCalls[t.Name+"|"+briefParams(args)] = result
+		if result.EvidenceLabel != "" {
+			if name := d.labelEvidence[result.EvidenceLabel]; name != "" {
+				d.observedEvidence[name] = true
+				if t.Name == "evidence.open_buyer_evidence" {
+					buyerFiles[name] = true
+				}
+			}
+		}
+		return result, nil
 	}
 	for {
 		// Langkah analisis menandai putaran model yang sedang berjalan (SSE: Berjalan -> Selesai/Gagal).
@@ -662,15 +710,42 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			if filenameLeak {
 				perr = evidenceFilenameError(text, originalEvidenceNames(d))
 			} else {
-				obs, perr = parseObservation(text, d.videoReady())
+				obs, perr = parseObservation(text, d.packingObserved())
 			}
 			if perr == nil {
 				translateObservationEvidence(&obs, d.labelEvidence, d.evidenceLabels, buyerFiles, knownFiles)
-				if missingRequiredBuyerEvidence(d) {
-					analyzeStep.Status = "failed"
-					analyzeStep.Result = sp("Bukti pembeli tidak berhasil diamati; pemeriksaan dihentikan.")
-					r.step(analyzeStep)
-					return rules.Observation{}, errRequiredEvidence
+				missing := missingRequiredEvidence(d)
+				if len(missing) > 0 {
+					if !requiredPromptSent {
+						requiredPromptSent = true
+						contents = append(contents, modelContent(resp), &genai.Content{Role: "user", Parts: []*genai.Part{{Text: requiredEvidencePrompt(missing)}}})
+						continue
+					}
+					modelParts := make([]*genai.Part, 0, len(missing))
+					responseParts := make([]*genai.Part, 0, len(missing))
+					for _, req := range missing {
+						result, openErr := openRequired(req)
+						call := &genai.FunctionCall{Name: req.tool, Args: req.args()}
+						modelParts = append(modelParts, &genai.Part{FunctionCall: call})
+						if openErr != nil {
+							if req.packing {
+								d.packingObservationFailed = true
+								responseParts = append(responseParts, genai.NewPartFromFunctionResponse(req.tool, map[string]any{"error": openErr.Error()}))
+								continue
+							}
+							analyzeStep.Status = "failed"
+							analyzeStep.Result = sp("Bukti pembeli tidak berhasil diamati; pemeriksaan dihentikan.")
+							r.step(analyzeStep)
+							return rules.Observation{}, errRequiredEvidence
+						}
+						responseParts = append(responseParts, genai.NewPartFromFunctionResponseWithParts(req.tool, map[string]any{"output": result.Text}, result.Parts))
+					}
+					contents = append(contents, &genai.Content{Role: "model", Parts: modelParts}, &genai.Content{Role: "user", Parts: responseParts})
+					continue
+				}
+				if d.packingObservationFailed {
+					guardVideo(&obs, false)
+					appendPackingFailureFinding(&obs)
 				}
 				if validationRetry {
 					analyzeStep.Result = sp("Jawaban pertama tidak sesuai; jawaban kedua dipakai.")
@@ -754,6 +829,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			finished := a.now()
 			step.FinishedAt = &finished
 			if terr != nil {
+				if call.Name == "evidence.open_packing_video" {
+					d.packingObservationFailed = true
+				}
 				if errors.Is(terr, ErrRetryExhausted) {
 					step.Status = "queued"
 					step.Result = sp("Pemeriksaan video tertunda.")
@@ -769,6 +847,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				step.Status = "done"
 				step.Result = sp(result.Text)
 				seenCalls[key] = result
+				if call.Name == "evidence.open_packing_video" && !result.Observed {
+					d.packingObservationFailed = true
+				}
 				if result.Observed && result.EvidenceLabel != "" {
 					if name := d.labelEvidence[result.EvidenceLabel]; name != "" {
 						d.observedEvidence[name] = true
@@ -878,13 +959,51 @@ func validObservedVideoTimestamp(d *caseData, source, at string) bool {
 	return name != "" && d.observedEvidence[name] && known && valid && seconds < duration
 }
 
-func missingRequiredBuyerEvidence(d *caseData) bool {
+type requiredEvidence struct {
+	label   string
+	tool    string
+	packing bool
+}
+
+func (r requiredEvidence) args() map[string]any {
+	if r.tool == "evidence.open_buyer_evidence" {
+		return map[string]any{"name": r.label}
+	}
+	return nil
+}
+
+func missingRequiredEvidence(d *caseData) []requiredEvidence {
+	missing := make([]requiredEvidence, 0, len(d.buyerEvidence)+1)
 	for _, evidence := range d.buyerEvidence {
 		if evidence.Type == "video" && !d.observedEvidence[evidence.Name] {
-			return true
+			missing = append(missing, requiredEvidence{label: d.evidenceLabels[evidence.Name], tool: "evidence.open_buyer_evidence"})
 		}
 	}
-	return false
+	if d.packingVideo != "" && !d.packingObserved() && !d.packingObservationFailed {
+		missing = append(missing, requiredEvidence{label: d.evidenceLabels[d.packingVideo], tool: "evidence.open_packing_video", packing: true})
+	}
+	return missing
+}
+
+func requiredEvidencePrompt(missing []requiredEvidence) string {
+	labels := make([]string, 0, len(missing))
+	for _, evidence := range missing {
+		if evidence.label != "" {
+			labels = append(labels, evidence.label)
+		}
+	}
+	return "Sebelum menjawab JSON, buka semua bukti wajib yang belum diperiksa dengan tool yang sesuai. Label yang belum dibuka: " + strings.Join(labels, ", ") + ". Jangan melewati bukti ini; panggil tool untuk masing-masing label lalu baru laporkan temuan."
+}
+
+func appendPackingFailureFinding(obs *rules.Observation) {
+	for _, finding := range obs.Findings {
+		if finding.Source == "video packing" && finding.Text == "Video packing tidak berhasil diperiksa." {
+			return
+		}
+	}
+	obs.Findings = append(obs.Findings, rules.Finding{
+		Side: "neutral", Text: "Video packing tidak berhasil diperiksa.", Source: "video packing", Clarity: "low",
+	})
 }
 
 // modelContent mengembalikan isi kandidat pertama persis seperti dikirim model. Penting untuk model
@@ -1127,7 +1246,7 @@ func availableEvidenceTypes(d *caseData) map[string]bool {
 			kinds["video_unboxing"] = true
 		}
 	}
-	if d.packingVideo != "" {
+	if d.packingVideo != "" && !d.packingObservationFailed {
 		kinds["video_packing"] = true
 	}
 	return kinds

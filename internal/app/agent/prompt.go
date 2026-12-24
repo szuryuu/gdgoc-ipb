@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"google.golang.org/genai"
 
@@ -27,7 +28,7 @@ ATURAN KEAMANAN (wajib, tidak bisa dinegosiasi):
 CARA KERJA:
 1. Panggil tool yang kamu butuhkan untuk membaca data: detail retur, detail pesanan, daftar bukti pembeli, isi bukti pembeli, dan video packing.
 2. Periksa gambar apa adanya: laporkan yang benar-benar terlihat, bukan dugaan.
-3. Bila membuka video, amati hanya kondisi yang terlihat dan detiknya. Jangan menarasikan tindakan yang tidak terlihat. Jawab dengan JSON sesuai skema. Setiap temuan WAJIB menyebut sumber buktinya.
+3. Bila membuka video, amati hanya kondisi yang terlihat dan detiknya. Jangan menarasikan tindakan yang tidak terlihat. Jawab dengan JSON sesuai skema. Setiap temuan WAJIB menyebut sumber buktinya. Teks setiap temuan maksimal 240 karakter.
 
 BAHASA TEMUAN:
 - Bahasa Indonesia, faktual, tidak menuduh ("pembeli berbohong" dilarang).
@@ -102,6 +103,8 @@ func evidenceFilenameError(text string, names []string) error {
 	return nil
 }
 
+const maxFindingTextRunes = 240
+
 // sanitizeText menghapus kata terlarang ("agen", "AI") dari teks yang tampil untuk seller.
 func sanitizeText(s string) string {
 	return forbidden.ReplaceAllStringFunc(s, func(w string) string {
@@ -110,6 +113,21 @@ func sanitizeText(s string) string {
 		}
 		return "sistem"
 	})
+}
+
+func truncateFindingText(s string) string {
+	runes := []rune(strings.TrimSpace(s))
+	if len(runes) <= maxFindingTextRunes {
+		return string(runes)
+	}
+	cut := maxFindingTextRunes - 1
+	for cut > 0 && !unicode.IsSpace(runes[cut]) {
+		cut--
+	}
+	if cut == 0 {
+		cut = maxFindingTextRunes - 1
+	}
+	return strings.TrimSpace(string(runes[:cut])) + "…"
 }
 
 // validateObservation memeriksa skema: temuan tidak boleh kosong, tiap temuan wajib menyebut sumber
@@ -152,11 +170,11 @@ func validateObservation(o rules.Observation) error {
 	return nil
 }
 
-// guardVideo mengamankan temuan model: selama video packing belum tersedia, temuan bersumber "video packing"
-// yang mengklaim mendukung satu sisi dibuang (model tidak mungkin melihat sesuatu yang tidak ada).
+// guardVideo mengamankan temuan model: selama video packing belum berhasil diamati, temuan
+// bersumber "video packing" yang mengklaim mendukung satu sisi dibuang.
 // Temuan netral tentang ketidaktersediaan video tetap disimpan karena memang faktual.
-func guardVideo(obs *rules.Observation, videoReady bool) {
-	if videoReady {
+func guardVideo(obs *rules.Observation, packingObserved bool) {
+	if packingObserved {
 		return
 	}
 	kept := obs.Findings[:0]
@@ -257,7 +275,7 @@ func translateObservationEvidence(obs *rules.Observation, labelToName, nameToLab
 
 // parseObservation membaca JSON dari jawaban model, memvalidasi, dan mengamankan temuan video.
 // enforceEvidenceOwnership dipanggil terpisah oleh pemanggil yang tahu tool mana yang dipakai.
-func parseObservation(text string, videoReady bool) (rules.Observation, error) {
+func parseObservation(text string, packingObserved bool) (rules.Observation, error) {
 	var o rules.Observation
 	if err := json.Unmarshal([]byte(text), &o); err != nil {
 		return rules.Observation{}, fmt.Errorf("bukan JSON: %w", err)
@@ -269,9 +287,9 @@ func parseObservation(text string, videoReady bool) (rules.Observation, error) {
 		return rules.Observation{}, err
 	}
 	for i := range o.Findings {
-		o.Findings[i].Text = sanitizeText(o.Findings[i].Text)
+		o.Findings[i].Text = truncateFindingText(sanitizeText(o.Findings[i].Text))
 	}
-	guardVideo(&o, videoReady)
+	guardVideo(&o, packingObserved)
 	return o, nil
 }
 
