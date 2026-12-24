@@ -32,6 +32,7 @@ On failure, `response` is absent and `error` is populated. `400 error_param` mea
 | `GET /api/v2/returns/get_evidence_file` | `return_sn`, `name` | evidence file contents (not JSON); 404 `error_not_found` if `name` is not evidence for that return |
 | `POST /api/v2/demo/create_return` | Only when mock `DEMO_MODE=true`; multipart `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video`; optional `packing_video`, up to 3 `buyer_photos` | `{ "return_sn": "DEMO-MOCK-..." }`; all uploads are size/type-filtered and stored privately by the mock |
 | `GET /api/v2/order/get_order_detail` | `order_sn_list` (comma-separated, max 50) | `{ "order_list": [Order] }`; unknown orders are not returned |
+| `GET /api/v2/order/get_order_list` | `page_no` (starts at 0), `page_size` (1–100, default 100) | `{ "more": bool, "order_list": [Order] }`; scoped by `shop_id` |
 | `GET /media/{nama}.svg` | | sample image, unsigned (public CDN-like URL) |
 | `GET /healthz` | | `{"ok":true}` |
 
@@ -57,7 +58,7 @@ Initial state: six returns are `REQUESTED`, R-05 is `SELLER_DISPUTE`, and R-08 i
 - Pagination: `page_no` is zero-based and `page_size` has a maximum of 100.
 - Return `status` values: `REQUESTED`, `ACCEPTED`, `CANCELLED`, `JUDGING`, `CLOSED`, `PROCESSING`, `SELLER_DISPUTE` (from a secondary source).
 - `reason` values: `NONRECEIPT`, `ITEM_DAMAGED`, `MISSING_ITEM`, `DIFFERENT_COLOR`, `WRONG_SIZE`. The last two are deliberately used so the UI labels match the fixture; the real Shopee codes may differ.
-- `get_order_detail`: only some fields, and `ship_time` as the shipping-time field name.
+- `get_order_detail` / `get_order_list`: only some fields, and `ship_time` as the shipping-time field name.
 - Unknown orders produce an empty list, not an error.
 - `accept_offer` and `get_reverse_tracking_info` do not yet exist in the mock.
 - `dispute` (POST, body `return_sn`, `reason`, `idempotency_key`): return → `SELLER_DISPUTE`. The same key is idempotent; a different action returns 409 `already_done`.

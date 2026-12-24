@@ -186,7 +186,33 @@ The UI calls this every 3 seconds while the Telegram page is open.
 
 ---
 
-## Cases
+## Orders
+
+### `GET /api/orders`
+
+Returns shipped orders for the signed-in shop. The application adds packing-video and case metadata; the browser never calls the marketplace directly.
+
+Query parameters:
+
+- `q` (optional): case-insensitive search in `order_sn` or `item_name`.
+- `limit` (optional, default `20`, maximum `100`).
+
+```json
+{
+  "orders": [
+    {
+      "order_sn": "261209HC4P7R1D",
+      "item_name": "Botol minum 1 L + tutup",
+      "ship_time": "2026-12-12T08:30:00Z",
+      "has_packing": false,
+      "case_id": "R-01",
+      "decision_sent": false
+    }
+  ]
+}
+```
+
+With an empty `q`, orders without a packing video come first, then orders with a video; within each group the newest shipped order comes first. `case_id` is a current non-`done` case for the order, or `null`. `decision_sent` is true when a sent decision exists for any case for that order.
 
 ### `GET /api/cases`
 

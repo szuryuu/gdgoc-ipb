@@ -20,13 +20,14 @@ import (
 )
 
 const (
-	listPath     = "/api/v2/returns/get_return_list"
-	detailPath   = "/api/v2/returns/get_return_detail"
-	evidencePath = "/api/v2/returns/get_evidence_file"
-	orderPath    = "/api/v2/order/get_order_detail"
-	demoPath     = "/api/v2/demo/create_return"
-	partner      = "1000001"
-	key          = "kunci-uji"
+	listPath      = "/api/v2/returns/get_return_list"
+	detailPath    = "/api/v2/returns/get_return_detail"
+	evidencePath  = "/api/v2/returns/get_evidence_file"
+	orderPath     = "/api/v2/order/get_order_detail"
+	orderListPath = "/api/v2/order/get_order_list"
+	demoPath      = "/api/v2/demo/create_return"
+	partner       = "1000001"
+	key           = "kunci-uji"
 )
 
 var now = time.Unix(1_800_000_000, 0)
@@ -205,6 +206,82 @@ func TestOrderDetail(t *testing.T) {
 	}
 	if rec := call(h, orderPath, url.Values{"order_sn_list": {"x"}}); rec.Code != 400 {
 		t.Errorf("tanpa tanda tangan: status %d, want 400", rec.Code)
+	}
+}
+
+func TestOrderListPagingAndFields(t *testing.T) {
+	h := handler(store(t))
+	type orderListPage struct {
+		More  bool
+		Items []state.Order
+	}
+	get := func(extra url.Values) orderListPage {
+		var got struct {
+			Response struct {
+				More  bool          `json:"more"`
+				Items []state.Order `json:"order_list"`
+			} `json:"response"`
+		}
+		rec := call(h, orderListPath, signedQuery(key, partner, orderListPath, now, extra))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return orderListPage{More: got.Response.More, Items: got.Response.Items}
+	}
+
+	all := get(nil)
+	if all.More || len(all.Items) != 8 {
+		t.Fatalf("daftar pesanan: more=%v len=%d", all.More, len(all.Items))
+	}
+	if all.Items[0].OrderSN != "261210GL8Q1N4S" || all.Items[0].ShipTime == 0 || len(all.Items[0].ItemList) != 1 {
+		t.Fatalf("pesanan terbaru tidak sesuai: %+v", all.Items[0])
+	}
+	page := get(url.Values{"page_size": {"3"}})
+	if !page.More || len(page.Items) != 3 {
+		t.Fatalf("paginasi daftar pesanan: more=%v len=%d", page.More, len(page.Items))
+	}
+}
+
+func TestOrderListIsolatedPerShop(t *testing.T) {
+	data, err := seed.FS.ReadFile("cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := state.NewRegistry(data, nil, func() time.Time { return now })
+	shopA, shopB := "shop-order-a", "shop-order-b"
+	if err := reg.StoreFor(shopA).RegisterDemo(state.Return{
+		ReturnSN: "DEMO-RET-UJI", OrderSN: "PESAN-UJI-01", Status: "REQUESTED",
+		Item: []state.Item{{Name: "Barang uji", ItemPrice: 89000, Amount: 1}},
+	}, state.Order{
+		OrderSN: "PESAN-UJI-01", OrderStatus: "COMPLETED", ShipTime: now.Unix() - 60,
+		ItemList: []state.OrderItem{{ItemName: "Barang uji", ModelQuantityPurchased: 1, ModelOriginalPrice: 89000}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h := api.New(api.Config{PartnerID: partner, PartnerKey: key, Now: func() time.Time { return now }, Registry: reg})
+	list := func(shopID string) []state.Order {
+		var got struct {
+			Response struct {
+				Items []state.Order `json:"order_list"`
+			} `json:"response"`
+		}
+		rec := call(h, orderListPath, signedShopQuery(key, partner, orderListPath, shopID, now, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("shop %s: %d %s", shopID, rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Response.Items
+	}
+	if got := list(shopA); len(got) != 9 || got[0].OrderSN != "PESAN-UJI-01" {
+		t.Fatalf("pesanan toko A: len=%d first=%v", len(got), got)
+	}
+	if got := list(shopB); len(got) != 8 {
+		t.Fatalf("pesanan toko B ikut mendapat pesanan uji: len=%d", len(got))
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strconv"
 
 	"clockwork/internal/app/marketplace"
 )
@@ -30,6 +31,7 @@ type Order struct {
 
 type Client interface {
 	GetOrderDetail(ctx context.Context, orderSN string) (Order, error)
+	ListOrders(ctx context.Context) ([]Order, error)
 }
 
 // MockClient memanggil marketplace tiruan (cmd/mock).
@@ -54,4 +56,24 @@ func (c *MockClient) GetOrderDetail(ctx context.Context, orderSN string) (Order,
 		}
 	}
 	return Order{}, ErrNotFound
+}
+
+// ListOrders mengambil seluruh daftar pesanan terkirim dari satu toko.
+func (c *MockClient) ListOrders(ctx context.Context) ([]Order, error) {
+	var all []Order
+	for page := 0; ; page++ {
+		var out struct {
+			More      bool    `json:"more"`
+			OrderList []Order `json:"order_list"`
+		}
+		if err := c.mp.Get(ctx, "/api/v2/order/get_order_list", url.Values{
+			"page_no": {strconv.Itoa(page)}, "page_size": {"100"},
+		}, &out); err != nil {
+			return nil, err
+		}
+		all = append(all, out.OrderList...)
+		if !out.More || len(out.OrderList) == 0 {
+			return all, nil
+		}
+	}
 }
