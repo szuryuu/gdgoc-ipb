@@ -368,6 +368,7 @@ Notes:
 - `evidence.seller` is `null` when there is no packing video for the order. The UI shows the "Tidak ada video packing" (No packing video) state.
 - `verdict.confidence`: `high`, `medium`, `low`. When `low`, the UI shows the "Keyakinan rendah" (Low confidence) warning.
 - `verdict` is `null` while `status = checking` or `check_failed`.
+- During a check, `check_state` and `check_step` expose the server-owned job state. `check_started_at` is the server timestamp used for elapsed time when no active trace step has started yet; `check_retry_at` is the next automatic retry time for a delayed check.
 - `check_error` (text) exists only when `status = check_failed`, and contains the reason the check stopped. The failed step is marked `steps[].status = "failed"`.
 - `findings[].side`: `seller` (supports the seller's position), `buyer`, `neutral`. `clarity`: `high` (clear), `medium` (fairly clear), `low` (unclear). Video findings may include `at` (`m:ss`) and `video` (`buyer` or `seller`); the UI makes it a seek link to the relevant media.
 - `offer` after an offer is sent: `{ "amount": 19200, "sent_at": "...", "counter": null }`, with `status = waiting_buyer`. When the buyer requests a different amount, the server fills `"counter": { "amount": 25600, "at": "..." }`, changes `status` back to `needs_decision`, updates `deadline_at`, and sets `suggestion.option = "accept_offer"`.

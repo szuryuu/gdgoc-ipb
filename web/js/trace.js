@@ -75,7 +75,7 @@ function summary(no, status, steps, gate) {
     }
     default: {
       const q = steps.filter(s => s.status === 'queued').length;
-      return q ? `${plural(q)} menunggu persetujuanmu` : '';
+      return q ? `${plural(q)} antre` : '';
     }
   }
 }

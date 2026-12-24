@@ -123,6 +123,32 @@ func TestOldAnalysisIsMarkedStale(t *testing.T) {
 	}
 }
 
+func TestCaseDetailExposesServerCheckTimestamps(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false)
+	shopID := e.shopID(t, cookies)
+	started := time.Now().UTC().Add(-45 * time.Second).Truncate(time.Second)
+	next := time.Now().UTC().Add(5 * time.Minute).Truncate(time.Second)
+	_, err := e.pool.Exec(context.Background(), `INSERT INTO agent_runs (shop_id, case_id, status, started_at, next_at, check_state, check_step) VALUES ($1, 'R-01', 'running', $2, $3, 'running', 'matching')`, shopID, started, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := decode(t, e.do("GET", "/api/cases/R-01", cookies, false))
+	for _, name := range []string{"check_started_at", "check_retry_at"} {
+		value, ok := top[name].(string)
+		if !ok {
+			t.Fatalf("%s = %v, want RFC3339 string", name, top[name])
+		}
+		if _, err := time.Parse(time.RFC3339, value); err != nil {
+			t.Fatalf("%s = %q: %v", name, value, err)
+		}
+	}
+	if top["check_state"] != "running" || top["check_step"] != "matching" {
+		t.Fatalf("server check state = %v/%v", top["check_state"], top["check_step"])
+	}
+}
+
 func TestGetCaseDetailNotFoundAndAuth(t *testing.T) {
 	e := newEnv(t, "http")
 	cookies := e.login(t)
