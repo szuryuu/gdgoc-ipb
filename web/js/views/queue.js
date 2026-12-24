@@ -85,8 +85,17 @@ function queueSection(group, i) {
   return `<section class="queue-card" aria-labelledby="qc-${i}">${groupBody(group, `qc-${i}`)}</section>`;
 }
 
-function filterControls(cases, active, pricing) {
+function chipButtons(cases, active) {
   const count = key => key === 'all' ? cases.length : cases.filter(c => c.status === key).length;
+  return QUEUE_FILTERS.map(([key, label]) => {
+    const n = count(key);
+    return n || key === 'all' || key === active
+      ? `<button type="button" data-status="${key}" aria-pressed="${String(key === active)}">${label}${n ? ` <span>${n}</span>` : ''}</button>`
+      : '';
+  }).join('');
+}
+
+function filterControls(cases, active, pricing) {
   const current = pricing && pricing.current;
   const used = current ? Number(current.used || 0) : 0;
   const limit = current ? Number(current.limit || 0) : 0;
@@ -100,12 +109,7 @@ function filterControls(cases, active, pricing) {
       <div class="search queue-search"><label for="queueSearch">Cari kasus</label><div class="search__box">${I('search')}<input id="queueSearch" type="search" autocomplete="off" placeholder="Barang, pesanan, atau no. kasus"></div></div>
       ${quota}
     </div>
-    <div class="chips queue-filter-chips" role="group" aria-label="Filter status">${QUEUE_FILTERS.map(([key, label]) => {
-      const n = count(key);
-      return n || key === 'all' || key === active
-        ? `<button type="button" data-status="${key}" aria-pressed="${String(key === active)}">${label}${n ? ` <span>${n}</span>` : ''}</button>`
-        : '';
-    }).join('')}</div>
+    <div class="chips queue-filter-chips" role="group" aria-label="Filter status">${chipButtons(cases, active)}</div>
   </div>`;
 }
 
@@ -122,12 +126,14 @@ function queueCards(groups, cases, active, pricing) {
   </section><div id="queueOtherCards">${rest.map((group, i) => queueSection(group, i + 1)).join('')}</div>`;
 }
 
-function mountQueueFilters(ctx, app, cases, pricing) {
+// Mengembalikan { update(cases) }: daftar diganti di tempat, kata kunci dan filter yang sedang aktif tetap.
+export function mountQueueFilters(ctx, app, cases, pricing) {
   const search = $('#queueSearch', app);
   const leadBody = $('#queueLeadBody', app);
   const otherCards = $('#queueOtherCards', app);
   const summary = $('#queueResultsSummary', app);
-  const chips = () => [...app.querySelectorAll('.queue-filter-chips [data-status]')];
+  const chipGroup = $('.queue-filter-chips', app);
+  const chips = () => [...chipGroup.querySelectorAll('[data-status]')];
   let status = normalizeQueueFilter(ctx.query.status);
   let timer = null;
 
@@ -161,14 +167,25 @@ function mountQueueFilters(ctx, app, cases, pricing) {
       draw();
     }, 150);
   });
-  chips().forEach(chip => chip.addEventListener('click', () => {
+  chipGroup.addEventListener('click', e => {
+    const chip = e.target.closest('[data-status]');
+    if (!chip) return;
     clearTimeout(timer);
     status = normalizeQueueFilter(chip.dataset.status);
     updateHash(search.value, false);
     draw();
-  }));
+  });
   ctx.onCleanup(() => clearTimeout(timer));
   draw();
+  return {
+    update(next) {
+      cases = next;
+      chipGroup.innerHTML = chipButtons(cases, status);
+      const intro = $('.intro p', app);
+      if (intro) intro.innerHTML = introSummary(cases);
+      draw();
+    }
+  };
 }
 
 function installCard() {
@@ -176,6 +193,27 @@ function installCard() {
   return `<div class="inst" id="inst"><span class="ic">${I('phone')}</span>
     <div><b>Pasang ${PRODUCT_NAME} di HP</b><small>Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.</small></div>
     <div class="acts"><button class="btn pri" id="instGo">Pasang</button><button class="btn" id="instNo">Nanti</button></div></div>`;
+}
+
+// Prioritaskan yang membutuhkan tindakan seller; kasus aktif tetap berada setelahnya.
+function introSummary(cases) {
+  const need = cases.filter(c => c.status === 'needs_decision');
+  const failed = cases.filter(c => c.status === 'check_failed');
+  const unchecked = cases.filter(c => c.status === 'not_checked');
+  const quota = cases.filter(c => c.status === 'checking' && c.quota_blocked);
+  const checking = cases.filter(c => c.status === 'checking' && !c.quota_blocked);
+  const proc = cases.filter(c => PROCESSING.includes(c.status));
+  return need.length
+    ? `${need.length} retur perlu keputusanmu.`
+    : failed.length
+      ? `${failed.length} pemeriksaan gagal. Periksa ulang untuk mendapatkan saran.`
+      : unchecked.length
+        ? `${unchecked.length} retur belum dicek. Mulai pemeriksaan saat kamu siap.`
+        : quota.length
+          ? `${quota.length} retur menunggu kuota pemeriksaan bulan depan.`
+          : checking.length || proc.length
+            ? `Belum ada yang perlu kamu putuskan. ${checking.length + proc.length} retur sedang diproses.<span class="intro__more"> Kamu akan diberi tahu saat ada yang butuh keputusanmu.</span>`
+            : 'Semua retur sudah kamu jawab.';
 }
 
 export async function render(ctx, app) {
@@ -207,34 +245,15 @@ export async function render(ctx, app) {
     return;
   }
 
-  const need = cases.filter(c => c.status === 'needs_decision').sort(byDeadline);
-  const failed = cases.filter(c => c.status === 'check_failed').sort(byDeadline);
-  const unchecked = cases.filter(c => c.status === 'not_checked').sort(byDeadline);
-  const quota = cases.filter(c => c.status === 'checking' && c.quota_blocked).sort(byDeadline);
-  const checking = cases.filter(c => c.status === 'checking' && !c.quota_blocked).sort(byDeadline);
-  const proc = cases.filter(c => PROCESSING.includes(c.status)).sort(byDeadline);
-  const done = cases.filter(c => c.status === 'done');
-
-  // Prioritaskan yang membutuhkan tindakan seller; kasus aktif tetap berada setelahnya.
-  const summary = need.length
-    ? `${need.length} retur perlu keputusanmu.`
-    : failed.length
-      ? `${failed.length} pemeriksaan gagal. Periksa ulang untuk mendapatkan saran.`
-      : unchecked.length
-        ? `${unchecked.length} retur belum dicek. Mulai pemeriksaan saat kamu siap.`
-        : quota.length
-          ? `${quota.length} retur menunggu kuota pemeriksaan bulan depan.`
-          : checking.length || proc.length
-            ? `Belum ada yang perlu kamu putuskan. ${checking.length + proc.length} retur sedang diproses.<span class="intro__more"> Kamu akan diberi tahu saat ada yang butuh keputusanmu.</span>`
-            : 'Semua retur sudah kamu jawab.';
-
+  const summary = introSummary(cases);
   const active = normalizeQueueFilter(ctx.query.status);
   app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p></div>
     <div id="queueResults">${queueCards(groupedCases(cases), cases, active, pricing)}</div>${installCard()}</div>`;
-  mountQueueFilters(ctx, app, cases, pricing);
+  const view = mountQueueFilters(ctx, app, cases, pricing);
   bindThumbFallback(app);
   bindInstall();
-  watchChecking(ctx, app);
+  ctx.onCleanup(stopWatching);   // tutup aliran saat pindah halaman
+  watchChecking(ctx, view);
 }
 
 // Foto gagal dimuat (event error) → ganti dengan placeholder, bukan ikon gambar rusak.
@@ -252,20 +271,31 @@ function bindThumbFallback(app) {
 }
 
 // Antrean ikut terbarui langsung: satu aliran SSE ke kasus checking paling dekat tenggatnya.
-// Begitu kasus itu selesai, antrean dirender ulang dan mengawasi kasus berikutnya (tanpa reload).
+// Begitu kasus itu selesai, daftar diganti di tempat (tanpa render ulang halaman, kata kunci dan filter tetap)
+// lalu aliran berpindah ke kasus checking berikutnya.
 let unwatchQueue = null;
 function stopWatching() {
   if (unwatchQueue) { unwatchQueue(); unwatchQueue = null; }
 }
-function watchChecking(ctx, app) {
+export function watchChecking(ctx, view) {
   stopWatching();
-  ctx.onCleanup(stopWatching);   // tutup aliran saat pindah halaman
   const next = store.cases.filter(c => c.status === 'checking' && !c.quota_blocked).sort(byDeadline)[0];
   if (!next || !ctx.api.watchCase || ctx.api.mode !== 'http') return;
-  const rerender = () => { if (!ctx.isCurrent()) return; render(ctx, app); };
+  const refresh = async () => {
+    if (!ctx.isCurrent()) return;
+    try {
+      const fresh = await ctx.api.listCases();
+      if (!ctx.isCurrent()) return;
+      setCases(fresh);
+      view.update(fresh);
+      watchChecking(ctx, view);
+    } catch (e) {
+      if (ctx.isCurrent()) toast('Pembaruan otomatis terputus. Muat ulang halaman untuk hasil terbaru.', 'err');
+    }
+  };
   unwatchQueue = ctx.api.watchCase(next.id, {
-    done: rerender,
-    failed: rerender,
+    done: refresh,
+    failed: refresh,
     error: () => { if (ctx.isCurrent()) toast('Pembaruan otomatis terputus. Muat ulang halaman untuk hasil terbaru.', 'err'); }
   });
 }
