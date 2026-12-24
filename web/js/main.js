@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { $, $$, I, timeLeft, modal, toast, closeModal, loadError, stateBlock } from './ui.js';
+import { $, $$, timeLeft, modal, toast, closeModal, loadError, stateBlock } from './ui.js';
 import { store, setSession, setCaps, subscribe } from './store.js';
 import { mountHeader, updateHeader } from './header.js';
 import * as queueView from './views/queue.js';
