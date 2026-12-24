@@ -254,8 +254,12 @@ function bindThumbFallback(app) {
 // Antrean ikut terbarui langsung: satu aliran SSE ke kasus checking paling dekat tenggatnya.
 // Begitu kasus itu selesai, antrean dirender ulang dan mengawasi kasus berikutnya (tanpa reload).
 let unwatchQueue = null;
-function watchChecking(ctx, app) {
+function stopWatching() {
   if (unwatchQueue) { unwatchQueue(); unwatchQueue = null; }
+}
+function watchChecking(ctx, app) {
+  stopWatching();
+  ctx.onCleanup(stopWatching);   // tutup aliran saat pindah halaman
   const next = store.cases.filter(c => c.status === 'checking' && !c.quota_blocked).sort(byDeadline)[0];
   if (!next || !ctx.api.watchCase || ctx.api.mode !== 'http') return;
   const rerender = () => { if (!ctx.isCurrent()) return; render(ctx, app); };
