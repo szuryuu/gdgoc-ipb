@@ -1,4 +1,4 @@
-// Daftar semua kondisi antarmuka, hanya di mode data contoh. Untuk desainer, penguji, dan agen FigCraft.
+// Daftar semua kondisi antarmuka, hanya di mode data contoh. Untuk penguji.
 import { $, $$, esc, toast, modal } from '../ui.js';
 import { setSession, setCases } from '../store.js';
 import { startOnboarding } from '../onboarding.js';

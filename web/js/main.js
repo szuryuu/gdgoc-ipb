@@ -41,7 +41,7 @@ let sessionModalOpen = false;
 export function parseHash(hash = location.hash) {
   const source = hash || (location.pathname !== '/' ? location.pathname + location.search : '');
   let h = source.replace(/^#/, '');
-  // alamat lama dari prototipe: #antrean, #kasus-r-01, #unggah
+  // alamat hash lama: #antrean, #kasus-r-01, #unggah
   if (h && !h.startsWith('/')) {
     const m = h.match(/^kasus-(.+)$/i);
     h = m ? `/kasus/${m[1].toUpperCase()}` : `/${h}`;

@@ -11,7 +11,7 @@ Aplikasi PWA untuk seller marketplace yang menangani retur. Mencocokkan bukti pe
 - Go: `cmd/app` (aplikasi, port 8080) dan `cmd/mock` (marketplace tiruan, port 8081); logika di `internal/`.
 - Postgres via docker compose (`make dev` menyalakan ketiganya).
 - `web/`: frontend vanilla JS tanpa framework; `WEB_API_MODE` = `fixture` atau `http`.
-- `design/`: desain FigCraft; `design/tokens.json` satu-satunya sumber nilai visual, menghasilkan `web/css/tokens.css` (`make tokens`).
+- `design/tokens.json`: satu-satunya sumber nilai visual, menghasilkan `web/css/tokens.css` (`make tokens`).
 - `docs/`: kontrak API (`API.md`) dan dokumentasi lainnya. `var/`: berkas buatan sendiri, di-gitignore.
 
 ## Teks untuk seller
@@ -26,17 +26,16 @@ Aplikasi PWA untuk seller marketplace yang menangani retur. Mencocokkan bukti pe
 
 ## Arti warna
 
-Biru = aksi/info, kuning = butuh penilaian manusia, hijau = berhasil, merah = gagal, netral = kedaluwarsa/dibatalkan/dilewati. Tidak boleh ada hex baru di luar token (`make lint` memeriksa). Detail di `design/DESIGN.md`.
+Biru = aksi/info, kuning = butuh penilaian manusia, hijau = berhasil, merah = gagal, netral = kedaluwarsa/dibatalkan/dilewati. Tidak boleh ada hex baru di luar token (`make lint` memeriksa).
 
 ## Wajib dibaca sebelum menyentuh UI
 
-1. `design/DESIGN.md` — aturan desain (arsip). Bagian "Dilarang" bersifat mutlak.
-2. `design/tokens.json` — satu-satunya sumber warna, font, ukuran, spasi, radius.
-3. `design/components.json` — komponen dasar. Pakai ulang, jangan membuat varian baru.
+1. `design/tokens.json` — satu-satunya sumber warna, font, ukuran, spasi, radius.
+2. `web/` — sumber kebenaran UI dan komponen yang berjalan.
 
 ## Alur perubahan UI
 
-Sumber kebenaran UI adalah `web/` (aplikasi yang berjalan), bukan FigCraft. `design/` adalah arsip dan tidak perlu diperbarui. Setiap perubahan UI (layar, komponen, teks yang tampil, tata letak) dikerjakan dengan urutan ini:
+Sumber kebenaran UI adalah `web/` (aplikasi yang berjalan). Setiap perubahan UI (layar, komponen, teks yang tampil, tata letak) dikerjakan dengan urutan ini:
 
 1. **Ubah `web/`.** Komponen yang sama, token yang sama, teks yang sama.
 2. **Cek di browser mode fixture**, desktop 1280 dan mobile 390, termasuk state yang terdampak (normal, memuat, kosong, gagal, dan state khusus fiturnya). Simpan tangkapan layar di `var/` (tidak di-commit).
@@ -44,7 +43,7 @@ Sumber kebenaran UI adalah `web/` (aplikasi yang berjalan), bukan FigCraft. `des
 
 ## Kamus ikon
 
-Sebelum memakai ikon, cek tabel ini. Ikon baru harus ditambahkan ke kamus beserta artinya (dan SVG-nya ke `design/assets/icons/lucide/`).
+Sebelum memakai ikon, cek tabel ini. Ikon baru harus ditambahkan ke kamus beserta artinya di `web/js/ui.js`.
 **Ikon yang sama tidak boleh punya dua arti; arti yang sama tidak boleh memakai dua ikon.**
 
 | Kunci | Makna tunggal | Tempat pakai |
@@ -82,16 +81,16 @@ Sebelum memakai ikon, cek tabel ini. Ikon baru harus ditambahkan ke kamus besert
 ## Aturan
 
 - Jangan menambah warna, font, ukuran, atau radius di luar `tokens.json`. Kalau butuh nilai baru, berhenti dan tanyakan.
-- Ikon hanya dari `design/assets/icons/lucide/`. Jangan menggambar ikon sendiri, jangan pakai emoji.
-- Font: Plus Jakarta Sans (UI), JetBrains Mono (data teknis). Pixelify Sans hanya untuk poster/pitch deck.
-- `design/` adalah arsip: jangan mengubah atau merender ulang file di sana. Ikuti alur di "Alur perubahan UI".
+- Ikon hanya dari kamus di `web/js/ui.js`. Jangan menggambar ikon sendiri, jangan pakai emoji.
+- Font: Plus Jakarta Sans (UI), JetBrains Mono (data teknis).
+
 - Data contoh: sintetis, konteks Indonesia, masuk akal. Tidak ada data pribadi asli.
 
 ## Git
 
 - Commit boleh, hanya kalau diminta. **Jangan pernah push** atau menjalankan perintah git yang mengubah riwayat, kecuali diminta secara eksplisit.
 - Pesan commit: Conventional Commits, bahasa Inggris, subject ≤ 72 karakter.
-- Jangan commit gambar raster, kecuali aset aplikasi di `web/assets/` (mis. maskot dan ikon PWA), dengan ukuran per file ≤ 150 KB, atau lampiran dokumentasi di `docs/screenshots/`, maksimal 6 file dengan ukuran masing-masing ≤ 400 KB. Gambar raster lain tetap tidak boleh; sumber maskot di `design/assets/mascots/` sengaja di-ignore git. Jangan commit apa pun di `var/`.
+- Jangan commit gambar raster, kecuali aset aplikasi di `web/assets/` (mis. maskot dan ikon PWA), dengan ukuran per file ≤ 150 KB, atau lampiran dokumentasi di `docs/screenshots/`, maksimal 6 file dengan ukuran masing-masing ≤ 400 KB. Gambar raster lain tetap tidak boleh. Jangan commit apa pun di `var/`.
 - Setiap selesai satu slice, jalankan make facts dan commit hasilnya.
 - Jangan pernah `gh pr review --approve` atau `gh pr merge`; persetujuan dan merge oleh pemilik repo.
 
