@@ -51,6 +51,15 @@ var catalog = []Plan{
 	},
 }
 
+// ChecksLimit adalah kuota pemeriksaan per bulan sebuah toko. Toko demo memakai demoLimit
+// (DEMO_CHECKS_PER_MONTH) bila > 0; selain itu kuota mengikuti paket.
+func ChecksLimit(p Plan, demo bool, demoLimit int) int64 {
+	if demo && demoLimit > 0 {
+		return int64(demoLimit)
+	}
+	return p.ChecksPerMonth
+}
+
 // All mengembalikan katalog paket dalam urutan tampilan halaman harga.
 func All() []Plan {
 	out := make([]Plan, len(catalog))

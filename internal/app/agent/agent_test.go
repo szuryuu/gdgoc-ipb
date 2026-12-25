@@ -1285,9 +1285,9 @@ func TestDemoUploadPreGeminiFailureRefundsReservation(t *testing.T) {
 	if _, err := h.pool.Exec(ctx, `UPDATE cases SET return_sn = 'DEMO-R-01' WHERE shop_id = $1 AND id = $2`, h.shop, "R-01"); err != nil {
 		t.Fatal(err)
 	}
-	day, allowed, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10)
-	if err != nil || !allowed {
-		t.Fatalf("reservasi: day=%s allowed=%v err=%v", day, allowed, err)
+	day, denied, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10, 2)
+	if err != nil || denied != store.DemoUploadOK {
+		t.Fatalf("reservasi: day=%s denied=%v err=%v", day, denied, err)
 	}
 	if err := store.AttachDemoUpload(ctx, h.pool, h.shop, "R-01", day); err != nil {
 		t.Fatal(err)
@@ -1317,9 +1317,9 @@ func TestDemoUploadAfterGeminiStartsIsNotRefunded(t *testing.T) {
 	h := newHarness(t, fm)
 	ctx := context.Background()
 	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
-	day, allowed, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10)
-	if err != nil || !allowed {
-		t.Fatalf("reservasi: day=%s allowed=%v err=%v", day, allowed, err)
+	day, denied, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10, 2)
+	if err != nil || denied != store.DemoUploadOK {
+		t.Fatalf("reservasi: day=%s denied=%v err=%v", day, denied, err)
 	}
 	if err := store.AttachDemoUpload(ctx, h.pool, h.shop, "R-01", day); err != nil {
 		t.Fatal(err)

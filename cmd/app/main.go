@@ -86,6 +86,8 @@ func main() {
 		Log:         log,
 		Concurrency: cfg.GeminiMaxConcurrency,
 		AnalyzeOnly: make(map[string]bool, len(cfg.AnalyzeOnly)),
+
+		DemoChecksPerMonth: cfg.DemoChecksPerMonth,
 	})
 	for _, id := range cfg.AnalyzeOnly {
 		queue.AnalyzeOnly[id] = true
@@ -126,11 +128,17 @@ func main() {
 		MediaDir:           cfg.MediaDir,
 		DemoMode:           cfg.DemoMode,
 		DemoUploadDailyCap: cfg.DemoUploadDailyCap,
+
+		DemoUploadSessionDailyCap: cfg.DemoUploadSessionDailyCap,
+		DemoChecksPerMonth:        cfg.DemoChecksPerMonth,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)
 	}
 	log.Info("web", "app", brand.ProductName, "api_mode", cfg.WebAPIMode)
+	log.Info("batas demo", "demo_mode", cfg.DemoMode,
+		"upload_per_hari_global", cfg.DemoUploadDailyCap, "upload_per_hari_per_toko", cfg.DemoUploadSessionDailyCap,
+		"toko_baru_per_ip_per_jam", cfg.DemoMaxPerHour, "toko_demo_maks", cfg.DemoMaxShops, "pemeriksaan_per_bulan_per_toko", cfg.DemoChecksPerMonth)
 	if err := platform.Serve(ctx, log, ":8080", h); err != nil {
 		fatal("serve", "err", err)
 	}

@@ -126,7 +126,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	// tepat sebelum panggilan model dan dikunci per toko oleh database.
 	plan := plans.Get(shop.PlanID)
 	allowed, err := q.ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{
-		ShopID: shopID, CaseID: caseID, MaxChecks: plan.ChecksPerMonth,
+		ShopID: shopID, CaseID: caseID, MaxChecks: plans.ChecksLimit(plan, shop.Demo, a.DemoChecksPerMonth),
 	})
 	if err != nil {
 		a.failCase(ctx, q, shopID, caseID, "Kuota pemeriksaan tidak bisa dicek. Coba lagi nanti.")

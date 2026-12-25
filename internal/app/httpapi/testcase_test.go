@@ -112,7 +112,7 @@ func newTestCaseEnvCap(t *testing.T, cap int) (*env, string) {
 	pool, dir := testdb.New(t), t.TempDir()
 	m := demoMockServer(t, dir)
 	h, err := httpapi.New(httpapi.Deps{
-		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: cap, MediaDir: dir,
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: cap, DemoUploadSessionDailyCap: 2, MediaDir: dir,
 		MarketplaceBaseURL: m.URL,
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
@@ -130,7 +130,7 @@ func newTestCaseEnvWithAnalyzeOnly(t *testing.T, analyzeOnly map[string]bool) (*
 	m := demoMockServer(t, dir)
 	queue := agent.NewQueue(&agent.Analyzer{Pool: pool, AnalyzeOnly: analyzeOnly})
 	h, err := httpapi.New(httpapi.Deps{
-		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: 50, MediaDir: dir,
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: 50, DemoUploadSessionDailyCap: 2, MediaDir: dir,
 		MarketplaceBaseURL: m.URL, Analyzer: queue,
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
@@ -244,7 +244,7 @@ func TestCreateTestCaseResolvesEveryMockEndpointPerShopBeforeModel(t *testing.T)
 	})
 	h, err := httpapi.New(httpapi.Deps{
 		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true,
-		DemoUploadDailyCap: 50, MediaDir: dir, MarketplaceBaseURL: m.URL, Analyzer: queue,
+		DemoUploadDailyCap: 50, DemoUploadSessionDailyCap: 2, MediaDir: dir, MarketplaceBaseURL: m.URL, Analyzer: queue,
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
 		},
@@ -424,7 +424,7 @@ func TestCreateTestCaseMediaSurvivesMockRestart(t *testing.T) {
 		BackoffBase: time.Millisecond, Sleep: func(time.Duration) {},
 	})
 	h, err := httpapi.New(httpapi.Deps{
-		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: 10, MediaDir: dir,
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: 10, DemoUploadSessionDailyCap: 2, MediaDir: dir,
 		MarketplaceBaseURL: m1.URL, Analyzer: queue, ApprovalVerifier: verifier,
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(mockURL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, verifier)
@@ -692,7 +692,7 @@ func TestDemoTestCaseUploadLimitPerSession(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, video))
 	errorShape(t, rec, http.StatusTooManyRequests, "demo_upload_limit")
-	if !strings.Contains(rec.Body.String(), "Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.") {
+	if !strings.Contains(rec.Body.String(), "Toko contoh ini sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam") {
 		t.Errorf("pesan batas unggah tidak sesuai: %s", rec.Body)
 	}
 }

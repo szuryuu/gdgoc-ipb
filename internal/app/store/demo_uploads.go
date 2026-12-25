@@ -8,21 +8,37 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const DemoUploadSessionDailyCap = 2
-
 var jakarta = time.FixedZone("Asia/Jakarta", 7*60*60)
+
+// DemoUploadDenied says which daily limit refused a claim; DemoUploadOK means it was accepted.
+type DemoUploadDenied int
+
+const (
+	DemoUploadOK         DemoUploadDenied = iota
+	DemoUploadGlobalFull                  // DEMO_UPLOAD_DAILY_CAP, all demo shops together
+	DemoUploadShopFull                    // DEMO_UPLOAD_SESSION_DAILY_CAP, this demo shop
+)
+
+// DemoUploadResetAt is when the daily counters roll over: the next midnight in Asia/Jakarta.
+func DemoUploadResetAt(now time.Time) time.Time {
+	y, m, d := now.In(jakarta).Date()
+	return time.Date(y, m, d+1, 0, 0, 0, 0, jakarta)
+}
 
 // TryClaimDemoUpload atomically reserves one accepted test-case upload for both
 // the demo shop/session and the global daily pool. The caller must validate the
-// request before calling this method.
-func TryClaimDemoUpload(ctx context.Context, pool *pgxpool.Pool, shopID string, now time.Time, globalCap int) (string, bool, error) {
-	if globalCap < 1 {
-		return "", false, nil
-	}
+// request before calling this method. A cap below 1 refuses everything.
+func TryClaimDemoUpload(ctx context.Context, pool *pgxpool.Pool, shopID string, now time.Time, globalCap, shopCap int) (string, DemoUploadDenied, error) {
 	day := now.In(jakarta).Format("2006-01-02")
+	if globalCap < 1 {
+		return day, DemoUploadGlobalFull, nil
+	}
+	if shopCap < 1 {
+		return day, DemoUploadShopFull, nil
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -30,32 +46,35 @@ func TryClaimDemoUpload(ctx context.Context, pool *pgxpool.Pool, shopID string, 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO demo_upload_global_usage (day, count) VALUES ($1::date, 0)
 		ON CONFLICT (day) DO NOTHING`, day); err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT count FROM demo_upload_global_usage WHERE day = $1::date FOR UPDATE`, day).Scan(&globalCount); err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO demo_upload_usage (shop_id, day, count) VALUES ($1, $2::date, 0)
 		ON CONFLICT (shop_id, day) DO NOTHING`, shopID, day); err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT count FROM demo_upload_usage WHERE shop_id = $1 AND day = $2::date FOR UPDATE`, shopID, day).Scan(&sessionCount); err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
-	if globalCount >= globalCap || sessionCount >= DemoUploadSessionDailyCap {
-		return day, false, nil
+	if globalCount >= globalCap {
+		return day, DemoUploadGlobalFull, nil
+	}
+	if sessionCount >= shopCap {
+		return day, DemoUploadShopFull, nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE demo_upload_global_usage SET count = count + 1 WHERE day = $1::date`, day); err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE demo_upload_usage SET count = count + 1 WHERE shop_id = $1 AND day = $2::date`, shopID, day); err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return "", false, err
+		return "", DemoUploadOK, err
 	}
-	return day, true, nil
+	return day, DemoUploadOK, nil
 }
 
 // ReleaseDemoUpload returns an unattached reservation after a failure before a

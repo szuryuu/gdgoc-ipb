@@ -38,8 +38,8 @@ Every failed response (4xx/5xx) uses this shape:
 | 413  | `file_too_large`     | Video > 100 MB                                              | Message in the upload form                                              |
 | 415  | `unsupported_media`  | Not MP4/MOV                                               | Message in the upload form                                              |
 | 422  | `invalid_input`      | Invalid input; `field` names the column                      | Message in the relevant field                                            |
-| 429  | `rate_limited`       | Too frequent                                              | Toast, try again                                                  |
-| 429  | `demo_upload_limit`  | Demo test-case upload session or global daily limit reached | Show the limit message and disable the upload button              |
+| 429  | `rate_limited`       | Too frequent; for `POST /api/session/demo`, the IP hourly limit or all demo-shop slots are in use | Show `message` (it says when to try again), try again later |
+| 429  | `demo_upload_limit`  | Demo test-case upload per-shop or global daily limit reached | Show `message` (it says when to try again) and disable the upload button |
 | 502  | `marketplace_error`  | Marketplace rejected or did not respond                     | Panel: "Belum terkirim" (Not sent), "Coba lagi" (Try again) button when `retryable`      |
 | 500  | `server_error`       | Other error                                                  | "Gagal memuat" (Failed to load) page with a "Coba lagi" (Try again) button                  |
 | 501  | `not_implemented`    | Route has not been created (during development)                     | "Bagian ini belum tersedia." (This part is not available.) block (without "Coba lagi" (Try again))             |
@@ -133,6 +133,10 @@ The catalog is sourced from `internal/app/plans`; the UI must not duplicate pric
 ### `POST /api/session/demo`
 
 Sign in as a demo shop without an account. Response is the same as `GET /api/session`, with `shop.demo = true`.
+
+`429 rate_limited` (with `Retry-After`): the client IP already opened `DEMO_MAX_PER_HOUR` demo shops this hour (default `30`), or
+`DEMO_MAX_SHOPS` demo shops are all in use. The `message` says when to try again. A request that already has a valid
+demo session never counts toward either limit.
 
 ### `GET /auth/google/start`
 
@@ -423,12 +427,14 @@ The `data` content of `trace` is one trace record (see "case trace" below).
 
 ### `POST /api/test-cases` (only `DEMO_MODE=true`)
 
-The server allows at most two accepted uploads per demo session per Asia/Jakarta day, plus the global
-`DEMO_UPLOAD_DAILY_CAP` limit (default `10`). It validates ownership, multipart fields, file size, file
-extensions, and video contents before claiming both counters atomically. If a failure occurs after the
-claim but before any file is accepted by Gemini, both counters are returned atomically. A failure after
-Gemini accepts a file remains counted. At the limit it returns `429 demo_upload_limit` with the message:
-`Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.`
+The server allows at most `DEMO_UPLOAD_SESSION_DAILY_CAP` accepted uploads per demo shop (default `2`) and
+`DEMO_UPLOAD_DAILY_CAP` across all demo shops (default `10`) per Asia/Jakarta day. It validates ownership, multipart
+fields, file size, file extensions, and video contents before claiming both counters atomically. If a failure occurs
+after the claim but before any file is accepted by Gemini, both counters are returned atomically. A failure after
+Gemini accepts a file remains counted. At either limit it returns `429 demo_upload_limit`; the `message` names the
+limit that was hit and when the counters reset (midnight WIB), for example:
+`Toko contoh ini sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam 5 jam 12 menit (sekitar pukul 00.00 WIB). Kasus contoh di toko ini tetap bisa dibuka.`
+The response also carries a `Retry-After` header (seconds). A cap of `0` closes uploads.
 
 `multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (required), `packing_video` (optional), and up to three `buyer_photos`. Videos must be MP4/MOV, all files are limited to 100 MB, and the server checks file contents (not only the extension). An unboxing video is always treated as buyer evidence, while `packing_video` is seller evidence. Response `201`: `{ "case_id": "R-09" }`. The case is created as `checking` and immediately enters the analysis queue.
 

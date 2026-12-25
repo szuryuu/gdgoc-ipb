@@ -52,10 +52,11 @@ func (s *server) listPlans(w http.ResponseWriter, r *http.Request) {
 	if usage.MonthStart.Valid {
 		month = usage.MonthStart.Time.Format("2006-01-02")
 	}
-	remaining := p.ChecksPerMonth - usage.Used
+	limit := plans.ChecksLimit(p, shop.Demo, s.DemoChecksPerMonth)
+	remaining := limit - usage.Used
 	if remaining < 0 {
 		remaining = 0
 	}
-	out.Current = &currentPlanUsage{ID: p.ID, Used: usage.Used, Limit: p.ChecksPerMonth, Remaining: remaining, Month: month}
+	out.Current = &currentPlanUsage{ID: p.ID, Used: usage.Used, Limit: limit, Remaining: remaining, Month: month}
 	writeJSON(w, http.StatusOK, out)
 }

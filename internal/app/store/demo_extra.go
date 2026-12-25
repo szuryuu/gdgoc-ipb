@@ -38,13 +38,33 @@ func (q *Queries) CountDemoShops(ctx context.Context) (int, error) {
 	return count, err
 }
 
+// demoShopRecentWindow: a demo shop with a session created this recently is never evicted.
+const demoShopRecentWindow = 2 * time.Hour
+
+// NextDemoShopFreeAt returns when the first full demo shop becomes evictable (its sessions have
+// expired and the recent window has passed), or the zero time if no demo shop has a session.
+func (q *Queries) NextDemoShopFreeAt(ctx context.Context) (time.Time, error) {
+	var at *time.Time
+	err := q.db.QueryRow(ctx, `
+		SELECT MIN(free_at) FROM (
+			SELECT GREATEST(MAX(ss.expires_at), MAX(ss.created_at) + make_interval(secs => $1::float8)) AS free_at
+			FROM shops s JOIN sessions ss ON ss.shop_id = s.id
+			WHERE s.demo = true
+			GROUP BY s.id
+		) t`, demoShopRecentWindow.Seconds()).Scan(&at)
+	if err != nil || at == nil {
+		return time.Time{}, err
+	}
+	return *at, nil
+}
+
 // DeleteOldestIdleDemoShop deletes the oldest demo shop that has:
 //   - no currently active session (expires_at > now), AND
 //   - no session created within the last 2 hours (recently active).
 //
 // Returns the deleted shop ID, or "" if no evictable shop is found.
 func (q *Queries) DeleteOldestIdleDemoShop(ctx context.Context, now time.Time) (string, error) {
-	recentCutoff := now.Add(-2 * time.Hour)
+	recentCutoff := now.Add(-demoShopRecentWindow)
 	var id string
 	err := q.db.QueryRow(ctx, `
 		DELETE FROM shops

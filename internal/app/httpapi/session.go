@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"clockwork/internal/app/auth"
@@ -53,12 +54,14 @@ func (s *server) demoLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var rateLimited *auth.ErrRateLimited
 		if errors.As(err, &rateLimited) {
-			writeError(w, http.StatusTooManyRequests, "rate_limited", rateLimited.Message, false)
+			writeLimit(w, "rate_limited", fmt.Sprintf("Terlalu banyak toko contoh dibuka dari jaringan ini (maksimal %d per jam). Coba lagi %s.",
+				rateLimited.Limit, retryIn(rateLimited.RetryAfter, s.nowUTC())), rateLimited.RetryAfter)
 			return
 		}
 		var atCap *auth.ErrShopsAtCapacity
 		if errors.As(err, &atCap) {
-			writeError(w, http.StatusTooManyRequests, "rate_limited", atCap.Message, false)
+			writeLimit(w, "rate_limited", fmt.Sprintf("Semua %d slot toko contoh sedang dipakai. Coba lagi %s.",
+				atCap.Limit, retryIn(atCap.RetryAfter, s.nowUTC())), atCap.RetryAfter)
 			return
 		}
 		s.serverError(w, "masuk toko contoh", err)
