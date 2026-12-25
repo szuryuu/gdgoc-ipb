@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math"
 	"mime"
 	"net"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,13 +60,15 @@ type Deps struct {
 	Events             *events.Hub      // pembaruan langsung (SSE) per kasus
 	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
 	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
-	// Batas toko demo per sesi.
-	DemoMaxPerHour     int          // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
-	DemoMaxShops       int          // batas total toko demo aktif (0 = tanpa batas)
-	TrustedProxies     []*net.IPNet // CIDR proxy tepercaya untuk XFF; nil = abaikan XFF
-	MediaDir           string
-	DemoMode           bool
-	DemoUploadDailyCap int
+	// Batas demo; nilai dari env lewat platform.Config.
+	DemoMaxPerHour            int          // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
+	DemoMaxShops              int          // batas total toko demo aktif (0 = tanpa batas)
+	TrustedProxies            []*net.IPNet // CIDR proxy tepercaya untuk XFF; nil = abaikan XFF
+	MediaDir                  string
+	DemoMode                  bool
+	DemoUploadDailyCap        int // unggahan diterima per hari, semua toko demo (<1 = ditutup)
+	DemoUploadSessionDailyCap int // unggahan diterima per hari per toko demo (<1 = ditutup)
+	DemoChecksPerMonth        int // pemeriksaan per bulan per toko demo (0 = ikut paket)
 }
 
 // approvalIssuer adalah subset approval.Store yang dipakai handler approve.
@@ -93,9 +97,6 @@ func New(d Deps) (http.Handler, error) {
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
-	}
-	if d.DemoUploadDailyCap <= 0 {
-		d.DemoUploadDailyCap = 10
 	}
 	if d.HTTP == nil {
 		// Tidak mengikuti redirect: pemeriksaan host pada thumb tidak boleh dilewati lewat pengalihan.
@@ -292,6 +293,31 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, code, msg string, retryable bool) {
 	writeJSON(w, status, map[string]apiError{"error": {Code: code, Message: msg, Retryable: retryable}})
+}
+
+// writeLimit menjawab 429 karena batas demo. Kapan dibuka lagi ada di msg (untuk seller) dan
+// header Retry-After (untuk klien lain); retryAfter <= 0 berarti tidak ada waktu buka lagi.
+func writeLimit(w http.ResponseWriter, code, msg string, retryAfter time.Duration) {
+	if secs := int(math.Ceil(retryAfter.Seconds())); secs > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+	}
+	writeError(w, http.StatusTooManyRequests, code, msg, false)
+}
+
+var wib = time.FixedZone("WIB", 7*60*60)
+
+// retryIn: "dalam 23 menit (sekitar pukul 15.00 WIB)"; pembulatan ke atas ke menit penuh.
+func retryIn(d time.Duration, now time.Time) string {
+	m := max(int((d+time.Minute-1)/time.Minute), 1)
+	span := fmt.Sprintf("%d menit", m%60)
+	switch {
+	case m < 60:
+	case m%60 == 0:
+		span = fmt.Sprintf("%d jam", m/60)
+	default:
+		span = fmt.Sprintf("%d jam %s", m/60, span)
+	}
+	return fmt.Sprintf("dalam %s (sekitar pukul %s WIB)", span, now.Add(time.Duration(m)*time.Minute).In(wib).Format("15.04"))
 }
 
 // featureRoutes: nama fitur → rute yang perlu ada agar fitur itu aktif.

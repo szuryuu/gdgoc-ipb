@@ -1285,9 +1285,9 @@ func TestDemoUploadPreGeminiFailureRefundsReservation(t *testing.T) {
 	if _, err := h.pool.Exec(ctx, `UPDATE cases SET return_sn = 'DEMO-R-01' WHERE shop_id = $1 AND id = $2`, h.shop, "R-01"); err != nil {
 		t.Fatal(err)
 	}
-	day, allowed, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10)
-	if err != nil || !allowed {
-		t.Fatalf("reservasi: day=%s allowed=%v err=%v", day, allowed, err)
+	day, denied, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10, 2)
+	if err != nil || denied != store.DemoUploadOK {
+		t.Fatalf("reservasi: day=%s denied=%v err=%v", day, denied, err)
 	}
 	if err := store.AttachDemoUpload(ctx, h.pool, h.shop, "R-01", day); err != nil {
 		t.Fatal(err)
@@ -1317,9 +1317,9 @@ func TestDemoUploadAfterGeminiStartsIsNotRefunded(t *testing.T) {
 	h := newHarness(t, fm)
 	ctx := context.Background()
 	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
-	day, allowed, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10)
-	if err != nil || !allowed {
-		t.Fatalf("reservasi: day=%s allowed=%v err=%v", day, allowed, err)
+	day, denied, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10, 2)
+	if err != nil || denied != store.DemoUploadOK {
+		t.Fatalf("reservasi: day=%s denied=%v err=%v", day, denied, err)
 	}
 	if err := store.AttachDemoUpload(ctx, h.pool, h.shop, "R-01", day); err != nil {
 		t.Fatal(err)
@@ -1409,6 +1409,56 @@ func TestEleventhFreePlanCaseIsBlockedBeforeModel(t *testing.T) {
 	usage, err := q.CountMonthlyChecks(ctx, h.shop)
 	if err != nil || usage.Used != 10 {
 		t.Fatalf("pemakaian ke-11 = %d, err=%v; mau tetap 10", usage.Used, err)
+	}
+}
+
+// Toko demo (harness ini) memakai DEMO_CHECKS_PER_MONTH sebagai kuota, bukan 10 dari paket Gratis.
+func TestDemoChecksPerMonthReplacesPlanQuotaForDemoShop(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		limit   int // Analyzer.DemoChecksPerMonth
+		claimed int
+		blocked bool
+	}{
+		{"lebih kecil dari paket: kasus ke-4 tertahan", 3, 3, true},
+		{"lebih besar dari paket: kasus ke-11 jalan", 12, 10, false},
+		{"0 = ikut paket: kasus ke-11 tertahan", 0, 10, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fm := &fakeModel{}
+			h := newHarness(t, fm)
+			h.a.DemoChecksPerMonth = tc.limit
+			ctx := context.Background()
+			q := store.New(h.pool)
+			for i := 1; i <= tc.claimed; i++ {
+				id := fmt.Sprintf("R-%02d", i)
+				h.seedCase(id, "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+				if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision' WHERE shop_id = $1 AND id = $2`, h.shop, id); err != nil {
+					t.Fatal(err)
+				}
+				if allowed, err := q.ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{ShopID: h.shop, CaseID: id, MaxChecks: 100}); err != nil || !allowed.Bool {
+					t.Fatalf("claim %s: %v %v", id, allowed, err)
+				}
+			}
+			next := fmt.Sprintf("R-%02d", tc.claimed+1)
+			h.seedCase(next, "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+			fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+				if tc.blocked {
+					t.Fatal("model tidak boleh dipanggil saat kuota toko demo habis")
+				}
+				if n%2 == 1 {
+					return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
+				}
+				return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas.")), nil
+			}
+			h.q.Enqueue(ctx, h.shop)
+			if !h.q.claimAndRun(ctx) {
+				t.Fatal("kasus tidak diproses")
+			}
+			if c := h.getCase(next); c.QuotaBlocked != tc.blocked {
+				t.Errorf("%s: quota_blocked=%v, want %v (status=%s)", next, c.QuotaBlocked, tc.blocked, c.Status)
+			}
+		})
 	}
 }
 

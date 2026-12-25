@@ -19,7 +19,22 @@ import (
 
 const maxUploadBytes = 100 << 20
 
-const demoUploadLimitMessage = "Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok."
+// writeDemoUploadLimit menolak unggahan demo yang melewati batas harian dan menyebut kapan dibuka lagi.
+func (s *server) writeDemoUploadLimit(w http.ResponseWriter, denied store.DemoUploadDenied) {
+	now := s.nowUTC()
+	untilReset := store.DemoUploadResetAt(now).Sub(now)
+	var msg string
+	switch {
+	case s.DemoUploadDailyCap < 1 || s.DemoUploadSessionDailyCap < 1:
+		writeLimit(w, "demo_upload_limit", "Unggahan kasus uji sedang ditutup.", 0)
+		return
+	case denied == store.DemoUploadGlobalFull:
+		msg = fmt.Sprintf("Batas unggah harian untuk semua toko contoh sudah tercapai (%d per hari).", s.DemoUploadDailyCap)
+	default:
+		msg = fmt.Sprintf("Toko contoh ini sudah memakai %d dari %d unggahan hari ini.", s.DemoUploadSessionDailyCap, s.DemoUploadSessionDailyCap)
+	}
+	writeLimit(w, "demo_upload_limit", fmt.Sprintf("%s Coba lagi %s. Kasus contoh di toko ini tetap bisa dibuka.", msg, retryIn(untilReset, now)), untilReset)
+}
 
 // createTestCase is intentionally demo-only. It validates the browser upload, registers the return
 // with the signed marketplace mock, then obtains the case through the normal casesync read path.
@@ -85,13 +100,13 @@ func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess aut
 	if s.Now != nil {
 		now = s.Now()
 	}
-	reservedDay, allowed, err := store.TryClaimDemoUpload(r.Context(), s.Pool, sess.Shop.ID, now, s.DemoUploadDailyCap)
+	reservedDay, denied, err := store.TryClaimDemoUpload(r.Context(), s.Pool, sess.Shop.ID, now, s.DemoUploadDailyCap, s.DemoUploadSessionDailyCap)
 	if err != nil {
 		s.serverError(w, "hitung batas unggah demo", err)
 		return
 	}
-	if !allowed {
-		writeError(w, http.StatusTooManyRequests, "demo_upload_limit", demoUploadLimitMessage, false)
+	if denied != store.DemoUploadOK {
+		s.writeDemoUploadLimit(w, denied)
 		return
 	}
 	releaseReservation := func() {

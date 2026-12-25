@@ -142,9 +142,59 @@ TELEGRAM_BOT_TOKEN
 MEDIA_DIR
 # Enables the test-case page for demo shops.
 DEMO_MODE
+# Accepted demo uploads per day, all demo shops together.
+DEMO_UPLOAD_DAILY_CAP
+# Accepted demo uploads per day, per demo shop.
+DEMO_UPLOAD_SESSION_DAILY_CAP
+# New demo shops per client IP per hour.
+DEMO_MAX_PER_HOUR
+# Total active demo shops.
+DEMO_MAX_SHOPS
+# Evidence checks per month, per demo shop.
+DEMO_CHECKS_PER_MONTH
+# Trusted proxy CIDRs for reading the client IP from X-Forwarded-For.
+TRUSTED_PROXIES
 # Browser API mode: http or fixture.
 WEB_API_MODE
 ```
+
+## Deploy
+
+### Demo limits
+
+Every demo limit is read from the environment at startup, so nothing below needs a rebuild. Values must be integers `>= 0`; an invalid value stops the app at startup instead of silently falling back to the default. The app logs the values it uses in one `batas demo` line, so check that line first when a limit does not behave as expected.
+
+| Variable | What it limits | Scope | Default | Suggested for judging |
+|---|---|---|---|---|
+| `DEMO_UPLOAD_DAILY_CAP` | Accepted uploads per day (test case and packing video); resets at 00:00 WIB | All demo shops | `10` | `50` |
+| `DEMO_UPLOAD_SESSION_DAILY_CAP` | Same uploads, per demo shop (one sign-in = one shop) | Per demo shop | `2` | `5` |
+| `DEMO_MAX_PER_HOUR` | New demo shops (`POST /api/session/demo`) per hour; resets on the hour; a request with a valid demo session does not count | Per client IP | `30` | `60` |
+| `DEMO_MAX_SHOPS` | Active demo shops; when full, the oldest idle shop is deleted, and sign-in is refused if none is idle | All demo shops | `200` | `200` |
+| `DEMO_CHECKS_PER_MONTH` | Evidence checks per calendar month (WIB); cached results and re-checks of the same case do not count | Per demo shop | `10` | `20` |
+
+Meaning of `0`: `DEMO_MAX_PER_HOUR` and `DEMO_MAX_SHOPS` become unlimited, `DEMO_CHECKS_PER_MONTH` follows the shop plan (Gratis: 10), and the two upload caps close uploads. Upload caps apply only when `DEMO_MODE=true`.
+
+When a limit is hit the seller sees a message that names the limit and when it reopens (for example "Coba lagi dalam 23 menit (sekitar pukul 15.00 WIB)"), and the response carries a `Retry-After` header.
+
+Suggested `.env` for the judging period:
+
+```bash
+DEMO_MODE=true
+DEMO_UPLOAD_DAILY_CAP=50
+DEMO_UPLOAD_SESSION_DAILY_CAP=5
+DEMO_MAX_PER_HOUR=60
+DEMO_MAX_SHOPS=200
+DEMO_CHECKS_PER_MONTH=20
+TRUSTED_PROXIES=172.16.0.0/12
+```
+
+Notes:
+
+- **Apply changes with `docker compose up -d`.** `docker compose restart` keeps the old container environment, so the app keeps running with the previous values. Confirm with `docker compose exec app printenv DEMO_UPLOAD_DAILY_CAP` and the `batas demo` log line.
+- **Shared networks and proxies.** Judges may share one network, which is why the hourly sign-in limit is per IP and defaults to 30. Behind Docker, the app sees the bridge gateway (for example `172.18.0.1`) as the client of every request, so without `TRUSTED_PROXIES` all visitors share one `DEMO_MAX_PER_HOUR` allowance. Set `TRUSTED_PROXIES` to the CIDR of the proxy hop (Docker bridge networks are typically inside `172.16.0.0/12`) and make the reverse proxy send `X-Forwarded-For`. Only list proxies you control; the header is ignored for any other sender.
+- **Raising the per-shop upload cap raises check usage.** Each new upload is a new check, so keep `DEMO_CHECKS_PER_MONTH` above the seed cases that are not cache-warmed (`make demo-warm`) plus `DEMO_UPLOAD_SESSION_DAILY_CAP`.
+- **Gemini quota is separate.** These caps do not change Gemini's own daily and per-minute quota; see `GEMINI_MAX_CONCURRENCY`.
+- **Clearing counters.** `make demo-reset` deletes demo shops (which also drops their per-shop upload counters) and clears the sign-in counters. It does **not** clear the global daily upload counter, which only resets at 00:00 WIB; to clear it by hand before a test run: `docker compose exec postgres psql -U clockwork clockwork -c 'DELETE FROM demo_upload_global_usage'`.
 
 ## Documentation
 

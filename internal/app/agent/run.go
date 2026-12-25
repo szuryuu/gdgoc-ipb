@@ -46,7 +46,9 @@ type Analyzer struct {
 	Log            *slog.Logger
 	Concurrency    int             // GEMINI_MAX_CONCURRENCY; default 1
 	AnalyzeOnly    map[string]bool // ANALYZE_ONLY: kosong = semua kasus
-	Now            func() time.Time
+	// DemoChecksPerMonth: kuota pemeriksaan per bulan untuk toko demo (DEMO_CHECKS_PER_MONTH); 0 = ikut paket.
+	DemoChecksPerMonth int
+	Now                func() time.Time
 	// Hanya untuk test: mengecilkan timeout dan backoff; produksi memakai bawaan.
 	CallTimeout time.Duration
 	BackoffBase time.Duration

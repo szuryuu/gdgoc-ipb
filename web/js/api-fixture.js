@@ -43,14 +43,16 @@ export const FLAGS = {
   'berubah': 'Kasus berubah sebelum persetujuan dikirim (sekali)',
   'unggah-gagal': 'Unggahan berikutnya terputus di 60% (sekali)',
   'login-gagal': 'Masuk gagal (Google dan toko contoh)',
+  'login-dibatasi': 'Toko contoh ditolak: batas pembuatan per jam untuk jaringan ini tercapai',
   'toko-ditolak': 'Izin toko ditolak di halaman marketplace',
   'telegram-kedaluwarsa': 'Kode Telegram kedaluwarsa setelah 8 detik',
   'kuota-habis': 'Pemeriksaan bulan ini sudah habis',
-  'demo-upload-limit': 'Batas unggah demo hari ini sudah tercapai',
+  'demo-upload-limit': 'Batas unggah demo hari ini sudah tercapai (kasus uji dan video packing)',
   'riwayat-kosong': 'Riwayat keputusan masih kosong',
   'belum-terhubung': 'Akun sudah masuk, tapi toko belum terhubung',
   'belum-tersedia': 'Server menjawab 501: rute kasus, persetujuan, dan riwayat belum dibuat'
 };
+const DEMO_UPLOAD_LIMIT = 'Toko contoh ini sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam 5 jam 12 menit (sekitar pukul 00.00 WIB). Kasus contoh di toko ini tetap bisa dibuka.';
 const ONE_SHOT = new Set(['kirim-gagal', 'kedaluwarsa', 'berubah', 'unggah-gagal']);
 
 let db = makeFixtures();
@@ -245,6 +247,7 @@ export const fixtureApi = {
   async demoLogin() {
     await guard({ auth: false });
     if (on('login-gagal')) throw new ApiError('server_error', 'Toko contoh belum bisa dibuka.', { status: 500, retryable: true });
+    if (on('login-dibatasi')) throw new ApiError('rate_limited', 'Terlalu banyak toko contoh dibuka dari jaringan ini (maksimal 30 per jam). Coba lagi dalam 23 menit (sekitar pukul 15.00 WIB).', { status: 429 });
     loggedIn = true; flags.delete('belum-masuk'); flags.delete('sesi-habis'); emitDev();
     db.session.shop.demo = true; db.session.shop.connected = true;
     return sessionObj();
@@ -306,7 +309,7 @@ export const fixtureApi = {
   },
   async createTestCase() {
     await guard();
-    if (on('demo-upload-limit')) throw new ApiError('demo_upload_limit', 'Batas unggah hari ini sudah tercapai. Coba kasus contoh di toko ini, atau kembali besok.', { status: 429 });
+    if (on('demo-upload-limit')) throw new ApiError('demo_upload_limit', DEMO_UPLOAD_LIMIT, { status: 429 });
     return { case_id: 'R-02' };
   },
 
@@ -474,6 +477,7 @@ export const fixtureApi = {
 
   upload({ order_sn }, onProgress) {
     return new Promise((resolve, reject) => {
+      if (on('demo-upload-limit')) return reject(new ApiError('demo_upload_limit', DEMO_UPLOAD_LIMIT, { status: 429 }));
       let p = 0;
       const failing = consume('unggah-gagal');
       const offline = on('offline');

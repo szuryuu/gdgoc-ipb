@@ -76,11 +76,7 @@ export async function render(ctx, app) {
       setSession(await ctx.api.demoLogin());
       ctx.go('/antrean');
     } catch (e) {
-      // Teks lokal supaya halaman ini bebas istilah teknis (errorText bersama dipakai halaman lain).
-      const t = e && e.code === 'network'
-        ? 'Koneksi terputus. Periksa internetmu, lalu coba lagi.'
-        : `Ada gangguan di ${PRODUCT_NAME}. Datamu tetap aman. Coba lagi nanti.`;
-      $('#loginMsg').innerHTML = banner('err', 'Toko contoh belum bisa dibuka', t);
+      $('#loginMsg').innerHTML = banner('err', 'Toko contoh belum bisa dibuka', demoLoginText(e));
       idle(demo, 'Coba dengan toko contoh');
       gIn.disabled = gOff;
       demo.focus();
@@ -105,6 +101,14 @@ export async function render(ctx, app) {
     pause.removeEventListener('click', onPause);
     document.removeEventListener('visibilitychange', onVisibility);
   });
+}
+
+// Teks lokal supaya halaman ini bebas istilah teknis (errorText bersama dipakai halaman lain).
+// Batas pemakaian (429): pesan server sudah menyebut batasnya dan kapan bisa dicoba lagi.
+export function demoLoginText(e) {
+  if (e && e.code === 'network') return 'Koneksi terputus. Periksa internetmu, lalu coba lagi.';
+  if (e && e.code === 'rate_limited' && e.message) return e.message;
+  return `Ada gangguan di ${PRODUCT_NAME}. Datamu tetap aman. Coba lagi nanti.`;
 }
 
 function banner(tone, title, text) {

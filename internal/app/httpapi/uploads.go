@@ -84,13 +84,13 @@ func (s *server) uploadPacking(w http.ResponseWriter, r *http.Request, sess auth
 		return
 	}
 
-	reservedDay, err := s.claimDemoPackingUpload(r.Context(), sess)
+	reservedDay, denied, err := s.claimDemoPackingUpload(r.Context(), sess)
 	if err != nil {
-		if errors.Is(err, errDemoUploadLimit) {
-			writeError(w, http.StatusTooManyRequests, "demo_upload_limit", demoUploadLimitMessage, false)
-			return
-		}
 		s.serverError(w, "hitung batas unggah demo", err)
+		return
+	}
+	if denied != store.DemoUploadOK {
+		s.writeDemoUploadLimit(w, denied)
 		return
 	}
 	releaseReservation := func() {
@@ -231,24 +231,15 @@ func (s *server) uploadPacking(w http.ResponseWriter, r *http.Request, sess auth
 	})
 }
 
-var errDemoUploadLimit = errors.New("batas unggah demo tercapai")
-
-func (s *server) claimDemoPackingUpload(ctx context.Context, sess auth.Session) (string, error) {
+func (s *server) claimDemoPackingUpload(ctx context.Context, sess auth.Session) (string, store.DemoUploadDenied, error) {
 	if !s.DemoMode || !sess.Shop.Demo {
-		return "", nil
+		return "", store.DemoUploadOK, nil
 	}
 	now := time.Now()
 	if s.Now != nil {
 		now = s.Now()
 	}
-	day, allowed, err := store.TryClaimDemoUpload(ctx, s.Pool, sess.Shop.ID, now, s.DemoUploadDailyCap)
-	if err != nil {
-		return "", err
-	}
-	if !allowed {
-		return "", errDemoUploadLimit
-	}
-	return day, nil
+	return store.TryClaimDemoUpload(ctx, s.Pool, sess.Shop.ID, now, s.DemoUploadDailyCap, s.DemoUploadSessionDailyCap)
 }
 
 func readPackingVideo(file io.Reader, header *multipart.FileHeader) ([]byte, string, int32, error) {

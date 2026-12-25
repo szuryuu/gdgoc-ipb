@@ -115,7 +115,7 @@ export function errorText(err) {
     return { title: 'Halaman ini belum bisa dimuat.', text: 'Coba muat ulang.' };
   }
   if (err.code === 'network') return { title: 'Koneksi terputus', text: `${PRODUCT_NAME} tidak bisa tersambung. Periksa internetmu, lalu coba lagi.` };
-  if (err.code === 'rate_limited') return { title: 'Terlalu sering dicoba', text: 'Tunggu sebentar, lalu coba lagi.' };
+  if (err.code === 'rate_limited') return { title: 'Terlalu sering dicoba', text: err.message || 'Tunggu sebentar, lalu coba lagi.' };
   if (err.status === 501 || err.code === 'not_implemented') return { title: 'Bagian ini belum tersedia.', text: '' };
   if (err.status >= 500) return { title: 'Layanan sedang sibuk', text: 'Datamu tetap aman. Coba lagi dalam beberapa detik.' };
   return { title: 'Belum bisa dimuat', text: err.message || 'Coba lagi sebentar lagi.' };
