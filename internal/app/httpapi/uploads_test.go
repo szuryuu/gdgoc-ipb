@@ -27,12 +27,16 @@ func newPackingEnv(t *testing.T) (*env, string) {
 }
 
 func newPackingEnvCap(t *testing.T, cap int) (*env, string) {
+	return newPackingEnvLimits(t, cap, 2)
+}
+
+func newPackingEnvLimits(t *testing.T, cap, shopCap int) (*env, string) {
 	t.Helper()
 	pool, dir := testdb.New(t), t.TempDir()
 	mock := demoMockServer(t, dir)
 	h, err := httpapi.New(httpapi.Deps{
 		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true,
-		DemoUploadDailyCap: cap, DemoUploadSessionDailyCap: 2, MediaDir: dir, MarketplaceBaseURL: mock.URL,
+		DemoUploadDailyCap: cap, DemoUploadSessionDailyCap: shopCap, MediaDir: dir, MarketplaceBaseURL: mock.URL,
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(mock.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
 		},

@@ -108,11 +108,15 @@ func newTestCaseEnv(t *testing.T) (*env, string) {
 }
 
 func newTestCaseEnvCap(t *testing.T, cap int) (*env, string) {
+	return newTestCaseEnvLimits(t, cap, 2)
+}
+
+func newTestCaseEnvLimits(t *testing.T, cap, shopCap int) (*env, string) {
 	t.Helper()
 	pool, dir := testdb.New(t), t.TempDir()
 	m := demoMockServer(t, dir)
 	h, err := httpapi.New(httpapi.Deps{
-		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: cap, DemoUploadSessionDailyCap: 2, MediaDir: dir,
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x", DemoMode: true, DemoUploadDailyCap: cap, DemoUploadSessionDailyCap: shopCap, MediaDir: dir,
 		MarketplaceBaseURL: m.URL,
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)

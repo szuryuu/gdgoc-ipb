@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,5 +62,69 @@ func TestLoadVideoThinking(t *testing.T) {
 	t.Setenv("GEMINI_VIDEO_THINKING", "not-a-level")
 	if _, err := Load(); err == nil {
 		t.Fatal("level thinking tidak sah harus ditolak")
+	}
+}
+
+var demoLimitVars = []string{
+	"DEMO_UPLOAD_DAILY_CAP", "DEMO_UPLOAD_SESSION_DAILY_CAP", "DEMO_MAX_PER_HOUR", "DEMO_MAX_SHOPS", "DEMO_CHECKS_PER_MONTH",
+}
+
+func demoLimits(c Config) [5]int {
+	return [5]int{c.DemoUploadDailyCap, c.DemoUploadSessionDailyCap, c.DemoMaxPerHour, c.DemoMaxShops, c.DemoChecksPerMonth}
+}
+
+func TestLoadDemoLimitsDefaults(t *testing.T) {
+	for _, k := range demoLimitVars {
+		t.Setenv(k, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := demoLimits(cfg), [5]int{10, 2, 30, 200, 10}; got != want {
+		t.Errorf("default = %v, want %v (unggah global, unggah per toko, masuk per IP per jam, toko maks, pemeriksaan per bulan)", got, want)
+	}
+}
+
+// Tiap variabel dibaca sendiri-sendiri: nilai berbeda supaya salah sambung terlihat.
+func TestLoadDemoLimitsHonorsEnv(t *testing.T) {
+	for i, k := range demoLimitVars {
+		t.Setenv(k, strconv.Itoa(51+i))
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := demoLimits(cfg), [5]int{51, 52, 53, 54, 55}; got != want {
+		t.Errorf("env = %v, want %v", got, want)
+	}
+}
+
+// 0 adalah nilai sah (arti tiap batas ada di README), bukan "tidak diisi".
+func TestLoadDemoLimitsZeroAndSpacesAreHonored(t *testing.T) {
+	for _, k := range demoLimitVars {
+		t.Setenv(k, " 0 ")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := demoLimits(cfg); got != [5]int{} {
+		t.Errorf("env 0 = %v, want semua 0", got)
+	}
+}
+
+func TestLoadDemoLimitsRejectsBadValues(t *testing.T) {
+	for _, k := range demoLimitVars {
+		for _, bad := range []string{"abc", "-1", "1.5", "10x"} {
+			for _, other := range demoLimitVars {
+				t.Setenv(other, "")
+			}
+			t.Setenv(k, bad)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), k) {
+				t.Errorf("%s=%q: err = %v, want galat yang menyebut %s", k, bad, err, k)
+			}
+		}
 	}
 }
