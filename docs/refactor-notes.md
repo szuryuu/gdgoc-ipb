@@ -2,7 +2,7 @@
 
 Branch `refactor/lighter-smoother`, dari `main` di `7c9457f` (sama dengan `origin/main`, sudah memuat PR #19 "Feat/check progress tape"). Branch lokal `feat/check-progress-tape` tidak ada, jadi masuknya fitur itu dipastikan lewat commit merge PR #19 di riwayat `main`. `git fetch` lewat SSH gagal; yang dipakai adalah hasil fetch yang sudah ada.
 
-Tujuan: aplikasi lebih ringan dan mulus tanpa mengubah perilaku, tampilan, teks, API, skema DB, atau prompt model. Tidak ada file di `design/` dan `example/` yang disentuh. Satu-satunya berkas baru di `docs/` adalah catatan ini; `docs/FACTS.md` hanya diperbarui lewat `make facts`.
+Tujuan: aplikasi lebih ringan dan mulus tanpa mengubah perilaku, tampilan, teks, API, skema DB, atau prompt model. Berkas `example/` tidak disentuh. Satu-satunya berkas baru di `docs/` adalah catatan ini; `docs/FACTS.md` hanya diperbarui lewat `make facts`.
 
 ## Commit
 
@@ -184,7 +184,7 @@ Tidak ada poin yang dilewati; semuanya selesai dalam batas dua percobaan (hanya 
 - **Poin 5** hanya diuji lewat tes Go (server uji dan `serveListener`), bukan di container: memegang aliran SSE terbuka butuh kasus berstatus `checking`, yang berarti memicu Gemini atau mengubah data pengembangan.
 - **Poin 1**: waktu sinkron terakhir dan daftar toko aktif disimpan di memori proses (satu instance). Dengan lebih dari satu instance, batas 30 dtk berlaku per instance. Empat tes Go lama diubah agar sesuai perilaku baru (tiga di `casesync_test.go` menaikkan `update_time` saat data marketplace berubah, satu di `events_test.go` memajukan jam sinkron) dan dua tes web yang mencocokkan kode sumber (`case-patch.test.mjs`, `case-status.test.mjs`) mengikuti nama baru (`tapeMemory`, `poller`); tidak ada tes yang dihapus. `TestListCasesMarketplaceDown` sempat lulus tanpa memicu sinkron (antrean kedua dalam 30 dtk); jalur gagalnya diuji lagi di susulan `00b9462`.
 - `internal/app/agent/queue.go` memanggil `Enqueue` di `GET /api/cases/{id}` dan `GET /api/cases` seperti sebelumnya (hanya DB); tidak diubah.
-- Berkas yang tidak disentuh: `example/` (tidak terlacak), `design/`, `.env`, `var/` (hanya tangkapan layar dan skrip bantu lokal di dalamnya).
+- Berkas yang tidak disentuh: `example/` (tidak terlacak), `.env`, `var/` (hanya tangkapan layar dan skrip bantu lokal di dalamnya).
 
 ## Susulan sebelum push
 
