@@ -77,9 +77,12 @@ export async function render(ctx, app) {
       ctx.go('/antrean');
     } catch (e) {
       // Teks lokal supaya halaman ini bebas istilah teknis (errorText bersama dipakai halaman lain).
+      // Batas pemakaian (429): pesan server sudah berisi batasnya dan kapan bisa dicoba lagi.
       const t = e && e.code === 'network'
         ? 'Koneksi terputus. Periksa internetmu, lalu coba lagi.'
-        : `Ada gangguan di ${PRODUCT_NAME}. Datamu tetap aman. Coba lagi nanti.`;
+        : e && e.code === 'rate_limited' && e.message
+          ? e.message
+          : `Ada gangguan di ${PRODUCT_NAME}. Datamu tetap aman. Coba lagi nanti.`;
       $('#loginMsg').innerHTML = banner('err', 'Toko contoh belum bisa dibuka', t);
       idle(demo, 'Coba dengan toko contoh');
       gIn.disabled = gOff;

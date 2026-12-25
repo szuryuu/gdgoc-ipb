@@ -41,6 +41,8 @@ const PAGES = [
   ['Unggah dan riwayat', [
     ['#/unggah', 'Unggah video packing'],
     ['#/unggah', 'Unggahan terputus', ['unggah-gagal']],
+    ['#/unggah', 'Batas unggah harian tercapai', ['demo-upload-limit']],
+    ['#/uji-kasus', 'Kasus uji: batas unggah harian tercapai', ['demo-upload-limit']],
     ['#/unggah?order=261210GL8Q1N4S', 'Unggah untuk pesanan tanpa video (dari R-07)'],
     ['#/riwayat', 'Riwayat keputusan'],
     ['#/riwayat', 'Riwayat kosong', ['riwayat-kosong']],
@@ -53,6 +55,7 @@ const PAGES = [
     ['#/masuk?error=account_not_allowed', 'Akun Google tidak diizinkan'],
     ['#/masuk?error=server_error', 'Masuk gagal karena server'],
     ['#/masuk', 'Toko contoh gagal dibuka', ['login-gagal']],
+    ['#/masuk', 'Toko contoh ditolak: batas per jam tercapai', ['login-dibatasi']],
     ['#/masuk?sesi=habis', 'Setelah sesi berakhir'],
     ['#/hubungkan', 'Toko belum terhubung', ['belum-terhubung']],
     ['#/hubungkan?status=denied', 'Izin toko ditolak', ['belum-terhubung']],
