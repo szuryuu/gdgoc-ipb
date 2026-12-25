@@ -167,7 +167,7 @@ Every demo limit is read from the environment at startup, so nothing below needs
 | Variable | What it limits | Scope | Default | Suggested for judging |
 |---|---|---|---|---|
 | `DEMO_UPLOAD_DAILY_CAP` | Accepted uploads per day (test case and packing video); resets at 00:00 WIB | All demo shops | `10` | `50` |
-| `DEMO_UPLOAD_SESSION_DAILY_CAP` | Same uploads, per demo shop (one sign-in = one shop) | Per demo shop | `2` | `3` |
+| `DEMO_UPLOAD_SESSION_DAILY_CAP` | Same uploads, per demo shop (one sign-in = one shop) | Per demo shop | `2` | `5` |
 | `DEMO_MAX_PER_HOUR` | New demo shops (`POST /api/session/demo`) per hour; resets on the hour; a request with a valid demo session does not count | Per client IP | `30` | `60` |
 | `DEMO_MAX_SHOPS` | Active demo shops; when full, the oldest idle shop is deleted, and sign-in is refused if none is idle | All demo shops | `200` | `200` |
 | `DEMO_CHECKS_PER_MONTH` | Evidence checks per calendar month (WIB); cached results and re-checks of the same case do not count | Per demo shop | `10` | `20` |
@@ -181,7 +181,7 @@ Suggested `.env` for the judging period:
 ```bash
 DEMO_MODE=true
 DEMO_UPLOAD_DAILY_CAP=50
-DEMO_UPLOAD_SESSION_DAILY_CAP=3
+DEMO_UPLOAD_SESSION_DAILY_CAP=5
 DEMO_MAX_PER_HOUR=60
 DEMO_MAX_SHOPS=200
 DEMO_CHECKS_PER_MONTH=20
