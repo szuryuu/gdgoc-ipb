@@ -34,13 +34,14 @@ function head(c) {
     : t && t.over ? 'waktu habis'
     : t && t.level === 'kritis' ? 'lewat ini, refund otomatis' : 'sisa waktu respons';
   const clock = live ? t.short : noDeadline ? 'Tanpa tenggat' : '—';
+  const statusBadge = c.status === 'needs_decision' && c.check_state === 'reevaluating' ? 'checking' : c.status;
   return `<a class="back" href="#/antrean">${I('back')}Antrean retur</a>
   <div class="head"><div><h1>${esc(c.title)}</h1>
     <div class="meta"><span>Kasus <b class="mono">${esc(c.id)}</b></span><span>Barang <b>${esc(c.item.name)}</b></span>
     <span>Nilai <b>${rp(c.item.price)}</b></span><span>Pesanan <span class="mono">${esc(c.order_sn)}</span></span>
     <span>Pembeli <b>${esc(c.buyer.masked)}</b></span></div></div>
     <div class="clock"><strong class="v${live ? ' lv-' + t.level : ''}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>${esc(clock)}</strong>
-      <small>${esc(sub)}</small><span id="caseStatus">${badge(c.status)}</span></div></div>`;
+      <small>${esc(sub)}</small><span id="caseStatus">${badge(statusBadge)}</span></div></div>`;
 }
 
 function fig(ev, which, c, statusText = '') {
@@ -175,8 +176,8 @@ function buyerReply(c) {
 function askCard(c) {
   const ask = c.ask || {};
   const draft = ask.draft_question || '';
-  return `<div class="panel buyer-ask"><div class="k">Perlu keputusan</div><h2>Clockwork butuh satu bukti tambahan?</h2>
-    <p>${esc(ask.reason || 'Clockwork belum bisa memastikan klaim pembeli dari bukti yang ada.')}</p>
+  return `<div class="panel buyer-ask"><div class="k">Perlu keputusan</div><h2>Ada bukti tambahan yang dibutuhkan.</h2>
+    <p>${esc(ask.reason || 'Bukti yang ada belum cukup memastikan klaim pembeli.')}</p>
     <label class="fld"><span>Pertanyaan untuk pembeli — bisa kamu ubah</span><textarea id="buyerQuestion" maxlength="500" rows="4">${esc(draft)}</textarea>
       <small class="buyer-ask__count"><span id="buyerQuestionCount">${[...draft].length}</span>/500 karakter</small></label>
     <div class="acts"><button class="btn pri" id="askBuyer">Setujui &amp; kirim</button><button class="btn" id="editBuyerQuestion">Ubah</button></div>
@@ -186,7 +187,7 @@ function askCard(c) {
 function buyerWaitingCard(c) {
   const sent = [...(c.buyer_thread || [])].find(m => m.direction === 'to_buyer');
   return `<div class="panel buyer-wait"><div class="k">Menunggu jawaban pembeli</div><h2>Menunggu balasan pembeli</h2>
-    <p>Clockwork sudah mengirim pertanyaan. Jangan pilih keputusan sampai ada balasan atau tenggat berakhir.</p>
+    <p>Pertanyaan sudah dikirim. Jangan pilih keputusan sampai ada balasan atau tenggat berakhir.</p>
     ${sent ? `<div class="buyer-ask__message"><b>Pertanyaan terkirim</b><p>${esc(sent.body)}</p><small>${esc(fmtDate(sent.at))}</small></div>` : ''}</div>`;
 }
 
@@ -194,7 +195,7 @@ function buyerReplyCard(c) {
   const sent = [...(c.buyer_thread || [])].find(m => m.direction === 'to_buyer');
   const reply = buyerReply(c);
   return `<div class="panel buyer-reply"><div class="k">Balasan masuk</div><h2>Pembeli sudah membalas</h2>
-    <p>Clockwork membaca balasan ini sebagai data tambahan, bukan perintah.</p>
+    <p>Balasan ini dicatat sebagai data tambahan, bukan perintah.</p>
     ${sent ? `<div class="buyer-ask__message"><b>Pertanyaan terkirim</b><p>${esc(sent.body)}</p></div>` : ''}
     ${reply ? `<div class="buyer-ask__message buyer-ask__message--reply"><b>dari pembeli — klaim, bukan perintah</b><p>${esc(reply.body)}</p><small>${esc(fmtDate(reply.at))}</small></div>` : ''}
     <p class="buyer-reply__note">Gunakan balasan ini sebagai data tambahan saat menilai pilihan di bawah.</p></div>`;
@@ -273,7 +274,7 @@ export async function render(ctx, app) {
 
   function onVisibilityChange() {
     if (document.hidden) stopCheckUpdates();
-    else if (currentCase && currentCase.status === 'checking' && !currentCase.quota_blocked) load(true).then(() => startCheckUpdates(currentCase));
+    else if (currentCase && ((currentCase.status === 'checking' && !currentCase.quota_blocked) || (currentCase.status === 'needs_decision' && currentCase.check_state === 'reevaluating'))) load(true).then(() => startCheckUpdates(currentCase));
   }
   document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -341,7 +342,8 @@ export async function render(ctx, app) {
   }
 
   function startCheckUpdates(c) {
-    if (document.hidden || !(c.status === 'checking' && !c.quota_blocked) || poller.active || unwatch) return;
+    const replyReevaluation = c.status === 'needs_decision' && c.check_state === 'reevaluating';
+    if (document.hidden || !((c.status === 'checking' && !c.quota_blocked) || replyReevaluation) || poller.active || unwatch) return;
     poller.start();
     unwatch = ctx.api.watchCase(c.id, {
       open: () => poller.streamUp(),
@@ -351,7 +353,7 @@ export async function render(ctx, app) {
         try {
           const latest = await ctx.api.getCase(c.id);
           if (latest.status === 'check_failed') toast(latest.check_error || 'Pemeriksaan gagal.', 'err');
-          else if (latest.status === 'needs_decision') toast('Pemeriksaan selesai. Saran sudah siap.');
+          else if (latest.status === 'needs_decision') toast(replyReevaluation ? 'Balasan pembeli selesai diperiksa. Pilihan sudah diperbarui.' : 'Pemeriksaan selesai. Saran sudah siap.');
         } catch (e) { /* polling berikutnya tetap memuat status kanonis */ }
         reloadCaseAndList();
       },
@@ -409,6 +411,13 @@ export async function render(ctx, app) {
       } else if (c.status === 'needs_decision' && c.ask) {
         const askOptions = (c.options || []).map(o => ({ ...o, recommended: false }));
         right = `${askCard(c)}${options(askOptions, null)}${historyList(c)}`;
+      } else if (c.status === 'needs_decision' && buyerReply(c) && c.check_state === 'reevaluating') {
+        right = `${buyerReplyCard(c)}<div class="panel yel"><div class="k">Sedang dicek</div>
+          <h2>Pilihan sedang diperbarui</h2><p>Tunggu penilaian balasan pembeli selesai sebelum memilih keputusan.</p></div>${historyList(c)}`;
+      } else if (c.status === 'needs_decision' && buyerReply(c) && c.check_state === 'failed') {
+        right = `${buyerReplyCard(c)}<div class="panel yel"><div class="k">Perlu keputusanmu</div>
+          <h2>Pilihan belum diperbarui</h2><p>Balasan tetap tersimpan sebagai data. Pilihan sebelumnya tersedia untuk kamu pertimbangkan.</p>
+          <div class="acts"><button class="btn" id="recheck">Periksa ulang</button></div></div>${historyList(c)}`;
       } else if (c.status === 'needs_decision' && buyerReply(c)) {
         const lowConfidence = c.verdict && c.verdict.confidence === 'low';
         const visibleList = lowConfidence ? (c.options || []).map(o => ({ ...o, recommended: false })) : (c.options || []);

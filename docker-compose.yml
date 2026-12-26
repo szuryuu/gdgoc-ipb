@@ -27,6 +27,8 @@ services:
       DATABASE_URL: postgres://clockwork:${POSTGRES_PASSWORD}@postgres:5432/clockwork?sslmode=disable
       MARKETPLACE_PARTNER_ID: ${MARKETPLACE_PARTNER_ID:?isi di .env}
       MARKETPLACE_PARTNER_KEY: ${MARKETPLACE_PARTNER_KEY:?isi di .env}
+      INTERNAL_INGRESS_TOKEN: ${INTERNAL_INGRESS_TOKEN:?isi di .env}
+      APP_INTERNAL_URL: http://app:8080
       DEMO_MODE: ${DEMO_MODE:-false}
       MEDIA_DIR: ${MEDIA_DIR:-var/media}
     depends_on:

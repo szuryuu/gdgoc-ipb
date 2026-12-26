@@ -23,6 +23,12 @@ type offeredJSON struct {
 	At  int64  `json:"at"`
 }
 
+type askedJSON struct {
+	K  string `json:"k"`
+	Q  string `json:"q"`
+	At int64  `json:"at"`
+}
+
 // disputedJSON adalah bentuk JSON catatan banding di mock.shop_state.
 type disputedJSON struct {
 	K        string `json:"k"`
@@ -102,6 +108,7 @@ func (r *Registry) storeFor(shopID string) *Store {
 			evidence:  map[string][]Evidence{},
 			confirmed: map[string]confirmedReturn{},
 			offered:   map[string]offeredReturn{},
+			asked:     map[string]askedReturn{},
 			disputed:  map[string]disputedReturn{},
 			proofs:    map[string]proofRecord{},
 		}
@@ -135,22 +142,24 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	var confRaw, offRaw, disRaw, prfRaw, demoRaw []byte
+	var confRaw, offRaw, askRaw, disRaw, prfRaw, demoRaw []byte
 	err := r.pool.QueryRow(ctx,
-		`SELECT confirmed, offered, disputes, proofs, demo_returns FROM mock.shop_state WHERE marketplace_shop_id = $1`,
+		`SELECT confirmed, offered, buyer_questions, disputes, proofs, demo_returns FROM mock.shop_state WHERE marketplace_shop_id = $1`,
 		shopID,
-	).Scan(&confRaw, &offRaw, &disRaw, &prfRaw, &demoRaw)
+	).Scan(&confRaw, &offRaw, &askRaw, &disRaw, &prfRaw, &demoRaw)
 	if err != nil {
 		return // belum ada data tersimpan; tidak apa-apa
 	}
 
 	var conf map[string]confirmedJSON
 	var off map[string]offeredJSON
+	var asks map[string]askedJSON
 	var dis map[string]disputedJSON
 	var prf map[string]proofsJSON
 	var demos map[string]demoJSON
 	_ = json.Unmarshal(confRaw, &conf)
 	_ = json.Unmarshal(offRaw, &off)
+	_ = json.Unmarshal(askRaw, &asks)
 	_ = json.Unmarshal(disRaw, &dis)
 	_ = json.Unmarshal(prfRaw, &prf)
 	_ = json.Unmarshal(demoRaw, &demos)
@@ -175,6 +184,9 @@ func (r *Registry) loadFromDB(shopID string, s *Store) {
 	}
 	for sn, o := range off {
 		s.offered[sn] = offeredReturn{idempotencyKey: o.K, amount: o.Amt, at: o.At}
+	}
+	for sn, a := range asks {
+		s.asked[sn] = askedReturn{idempotencyKey: a.K, question: a.Q, at: a.At}
 	}
 	for sn, d := range dis {
 		s.disputed[sn] = disputedReturn{idempotencyKey: d.K, reason: d.Reason, at: d.At, result: d.Result, resultAt: d.ResultAt}
@@ -246,6 +258,19 @@ func (r *Registry) upsertProofsEntry(ctx context.Context, shopID, returnSN strin
 		VALUES ($1, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, jsonb_build_object($2::text, $3::jsonb))
 		ON CONFLICT (marketplace_shop_id) DO UPDATE
 			SET proofs = mock.shop_state.proofs || jsonb_build_object($2::text, $3::jsonb),
+				updated_at = now()
+	`, shopID, returnSN, entryJSON)
+	return err
+}
+
+func (r *Registry) upsertAskedEntry(ctx context.Context, shopID, returnSN, question, idempotencyKey string) error {
+	at := r.now().Unix()
+	entryJSON, _ := json.Marshal(askedJSON{K: idempotencyKey, Q: question, At: at})
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO mock.shop_state (marketplace_shop_id, confirmed, offered, buyer_questions)
+		VALUES ($1, '{}'::jsonb, '{}'::jsonb, jsonb_build_object($2::text, $3::jsonb))
+		ON CONFLICT (marketplace_shop_id) DO UPDATE
+			SET buyer_questions = mock.shop_state.buyer_questions || jsonb_build_object($2::text, $3::jsonb),
 				updated_at = now()
 	`, shopID, returnSN, entryJSON)
 	return err
@@ -330,6 +355,23 @@ func (r *Registry) Offer(shopID, returnSN string, amount int64, idempotencyKey s
 		}
 	}
 	return s.OfferTx(returnSN, amount, idempotencyKey, commit)
+}
+
+// AskBuyer mencatat pertanyaan G4 untuk toko (DB-first seperti Confirm).
+func (r *Registry) AskBuyer(shopID, returnSN, question, idempotencyKey string) (bool, error) {
+	r.mu.Lock()
+	s := r.storeFor(shopID)
+	r.mu.Unlock()
+
+	var commit func() error
+	if r.pool != nil && shopID != "" {
+		commit = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return r.upsertAskedEntry(ctx, shopID, returnSN, question, idempotencyKey)
+		}
+	}
+	return s.AskBuyerTx(returnSN, question, idempotencyKey, commit)
 }
 
 // Dispute mencatat banding untuk toko (DB-first seperti Confirm).

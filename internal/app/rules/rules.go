@@ -155,9 +155,12 @@ func (v *VideoObservation) UnmarshalJSON(data []byte) error {
 
 // Observation is the model's observation. Confidence is deliberately not a decision input.
 type Observation struct {
-	Findings   []Finding         `json:"findings"`
-	Confidence float64           `json:"confidence"`
-	Video      *VideoObservation `json:"video,omitempty"`
+	Findings          []Finding         `json:"findings"`
+	Confidence        float64           `json:"confidence"`
+	ClaimStatus       string            `json:"claim_status"`
+	MissingEvidence   string            `json:"missing_evidence,omitempty"`
+	SuggestedQuestion string            `json:"suggested_question,omitempty"`
+	Video             *VideoObservation `json:"video,omitempty"`
 }
 
 // Case adalah fakta kasus yang dipakai tabel (dari detail retur, bukan dari model).

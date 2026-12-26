@@ -10,6 +10,7 @@ sed -e "s/^POSTGRES_PASSWORD=\$/POSTGRES_PASSWORD=$pw/" \
     -e "s/GANTI_PASSWORD/$pw/" \
     -e "s/^MARKETPLACE_PARTNER_KEY=\$/MARKETPLACE_PARTNER_KEY=$(rnd)/" \
     -e "s/^WEBHOOK_SECRET=\$/WEBHOOK_SECRET=$(rnd)/" \
+    -e "s/^INTERNAL_INGRESS_TOKEN=\$/INTERNAL_INGRESS_TOKEN=$(rnd)/" \
     -e "s/^SESSION_SECRET=\$/SESSION_SECRET=$(rnd)/" \
     .env.example > .env
 echo ".env dibuat"

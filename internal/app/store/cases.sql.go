@@ -14,7 +14,7 @@ import (
 )
 
 const getCase = `-- name: GetCase :one
-SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence, quota_blocked, quota_blocked_month, demo_upload_day, demo_upload_reserved, demo_upload_gemini_started, marketplace_update_time FROM cases WHERE shop_id = $1 AND id = $2
+SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence, quota_blocked, quota_blocked_month, demo_upload_day, demo_upload_reserved, demo_upload_gemini_started, marketplace_update_time, buyer_thread, buyer_reply_status, pending_question, buyer_question_sent_at FROM cases WHERE shop_id = $1 AND id = $2
 `
 
 type GetCaseParams struct {
@@ -58,6 +58,10 @@ func (q *Queries) GetCase(ctx context.Context, arg GetCaseParams) (Case, error) 
 		&i.DemoUploadReserved,
 		&i.DemoUploadGeminiStarted,
 		&i.MarketplaceUpdateTime,
+		&i.BuyerThread,
+		&i.BuyerReplyStatus,
+		&i.PendingQuestion,
+		&i.BuyerQuestionSentAt,
 	)
 	return i, err
 }

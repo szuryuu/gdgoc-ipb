@@ -24,13 +24,18 @@ type marketplaceShop struct {
 // Idempoten: kasus yang sudah bukan checking langsung selesai tanpa kerja. Semua langkah tersimpan di
 // case_trace, hasil di cases.analysis; hub mengumumkan tiap langkah untuk SSE.
 func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
+	runKind := "check"
 	defer func() {
 		if ctx.Err() == nil {
 			return
 		}
 		persist, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		a.failCase(persist, store.New(a.Pool), shopID, caseID, "Pengecekan terputus karena server dimulai ulang. Coba cek ulang.")
+		if runKind == "reeval_after_reply" {
+			a.failReevaluation(persist, shopID, caseID, "Penilaian balasan pembeli terputus. Pilihan sebelumnya tetap tersedia.")
+		} else {
+			a.failCase(persist, store.New(a.Pool), shopID, caseID, "Pengecekan terputus karena server dimulai ulang. Coba cek ulang.")
+		}
 	}()
 	q := store.New(a.Pool)
 	run, err := q.GetRun(ctx, store.GetRunParams{ShopID: shopID, CaseID: caseID})
@@ -41,6 +46,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	if run.Status != "running" {
 		return
 	}
+	runKind = run.Kind
 	shop, err := q.GetShop(ctx, shopID)
 	if err != nil {
 		a.failCase(ctx, q, shopID, caseID, "toko tidak ditemukan")
@@ -49,6 +55,14 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	c, err := q.GetCase(ctx, store.GetCaseParams{ShopID: shopID, ID: caseID})
 	if err != nil {
 		a.failCase(ctx, q, shopID, caseID, "kasus tidak ditemukan")
+		return
+	}
+	if run.Kind == "reeval_after_reply" {
+		if c.Status != "needs_decision" || c.BuyerReplyStatus != "answered" {
+			a.warnIf("tutup balasan yang sudah dinilai", caseID, q.FinishRun(ctx, store.FinishRunParams{ShopID: shopID, CaseID: caseID, Status: "done"}))
+			return
+		}
+		a.reevaluateAfterReply(ctx, shopID, c, run)
 		return
 	}
 	if c.Status != "checking" {
@@ -194,7 +208,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		return
 	}
 
-	analysis := a.composeAnalysis(c, d, obs, dec, verdictText)
+	analysis := a.composeAnalysis(c, d, obs, dec, verdictText, facts)
 	if err := a.commitCaseResult(ctx, c, analysis, dec, verdictText, hash, shopID, caseID); err != nil {
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.failCase(ctx, q, shopID, caseID, "Hasil pemeriksaan tidak bisa disimpan.")
@@ -296,7 +310,7 @@ func (a *Analyzer) setRunState(ctx context.Context, q *store.Queries, shopID, ca
 
 // composeAnalysis membangun kolom cases.analysis persis bentuk CaseDetail di docs/API.md.
 // Media bukti memakai URL per kasus (bukan nama berkas), jadi dibangun di sini, bukan di cache.
-func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observation, dec rules.Decision, verdictText string) json.RawMessage {
+func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observation, dec rules.Decision, verdictText string, ruleFacts rules.Case) json.RawMessage {
 	presented := presentedFindings(c, obs)
 	findings := make([]map[string]any, 0, len(presented))
 	for _, f := range presented {
@@ -328,17 +342,48 @@ func (a *Analyzer) composeAnalysis(c store.Case, d *caseData, obs rules.Observat
 		"option": dec.Option, "title": dec.Title, "text": verdictText, "confidence": dec.Confidence, "facts": facts,
 	}
 	out := map[string]any{
-		"comparison": dec.Comparison,
-		"evidence":   evidence,
-		"verdict":    verdict,
-		"options":    options,
-		"findings":   findings,
+		"comparison":        dec.Comparison,
+		"evidence":          evidence,
+		"verdict":           verdict,
+		"options":           options,
+		"findings":          findings,
+		"model_observation": obs,
+		"rule_context": map[string]any{
+			"reason_code": ruleFacts.ReasonCode, "item_price": ruleFacts.ItemPrice, "qty": ruleFacts.Qty,
+			"video_available": ruleFacts.VideoAvailable, "buyer_video_available": ruleFacts.BuyerVideoAvailable,
+		},
+	}
+	if ask := buyerQuestion(c, obs); ask != nil {
+		out["ask"] = ask
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
 		return json.RawMessage("null")
 	}
 	return b
+}
+
+// buyerQuestion applies the structured claim gate; confidence alone never offers G4.
+func buyerQuestion(c store.Case, obs rules.Observation) map[string]any {
+	if obs.ClaimStatus != "unverifiable_from_video" || strings.TrimSpace(obs.MissingEvidence) == "" ||
+		strings.TrimSpace(obs.SuggestedQuestion) == "" || (c.BuyerReplyStatus != "" && c.BuyerReplyStatus != "none") ||
+		(len(c.BuyerThread) > 0 && string(c.BuyerThread) != "[]") {
+		return nil
+	}
+	claim := truncateFindingText(sanitizeText(strings.TrimSpace(strings.TrimPrefix(c.Title, "Pembeli bilang "))))
+	if claim == "" {
+		claim = "klaim pembeli"
+	}
+	missing := truncateFindingText(sanitizeText(strings.TrimSpace(obs.MissingEvidence)))
+	question := []rune(sanitizeText(strings.TrimSpace(obs.SuggestedQuestion)))
+	if len(question) > 500 {
+		question = question[:500]
+	}
+	if missing == "" || len(question) == 0 {
+		return nil
+	}
+	reason := fmt.Sprintf("Video tidak cukup memastikan klaim '%s'. Yang kurang: %s.", claim, missing)
+	return map[string]any{"reason": sanitizeText(reason), "draft_question": string(question), "max_chars": 500}
 }
 
 // buyerEvidence memilih foto pembeli pertama, atau video unboxing bila tak ada foto. Video packing

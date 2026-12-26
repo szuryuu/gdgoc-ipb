@@ -30,6 +30,7 @@ On failure, `response` is absent and `error` is populated. `400 error_param` mea
 | `GET /api/v2/returns/get_return_list` | `page_no` (starts at 0), `page_size` (1–100, default 20) | `{ "more": bool, "return": [Return] }` |
 | `GET /api/v2/returns/get_return_detail` | `return_sn` | `ReturnDetail` = `Return` plus `evidence` |
 | `GET /api/v2/returns/get_evidence_file` | `return_sn`, `name` | evidence file contents (not JSON); 404 `error_not_found` if `name` is not evidence for that return |
+| `POST /api/v2/returns/ask` | `shop_id`, `return_sn`, `question`, `idempotency_key` in body; marketplace `shop_id` in signed query | records one question and asynchronously posts a synthetic reply to `APP_INTERNAL_URL/internal/buyer-reply` using `INTERNAL_INGRESS_TOKEN` |
 | `POST /api/v2/demo/create_return` | Only when mock `DEMO_MODE=true`; multipart `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video`; optional `packing_video`, up to 3 `buyer_photos` | `{ "return_sn": "DEMO-MOCK-..." }`; all uploads are size/type-filtered and stored privately by the mock |
 | `GET /api/v2/order/get_order_detail` | `order_sn_list` (comma-separated, max 50) | `{ "order_list": [Order] }`; unknown orders are not returned |
 | `GET /api/v2/order/get_order_list` | `page_no` (starts at 0), `page_size` (1–100, default 100) | `{ "more": bool, "order_list": [Order] }`; scoped by `shop_id` |
@@ -48,7 +49,7 @@ Amounts are in rupiah (integers), and times are Unix seconds. The demo endpoint 
 
 `seed/cases.json`: 8 matching returns R-01…R-08 from `web/js/fixtures.js` (return_sn, order_sn, reason, buyer text, matching values). Times are written as relative values (`created_min_ago`, `due_in_min`, `updated_min_ago`) and calculated when the mock starts, so **restarting the mock is the same as reseeding and recalculates deadlines from now** (`make seed`, `make reset-demo`). File order is the returned order; the app assigns display numbers R-01, R-02, … according to arrival order.
 
-Initial state: six returns are `REQUESTED`, R-05 is `SELLER_DISPUTE`, and R-08 is `ACCEPTED`. Dispute, offer, confirmation, and proof state persists per shop in Postgres (`mock.shop_state`); only the seeded returns live in memory. There is no webhook or simulator panel yet.
+Initial state: six returns are `REQUESTED`, R-05 is `SELLER_DISPUTE`, and R-08 is `ACCEPTED`. Dispute, offer, confirmation, proof, and one-round buyer-question state persists per shop in Postgres (`mock.shop_state`); only the seeded returns live in memory. A successful first G4 question triggers one synthetic text reply after a short delay when the internal callback URL and token are configured.
 
 ## Still guesses
 
@@ -61,6 +62,7 @@ Initial state: six returns are `REQUESTED`, R-05 is `SELLER_DISPUTE`, and R-08 i
 - `get_order_detail` / `get_order_list`: only some fields, and `ship_time` as the shipping-time field name.
 - Unknown orders produce an empty list, not an error.
 - `accept_offer` and `get_reverse_tracking_info` do not yet exist in the mock.
+- `ask` (POST, body `shop_id`, `return_sn`, `question`, `idempotency_key`): records one G4 question per return. `question` is required and capped at 500 Unicode characters; a second question returns 409 `already_done`. The first question triggers one synthetic reply to the app's authenticated internal ingress when configured.
 - `dispute` (POST, body `return_sn`, `reason`, `idempotency_key`): return → `SELLER_DISPUTE`. The same key is idempotent; a different action returns 409 `already_done`.
 - `upload_proof` (POST multipart: fields `return_sn`, `idempotency_key`, file `proof_files`): file name, size, and sha256 are recorded. It is required after `dispute` (400 otherwise).
 - `demo/set_dispute_result` (POST, only `DEMO_MODE`, body `return_sn`, `result: won|lost`): closes the dispute (`CLOSED` + `dispute_result`); the first result wins. Dispute/evidence/result state persists in `mock.shop_state`.

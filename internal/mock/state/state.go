@@ -96,6 +96,13 @@ type offeredReturn struct {
 	at             int64
 }
 
+// askedReturn adalah satu pertanyaan G4 per retur.
+type askedReturn struct {
+	idempotencyKey string
+	question       string
+	at             int64
+}
+
 // disputedReturn adalah catatan banding (idempotency per return_sn).
 type disputedReturn struct {
 	idempotencyKey string
@@ -126,6 +133,7 @@ type Store struct {
 	evidence          map[string][]Evidence
 	confirmed         map[string]confirmedReturn // return_sn → record
 	offered           map[string]offeredReturn   // return_sn → record
+	asked             map[string]askedReturn     // return_sn → record
 	disputed          map[string]disputedReturn  // return_sn → record
 	proofs            map[string]proofRecord     // return_sn → record
 	now               func() time.Time
@@ -169,6 +177,7 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		evidence:  map[string][]Evidence{},
 		confirmed: map[string]confirmedReturn{},
 		offered:   map[string]offeredReturn{},
+		asked:     map[string]askedReturn{},
 		disputed:  map[string]disputedReturn{},
 		proofs:    map[string]proofRecord{},
 	}
@@ -287,6 +296,30 @@ func (s *Store) OfferTx(sn string, amount int64, idempotencyKey string, commit f
 // Offer adalah OfferTx tanpa persistensi. Dipakai langsung di tes.
 func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, error) {
 	return s.OfferTx(sn, amount, idempotencyKey, nil)
+}
+
+// AskBuyerTx mencatat pertanyaan G4 sekali per retur.
+func (s *Store) AskBuyerTx(sn, question, idempotencyKey string, commit func() error) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a, ok := s.asked[sn]; ok {
+		if a.idempotencyKey == idempotencyKey && a.question == question {
+			return false, nil
+		}
+		return false, ErrAlreadyDone
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return false, err
+		}
+	}
+	s.asked[sn] = askedReturn{idempotencyKey: idempotencyKey, question: question, at: s.nowUnix()}
+	return true, nil
+}
+
+// AskBuyer adalah AskBuyerTx tanpa persistensi. Dipakai langsung di tes.
+func (s *Store) AskBuyer(sn, question, idempotencyKey string) (bool, error) {
+	return s.AskBuyerTx(sn, question, idempotencyKey, nil)
 }
 
 // DisputeTx mencatat banding dengan urutan: commit → memori (lihat ConfirmTx untuk semantik commit).

@@ -43,23 +43,25 @@ const indexMeta = `<meta name="clockwork-api" content="fixture">`
 const xRequestedWith = "clockwork"
 
 type Deps struct {
-	Static             fs.FS // berisi index.html di akarnya
-	Pool               *pgxpool.Pool
-	ReturnsFor         func(marketplaceShopID string) returns.Client // klien marketplace per toko
-	OrdersFor          func(marketplaceShopID string) orders.Client  // validasi nomor pesanan per toko
-	MarketplaceBaseURL string                                        // thumb hanya diambil dari host ini
-	MarketplaceShopID  string                                        // tidak dipakai lagi untuk demo; tetap ada untuk compat
-	WebAPIMode         string                                        // "http" atau "fixture"
-	SessionSecret      string
-	SecureCookies      bool
-	Log                *slog.Logger
-	Now                func() time.Time // default time.Now
-	HTTP               *http.Client     // untuk mengambil thumb; default timeout 10 detik
-	Analyzer           *agent.Queue     // pekerja analisis kasus; kasus baru masuk antrean lewat Enqueue
-	Syncer             *casesync.Syncer // opsional: dibagi dengan penjadwal latar; default dibuat di New
-	Events             *events.Hub      // pembaruan langsung (SSE) per kasus
-	ApprovalTTL        time.Duration    // masa berlaku token persetujuan; default 30 menit
-	ApprovalVerifier   approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
+	Static               fs.FS // berisi index.html di akarnya
+	Pool                 *pgxpool.Pool
+	ReturnsFor           func(marketplaceShopID string) returns.Client // klien marketplace per toko
+	OrdersFor            func(marketplaceShopID string) orders.Client  // validasi nomor pesanan per toko
+	MarketplaceBaseURL   string                                        // thumb hanya diambil dari host ini
+	MarketplaceShopID    string                                        // tidak dipakai lagi untuk demo; tetap ada untuk compat
+	WebAPIMode           string                                        // "http" atau "fixture"
+	SessionSecret        string
+	WebhookSecret        string
+	InternalIngressToken string
+	SecureCookies        bool
+	Log                  *slog.Logger
+	Now                  func() time.Time // default time.Now
+	HTTP                 *http.Client     // untuk mengambil thumb; default timeout 10 detik
+	Analyzer             *agent.Queue     // pekerja analisis kasus; kasus baru masuk antrean lewat Enqueue
+	Syncer               *casesync.Syncer // opsional: dibagi dengan penjadwal latar; default dibuat di New
+	Events               *events.Hub      // pembaruan langsung (SSE) per kasus
+	ApprovalTTL          time.Duration    // masa berlaku token persetujuan; default 30 menit
+	ApprovalVerifier     approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
 	// Batas demo; nilai dari env lewat platform.Config.
 	DemoMaxPerHour            int          // batas pembuatan toko demo per IP per jam (0 = tanpa batas)
 	DemoMaxShops              int          // batas total toko demo aktif (0 = tanpa batas)
@@ -153,6 +155,9 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("GET /api/cases/{id}/trace", s.authed(s.caseTrace))
 	mux.Handle("GET /api/cases/{id}/proof", s.authed(s.caseProof))
 	mux.Handle("POST /api/cases/{id}/recheck", s.authed(s.recheckCase))
+	mux.Handle("POST /api/cases/{id}/ask", s.authed(s.askBuyer))
+	mux.Handle("POST /api/cases/{id}/cancel-ask", s.authed(s.cancelBuyerAsk))
+	mux.HandleFunc("POST /internal/buyer-reply", s.receiveBuyerReply)
 	mux.Handle("POST /api/cases/{id}/dev-dispute-result", s.authed(s.devDisputeResult))
 	mux.Handle("POST /api/test-cases", s.authed(s.createTestCase))
 	mux.Handle("POST /api/uploads", s.authed(s.uploadPacking))

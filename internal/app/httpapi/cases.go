@@ -174,20 +174,23 @@ func (s *server) caseThumb(w http.ResponseWriter, r *http.Request, sess auth.Ses
 // dikontrakkan: null untuk objek, [] untuk daftar — tidak dikarang.
 type caseDetail struct {
 	caseSummary
-	Revision       int32           `json:"revision"`
-	Buyer          buyer           `json:"buyer"`
-	Comparison     json.RawMessage `json:"comparison"` // null selama belum dianalisis
-	Evidence       json.RawMessage `json:"evidence"`
-	Verdict        json.RawMessage `json:"verdict"` // null selama checking/check_failed
-	Options        json.RawMessage `json:"options"`
-	Findings       json.RawMessage `json:"findings"`
-	Steps          json.RawMessage `json:"steps"`
-	History        json.RawMessage `json:"history"`
-	Offer          json.RawMessage `json:"offer"`
-	Appeal         json.RawMessage `json:"appeal"`
-	CheckError     *string         `json:"check_error,omitempty"`
-	CheckStep      string          `json:"check_step,omitempty"`
-	CheckStartedAt *string         `json:"check_started_at,omitempty"`
+	Revision         int32           `json:"revision"`
+	Buyer            buyer           `json:"buyer"`
+	Comparison       json.RawMessage `json:"comparison"` // null selama belum dianalisis
+	Evidence         json.RawMessage `json:"evidence"`
+	Verdict          json.RawMessage `json:"verdict"` // null selama checking/check_failed
+	Options          json.RawMessage `json:"options"`
+	Findings         json.RawMessage `json:"findings"`
+	Ask              json.RawMessage `json:"ask,omitempty"`
+	BuyerThread      json.RawMessage `json:"buyer_thread"`
+	BuyerReplyStatus string          `json:"buyer_reply_status"`
+	Steps            json.RawMessage `json:"steps"`
+	History          json.RawMessage `json:"history"`
+	Offer            json.RawMessage `json:"offer"`
+	Appeal           json.RawMessage `json:"appeal"`
+	CheckError       *string         `json:"check_error,omitempty"`
+	CheckStep        string          `json:"check_step,omitempty"`
+	CheckStartedAt   *string         `json:"check_started_at,omitempty"`
 }
 
 type buyer struct {
@@ -203,11 +206,17 @@ type caseStep struct {
 
 // analysisJSON memetakan kolom jsonb analysis; terisi mulai slice 3 (agen).
 type analysisJSON struct {
-	Comparison json.RawMessage `json:"comparison"`
-	Evidence   json.RawMessage `json:"evidence"`
-	Verdict    json.RawMessage `json:"verdict"`
-	Options    json.RawMessage `json:"options"`
-	Findings   json.RawMessage `json:"findings"`
+	Comparison       json.RawMessage `json:"comparison"`
+	Evidence         json.RawMessage `json:"evidence"`
+	Verdict          json.RawMessage `json:"verdict"`
+	Options          json.RawMessage `json:"options"`
+	Findings         json.RawMessage `json:"findings"`
+	Ask              json.RawMessage `json:"ask"`
+	ModelObservation struct {
+		ClaimStatus       string `json:"claim_status"`
+		MissingEvidence   string `json:"missing_evidence"`
+		SuggestedQuestion string `json:"suggested_question"`
+	} `json:"model_observation"`
 }
 
 func detailSummary(c store.Case, analysisStale bool) caseSummary {
@@ -225,19 +234,27 @@ func detailSummary(c store.Case, analysisStale bool) caseSummary {
 
 func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bool, appPacking *store.PackingVideo) caseDetail {
 	d := caseDetail{
-		caseSummary: detailSummary(c, analysisStale),
-		Revision:    c.Revision,
-		Buyer:       buyer{Masked: c.BuyerMasked},
-		Verdict:     json.RawMessage("null"),
-		Options:     json.RawMessage("[]"),
-		Findings:    json.RawMessage("[]"),
-		History:     c.History,
-		Offer:       c.Offer,
-		Appeal:      c.Appeal,
+		caseSummary:      detailSummary(c, analysisStale),
+		Revision:         c.Revision,
+		Buyer:            buyer{Masked: c.BuyerMasked},
+		Verdict:          json.RawMessage("null"),
+		Options:          json.RawMessage("[]"),
+		Findings:         json.RawMessage("[]"),
+		BuyerThread:      c.BuyerThread,
+		BuyerReplyStatus: c.BuyerReplyStatus,
+		History:          c.History,
+		Offer:            c.Offer,
+		Appeal:           c.Appeal,
 	}
 	if c.CheckError.Valid {
 		ce := c.CheckError.String
 		d.CheckError = &ce
+	}
+	if len(d.BuyerThread) == 0 || string(d.BuyerThread) == "null" {
+		d.BuyerThread = json.RawMessage("[]")
+	}
+	if d.BuyerReplyStatus == "" {
+		d.BuyerReplyStatus = "none"
 	}
 	if len(c.Analysis) > 0 && string(c.Analysis) != "null" {
 		var a analysisJSON
@@ -258,7 +275,20 @@ func newCaseDetail(c store.Case, steps []store.GetCaseStepsRow, analysisStale bo
 			if a.Findings != nil {
 				d.Findings = a.Findings
 			}
+			var ask struct {
+				DraftQuestion string `json:"draft_question"`
+			}
+			askValid := json.Unmarshal(a.Ask, &ask) == nil && strings.TrimSpace(ask.DraftQuestion) != ""
+			if askValid && a.ModelObservation.ClaimStatus == "unverifiable_from_video" &&
+				strings.TrimSpace(a.ModelObservation.MissingEvidence) != "" && strings.TrimSpace(a.ModelObservation.SuggestedQuestion) != "" &&
+				c.Status == "needs_decision" && d.BuyerReplyStatus == "none" &&
+				(len(d.BuyerThread) == 0 || string(d.BuyerThread) == "[]") && !analysisStale {
+				d.Ask = a.Ask
+			}
 		}
+	}
+	if c.Status != "needs_decision" || d.BuyerReplyStatus != "none" || analysisStale {
+		d.Ask = nil
 	}
 	if c.Status != "needs_decision" {
 		d.Suggestion = json.RawMessage("null")

@@ -28,7 +28,7 @@ func checklist(id, answer string, at *float64) rules.VideoChecklistAnswer {
 }
 
 func observationJSONWithVideo(conf float64, video any, findings ...rules.Finding) string {
-	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf, "video": video})
+	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf, "claim_status": "supported", "video": video})
 	return string(b)
 }
 

@@ -153,6 +153,13 @@ func isAlreadyDone(err error) bool {
 	return errors.As(err, &me) && me.Code == "already_done"
 }
 
+// AskBuyer mengirim pertanyaan G4 ke marketplace tiruan. Endpoint ini bukan aksi approval marketplace.
+func (c *MockClient) AskBuyer(ctx context.Context, appShopID, sn, question string) error {
+	return c.mp.Post(ctx, "/api/v2/returns/ask", nil, map[string]any{
+		"shop_id": appShopID, "return_sn": sn, "question": question, "idempotency_key": "g4-" + sn,
+	}, nil)
+}
+
 // Dispute mengajukan banding ke marketplace tiruan setelah memverifikasi grant.
 func (c *MockClient) Dispute(ctx context.Context, sn, reason string, g approval.Grant) error {
 	if err := c.writer.authorize(ctx, g, "returns.dispute", map[string]any{"return_sn": sn, "reason": reason}); err != nil {
