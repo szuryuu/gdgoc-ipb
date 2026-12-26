@@ -88,6 +88,7 @@ export const STATUS = {
   check_failed: ['Pemeriksaan gagal', 'b-red'],
   needs_decision: ['Perlu keputusanmu', 'b-yel'],
   waiting_buyer: ['Menunggu balasan pembeli', 'b-yel'],
+  awaiting_buyer: ['Menunggu balasan pembeli', 'b-yel'],
   appeal_in_progress: ['Banding diproses', 'b-blue'],
   done: ['Selesai', 'b-grn']
 };

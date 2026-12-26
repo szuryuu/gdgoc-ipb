@@ -4,7 +4,7 @@ import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { QUEUE_FILTERS, filterQueue, normalizeQueueFilter, queueHash } from '../queue-filter.js';
 
-const PROCESSING = ['waiting_buyer', 'appeal_in_progress'];
+const PROCESSING = ['waiting_buyer', 'awaiting_buyer', 'appeal_in_progress'];
 const QUEUE_GROUPS = [
   ['Perlu keputusanmu', c => c.status === 'needs_decision'],
   ['Pemeriksaan gagal', c => c.status === 'check_failed'],
@@ -23,13 +23,13 @@ const OUTCOME = {
 // Titik status per baris: kuning = perlu keputusanmu, biru = sedang dicek, hijau = selesai, merah = gagal.
 const DOTS = {
   checking: 'dot--checking', appeal_in_progress: 'dot--checking',
-  needs_decision: 'dot--decide', waiting_buyer: 'dot--decide',
+  needs_decision: 'dot--decide', waiting_buyer: 'dot--decide', awaiting_buyer: 'dot--decide',
   check_failed: 'dot--fail', done: 'dot--done'
 };
 
 function clockSub(c, t) {
   if (c.status === 'appeal_in_progress') return 'menunggu keputusan marketplace';
-  if (c.status === 'waiting_buyer') return 'menunggu balasan pembeli';
+  if (c.status === 'waiting_buyer' || c.status === 'awaiting_buyer') return 'menunggu balasan pembeli';
   if (c.status === 'done') return c.outcome ? `${OUTCOME[c.outcome.type] || 'selesai'}, ${fmtDate(c.outcome.at, false)}` : 'selesai';
   if (!t) return '';
   if (t.over) return 'retur disetujui otomatis';
@@ -39,7 +39,7 @@ function clockSub(c, t) {
 // Kolom tenggat: sisa waktu + catatan kecil. data-deadline dipakai ticker di main.js.
 function due(c) {
   const t = timeLeft(c.deadline_at);
-  const live = t && ['needs_decision', 'checking', 'check_failed'].includes(c.status);
+  const live = t && ['needs_decision', 'awaiting_buyer', 'checking', 'check_failed'].includes(c.status);
   const lvl = live && t.level === 'kritis' ? 'due--late' : live && t.level === 'dekat' ? 'due--soon' : 'due--ok';
   return `<span class="due ${lvl}" ${live ? `data-deadline="${esc(c.deadline_at)}"` : ''}>
     <strong class="v">${live ? esc(t.short) : '—'}</strong><small>${esc(clockSub(c, live ? t : null))}</small></span>`;
@@ -86,7 +86,7 @@ function queueSection(group, i) {
 }
 
 function chipButtons(cases, active) {
-  const count = key => key === 'all' ? cases.length : cases.filter(c => c.status === key).length;
+  const count = key => key === 'all' ? cases.length : filterQueue(cases, '', key).length;
   return QUEUE_FILTERS.map(([key, label]) => {
     const n = count(key);
     return n || key === 'all' || key === active

@@ -345,6 +345,15 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .panel p{margin:0 0 14px;font-size:var(--text-sm);color:var(--n800)}
 .cpage .panel.bad{background:var(--redTint);border-color:transparent}.cpage .panel.bad h2{color:var(--redT)}
 .cpage .panel.ok{background:var(--grnTint);border-color:transparent}.cpage .panel.ok h2{color:var(--grnT)}
+.cpage .buyer-ask,.cpage .buyer-wait{background:var(--yelTint);border-color:var(--yel)}
+.cpage .buyer-reply{background:var(--blueTint);border-color:var(--blue)}
+.cpage .buyer-ask .fld{margin:16px 0 0}.cpage .buyer-ask textarea{margin:0;min-height:100px}
+.cpage .buyer-ask__count{display:block;margin-top:6px;color:var(--muted);font-size:var(--text-xs);text-align:right}
+.cpage .buyer-ask__message{margin-top:12px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--surf);font-size:var(--text-sm);line-height:1.5}
+.cpage .buyer-ask__message p{margin:4px 0}.cpage .buyer-ask__message small{color:var(--muted);font-size:var(--text-xs)}
+.cpage .buyer-ask__message--reply{border-left:var(--border-strong) solid var(--blueT)}
+.cpage .buyer-reply__note{margin-top:14px!important;color:var(--muted)!important;font-size:var(--text-xs)!important}
+.cpage .buyer-ask__skip{margin-top:12px;text-align:center;font-size:var(--text-xs)}.cpage .buyer-ask__skip a{color:var(--muted);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 .cpage .devbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:0;padding:12px 14px;border:1px dashed var(--n400);border-radius:8px;font-size:var(--text-xs);color:var(--muted)}
 .cpage .devbar span{margin-right:auto}
 .cpage .track{list-style:none;margin:0;padding:0;background:none;border:0;border-radius:0}

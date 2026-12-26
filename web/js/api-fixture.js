@@ -307,6 +307,22 @@ export const fixtureApi = {
     if (!c || on('kosong')) throw new ApiError('not_found', `Kasus ${id} tidak ditemukan.`, { status: 404 });
     return detail(c);
   },
+  async askBuyer(id, question) {
+    await guard();
+    const c = findCase(id);
+    if (!c) throw new ApiError('not_found', 'Kasus tidak ditemukan.', { status: 404 });
+    const text = String(question ?? '').trim();
+    if (!text) throw new ApiError('invalid_argument', 'Pertanyaan wajib diisi.', { status: 400 });
+    if ([...text].length > 500) throw new ApiError('invalid_argument', 'Pertanyaan maksimal 500 karakter.', { status: 400 });
+    if (c.status !== 'needs_decision' || c.buyer_reply_status !== 'none' || !c.ask)
+      throw new ApiError('buyer_question_unavailable', 'Pertanyaan pembeli tidak tersedia pada tahap ini.', { status: 409 });
+    c.buyer_thread.push({ direction: 'to_buyer', body: text, at: nowIso() });
+    c.buyer_reply_status = 'waiting';
+    c.status = 'awaiting_buyer';
+    c.ask = null;
+    c.revision += 1;
+    return detail(c);
+  },
   async createTestCase() {
     await guard();
     if (on('demo-upload-limit')) throw new ApiError('demo_upload_limit', DEMO_UPLOAD_LIMIT, { status: 429 });
@@ -502,6 +518,18 @@ export const fixtureApi = {
     FLAGS,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     set(flag, value) { value ? flags.add(flag) : flags.delete(flag); emitDev(); },
+    buyerReply(id, body, options = null) {
+      const c = findCase(id);
+      if (!c || c.status !== 'awaiting_buyer' || c.buyer_reply_status !== 'waiting') return false;
+      if (Array.isArray(options)) c.options = clone(options);
+      const at = nowIso();
+      c.buyer_thread.push({ direction: 'from_buyer', body: String(body || '').trim(), at });
+      c.buyer_reply_status = 'answered';
+      c.status = 'needs_decision';
+      c.revision += 1;
+      ensureWaiting(c);
+      return true;
+    },
     buyerCounter(id) {
       const c = findCase(id);
       if (!c || !c.offer) return false;
