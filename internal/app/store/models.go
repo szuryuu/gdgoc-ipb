@@ -26,6 +26,7 @@ type AgentRun struct {
 	CheckState       string
 	CheckStep        string
 	RecoveryAttempts int32
+	Kind             string
 }
 
 type AnalysisCache struct {
@@ -76,6 +77,14 @@ type AuditEntry struct {
 	ApprovalID  pgtype.Text
 }
 
+type BuyerReplyReceipt struct {
+	ShopID    string
+	ReturnSn  string
+	DedupeKey string
+	Source    string
+	CreatedAt time.Time
+}
+
 type Case struct {
 	ShopID                  string
 	ID                      string
@@ -109,6 +118,10 @@ type Case struct {
 	DemoUploadReserved      bool
 	DemoUploadGeminiStarted bool
 	MarketplaceUpdateTime   int64
+	BuyerThread             json.RawMessage
+	BuyerReplyStatus        string
+	PendingQuestion         pgtype.Text
+	BuyerQuestionSentAt     *time.Time
 }
 
 type CaseStep struct {
@@ -170,6 +183,7 @@ type MockShopState struct {
 	Disputes          json.RawMessage
 	Proofs            json.RawMessage
 	DemoReturns       json.RawMessage
+	BuyerQuestions    json.RawMessage
 }
 
 type ModelCall struct {

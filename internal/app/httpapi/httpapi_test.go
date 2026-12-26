@@ -69,10 +69,11 @@ func newEnvSeed(t *testing.T, mode string, seedJSON []byte) *env {
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
 		},
-		MarketplaceBaseURL: m.URL,
-		MarketplaceShopID:  "2000001",
-		WebAPIMode:         mode,
-		SessionSecret:      "rahasia-uji",
+		MarketplaceBaseURL:   m.URL,
+		MarketplaceShopID:    "2000001",
+		WebAPIMode:           mode,
+		SessionSecret:        "rahasia-uji",
+		InternalIngressToken: "test-ingress-token",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -524,7 +525,7 @@ func TestListCasesShapeAndContent(t *testing.T) {
 			t.Errorf("deadline_at %q bukan ISO 8601 UTC (detik, akhiran Z)", d)
 		}
 		switch c["status"] {
-		case "not_checked", "checking", "check_failed", "needs_decision", "waiting_buyer", "appeal_in_progress", "done":
+		case "not_checked", "checking", "check_failed", "needs_decision", "awaiting_buyer", "waiting_buyer", "appeal_in_progress", "done":
 		default:
 			t.Errorf("status %q tidak ada di kontrak", c["status"])
 		}

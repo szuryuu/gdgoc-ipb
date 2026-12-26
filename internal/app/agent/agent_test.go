@@ -275,8 +275,80 @@ func (h *harness) trace(caseID string) []store.CaseTrace {
 // --- JSON pengamatan dan penjelasan ---
 
 func obsJSON(conf float64, findings ...rules.Finding) string {
-	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf})
+	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf, "claim_status": "supported"})
 	return string(b)
+}
+
+func TestBuyerQuestionRequiresUnverifiableClaimAndUnusedRound(t *testing.T) {
+	c := store.Case{Title: "Pembeli bilang barang retak"}
+	obs := rules.Observation{Confidence: 0.1, ClaimStatus: "supported", MissingEvidence: "foto detail", SuggestedQuestion: "Boleh kirim foto detail?"}
+	if got := buyerQuestion(c, obs); got != nil {
+		t.Fatalf("confidence rendah saja tidak boleh membuka ask: %#v", got)
+	}
+	obs.ClaimStatus = "unverifiable_from_video"
+	if got := buyerQuestion(c, obs); got == nil {
+		t.Fatal("ask harus muncul saat seluruh syarat terpenuhi")
+	}
+	obs.SuggestedQuestion = " "
+	if got := buyerQuestion(c, obs); got != nil {
+		t.Fatalf("pertanyaan kosong tidak boleh membuka ask: %#v", got)
+	}
+	obs.SuggestedQuestion = strings.Repeat("x", 510)
+	obs.MissingEvidence = "foto detail"
+	if got := buyerQuestion(c, obs); got == nil || len([]rune(got["draft_question"].(string))) != 500 {
+		t.Fatalf("pertanyaan harus dipangkas ke 500 karakter: %#v", got)
+	}
+	obs.SuggestedQuestion = "Boleh kirim foto detail?"
+	c.BuyerReplyStatus = "answered"
+	if got := buyerQuestion(c, obs); got != nil {
+		t.Fatalf("ronde terpakai tidak boleh membuka ask: %#v", got)
+	}
+}
+
+func TestReplyReevaluationReusesCachedObservationAndOnlyMakesTextCall(t *testing.T) {
+	prompt := ""
+	model := &fakeModel{script: func(_ int, contents []*genai.Content) (*genai.GenerateContentResponse, error) {
+		prompt = contents[0].Parts[0].Text
+		return genText(`{"summary":"Pembeli menyebut retak terlihat setelah paket dibuka."}`), nil
+	}}
+	h := newHarness(t, model)
+	h.seedCase("G4-1", "ITEM_DAMAGED", 1000, "barang retak", nil)
+	analysis := `{"comparison":{"label":"Belum jelas","tone":"unclear"},"evidence":{"seller":{"label":"Video packing"},"buyer":null},"verdict":{"option":"partial","title":"Tawarkan refund sebagian","text":"Bukti belum cukup.","confidence":"low","facts":[]},"options":[{"key":"accept","title":"Terima retur","loss":1000}],"findings":[{"side":"buyer","text":"Retak terlihat di foto.","source":"foto pembeli","clarity":"high"}],"ask":{"reason":"kurang foto","draft_question":"Kirim foto?"},"model_observation":{"findings":[{"side":"buyer","text":"Retak terlihat di foto.","source":"foto pembeli","clarity":"high"}],"confidence":0.8,"claim_status":"unverifiable_from_video","missing_evidence":"foto detail","suggested_question":"Kirim foto?","video":{"checklist":[{"id":"packing_barang_terlihat","jawaban":"ya","detik":2}]}},"rule_context":{"reason_code":"ITEM_DAMAGED","item_price":1000,"qty":1,"video_available":true,"buyer_video_available":false}}`
+	thread := `[{"direction":"to_buyer","body":"Kirim foto?","at":"2026-01-01T00:00:00Z"},{"direction":"from_buyer","body":"Ada retak setelah dibuka.","at":"2026-01-01T00:01:00Z"}]`
+	ctx := context.Background()
+	if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision', buyer_reply_status = 'answered', buyer_thread = $2::jsonb, analysis = $3 WHERE shop_id = $1 AND id = 'G4-1'`, h.shop, thread, analysis); err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `INSERT INTO agent_runs (shop_id, case_id, kind, status, check_state, check_step) VALUES ($1, 'G4-1', 'reeval_after_reply', 'running', 'reevaluating', 'reply')`, h.shop); err != nil {
+		h.t.Fatal(err)
+	}
+	video := &fakeVideo{}
+	h.a.Video = video
+	h.a.RunCase(ctx, h.shop, "G4-1")
+	if model.calls() != 1 || len(video.names) != 0 {
+		h.t.Fatalf("re-evaluasi harus hanya satu panggilan teks dan tanpa upload video; calls=%d uploads=%v", model.calls(), video.names)
+	}
+	if !strings.Contains(prompt, `"video"`) || !strings.Contains(prompt, "Balasan pembeli") {
+		h.t.Fatalf("panggilan teks tidak menerima hasil video cache dan balasan: %s", prompt)
+	}
+	c, err := store.New(h.pool).GetCase(ctx, store.GetCaseParams{ShopID: h.shop, ID: "G4-1"})
+	if err != nil || c.Status != "needs_decision" || c.BuyerReplyStatus != "answered" {
+		h.t.Fatalf("status setelah re-evaluasi: err=%v case=%+v", err, c)
+	}
+	var result struct {
+		Ask         json.RawMessage   `json:"ask"`
+		Options     []rules.Option    `json:"options"`
+		Observation rules.Observation `json:"model_observation"`
+	}
+	if err := json.Unmarshal(c.Analysis, &result); err != nil {
+		h.t.Fatal(err)
+	}
+	if len(result.Ask) != 0 || result.Observation.Video == nil || len(result.Observation.Findings) != 2 || len(result.Options) == 0 {
+		h.t.Fatalf("hasil re-evaluasi kehilangan state: %+v", result)
+	}
+	if result.Observation.Findings[1].Source != "balasan pembeli" || result.Observation.Findings[1].Clarity != "low" {
+		h.t.Fatalf("balasan tidak diperlakukan sebagai klaim lemah: %+v", result.Observation.Findings[1])
+	}
 }
 
 func explJSON(option, text string) string {
@@ -1764,7 +1836,7 @@ func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
 	obs.Video.SegelAwal.MulaiTertutup, obs.Video.SegelAwal.Detik = "tidak", &at
 	obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik = &label, &at
 	d := &caseData{frames: []videoFrame{{Name: "frame-a.jpg", At: at, Source: "buyer"}}}
-	analysis := (&Analyzer{}).composeAnalysis(store.Case{ID: "R-01", OrderSn: "PESAN-01"}, d, obs, rules.Decision{}, "")
+	analysis := (&Analyzer{}).composeAnalysis(store.Case{ID: "R-01", OrderSn: "PESAN-01"}, d, obs, rules.Decision{}, "", rules.Case{Qty: 1})
 	var out map[string]any
 	if err := json.Unmarshal(analysis, &out); err != nil {
 		t.Fatal(err)
@@ -1839,8 +1911,8 @@ func TestFindingTimestampValidation(t *testing.T) {
 
 func TestObservationSchemaMakesVideoOptional(t *testing.T) {
 	schema := observationSchema()
-	if len(schema.Required) != 2 || schema.Required[0] != "findings" || schema.Required[1] != "confidence" {
-		t.Fatalf("field wajib schema %v, mau findings dan confidence", schema.Required)
+	if len(schema.Required) != 3 || schema.Required[0] != "findings" || schema.Required[1] != "confidence" || schema.Required[2] != "claim_status" {
+		t.Fatalf("field wajib schema %v, mau findings, confidence, dan claim_status", schema.Required)
 	}
 }
 

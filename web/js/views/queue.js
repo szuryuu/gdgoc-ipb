@@ -28,6 +28,7 @@ const DOTS = {
 };
 
 function clockSub(c, t) {
+  if (c.check_state === 'reevaluating') return 'memeriksa balasan pembeli';
   if (c.status === 'appeal_in_progress') return 'menunggu keputusan marketplace';
   if (c.status === 'waiting_buyer' || c.status === 'awaiting_buyer') return 'menunggu balasan pembeli';
   if (c.status === 'done') return c.outcome ? `${OUTCOME[c.outcome.type] || 'selesai'}, ${fmtDate(c.outcome.at, false)}` : 'selesai';
@@ -53,16 +54,17 @@ function thumb(c) {
 }
 
 function row(c) {
+  const pendingReplyCheck = c.status === 'needs_decision' && c.check_state === 'reevaluating';
   const st = c.status === 'checking' && c.quota_blocked
     ? 'Menunggu kuota'
-    : (STATUS[c.status] || [c.status, ''])[0];
+    : (STATUS[pendingReplyCheck ? 'checking' : c.status] || [c.status, ''])[0];
   return `<a class="row" href="#/kasus/${esc(c.id)}">
     ${thumb(c)}
     ${due(c)}
     <span class="case"><code>${esc(c.id)}</code><b>${esc(c.reason)}</b></span>
     <span class="item">${esc(c.item.name)}</span>
     <span class="value">${rp(c.item.price)}</span>
-    <span class="status"><span class="dot ${DOTS[c.status] || 'dot--checking'}" aria-hidden="true"></span>${esc(st)}</span>
+    <span class="status"><span class="dot ${DOTS[pendingReplyCheck ? 'checking' : c.status] || 'dot--checking'}" aria-hidden="true"></span>${esc(st)}</span>
   </a>`;
 }
 

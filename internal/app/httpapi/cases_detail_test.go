@@ -28,7 +28,7 @@ func detailKeys() map[string]string {
 		"suggestion": "object|null", "outcome": "object|null", "quota_blocked": "bool", "revision": "integer",
 		"buyer": "object", "comparison": "null", "evidence": "object", "verdict": "null",
 		"options": "array", "findings": "array", "steps": "array", "history": "array",
-		"offer": "null", "appeal": "null",
+		"offer": "null", "appeal": "null", "buyer_thread": "array", "buyer_reply_status": "string",
 	}
 }
 
@@ -54,7 +54,10 @@ func TestGetCaseDetailUnanalyzed(t *testing.T) {
 			t.Errorf("%s = %v, want null", k, top[k])
 		}
 	}
-	for _, k := range []string{"options", "findings", "steps"} {
+	if top["buyer_reply_status"] != "none" || len(top["buyer_thread"].([]any)) != 0 || top["ask"] != nil {
+		t.Errorf("G4 fields = ask=%v thread=%v reply=%v", top["ask"], top["buyer_thread"], top["buyer_reply_status"])
+	}
+	for _, k := range []string{"options", "findings", "steps", "buyer_thread"} {
 		if a := top[k].([]any); len(a) != 0 {
 			t.Errorf("%s = %v, want []", k, a)
 		}

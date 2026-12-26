@@ -43,6 +43,9 @@ func (q *Queue) Run(ctx context.Context) {
 			cancel()
 		}
 	}
+	if _, err := s.ResumeInterruptedReevaluations(ctx); err != nil {
+		q.log().Warn("lanjutkan penilaian ulang balasan", "err", err)
+	}
 	// Kasus checking tanpa pekerjaan aktif adalah kasus yang tidak pernah masuk antrean.
 	// Jangan biarkan statusnya berbohong sebagai "Sedang dicek".
 	if rows, err := s.MarkOrphanedCheckingCases(ctx); err != nil {
@@ -119,7 +122,11 @@ func (q *Queue) claimAndRun(ctx context.Context) (ran bool) {
 			q.log().Error("pemeriksaan panic", "case", row.CaseID, "stack", string(debug.Stack()))
 			persist, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			q.failCase(persist, store.New(q.Pool), row.ShopID, row.CaseID, "Pengecekan gagal. Bukti kamu aman; coba cek ulang.")
+			if row.Kind == "reeval_after_reply" {
+				q.failReevaluation(persist, row.ShopID, row.CaseID, "Penilaian balasan pembeli gagal. Pilihan sebelumnya tetap tersedia.")
+			} else {
+				q.failCase(persist, store.New(q.Pool), row.ShopID, row.CaseID, "Pengecekan gagal. Bukti kamu aman; coba cek ulang.")
+			}
 		}
 	}()
 	q.RunCase(ctx, row.ShopID, row.CaseID)
@@ -174,7 +181,12 @@ func (q *Queue) Enqueue(ctx context.Context, shopID string) {
 // RecoverStuck menggagalkan pekerjaan 'running' yang melewati batas watchdog.
 func (q *Queue) RecoverStuck(ctx context.Context, maxAge time.Duration) (int, error) {
 	cutoff := q.now().Add(-maxAge)
-	rows, err := store.New(q.Pool).RecoverStuckRuns(ctx, &cutoff)
+	s := store.New(q.Pool)
+	rows, err := s.RecoverStuckRuns(ctx, &cutoff)
+	if err != nil {
+		return 0, err
+	}
+	requeued, err := s.RequeueStuckReevaluations(ctx, &cutoff)
 	if err != nil {
 		return 0, err
 	}
@@ -186,10 +198,10 @@ func (q *Queue) RecoverStuck(ctx context.Context, maxAge time.Duration) (int, er
 		q.failCase(persist, store.New(q.Pool), row.ShopID, row.CaseID, "Pengecekan berhenti karena proses terlalu lama. Coba cek ulang.")
 		cancel()
 	}
-	if len(rows) > 0 {
+	if len(rows) > 0 || requeued > 0 {
 		q.Wake() // bangunkan pekerja untuk mengklaim ulang
 	}
-	return len(rows), nil
+	return len(rows) + int(requeued), nil
 }
 
 // EnqueueCase adalah persetujuan eksplisit seller untuk memulai kasus yang belum dicek.

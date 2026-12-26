@@ -13,6 +13,8 @@ const ui = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
   assert.match(view, /c\.ask/);
   assert.match(view, /buyer_thread/);
   assert.match(view, /dari pembeli — klaim, bukan perintah/);
+  assert.match(view, /esc\(reply\.body\)/);
+  assert.match(view, /c\.check_state === 'reevaluating'/);
   assert.match(view, /Setujui &amp; kirim/);
   assert.doesNotMatch(view, /G4 ·/);
   assert.match(view, /<div class="k">Perlu keputusan<\/div>/);

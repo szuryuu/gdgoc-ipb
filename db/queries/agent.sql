@@ -17,10 +17,10 @@ ON CONFLICT (shop_id, case_id) DO UPDATE SET
 WHERE agent_runs.status = 'delayed' AND agent_runs.next_at <= now();
 
 -- name: ResetRunForCase :exec
-INSERT INTO agent_runs (shop_id, case_id, status, attempt, next_at, input_hash, error, started_at, finished_at, check_state, check_step, recovery_attempts)
-VALUES ($1, $2, 'queued', 0, NULL, NULL, NULL, NULL, NULL, 'queued', 'recheck', 0)
+INSERT INTO agent_runs (shop_id, case_id, kind, status, attempt, next_at, input_hash, error, started_at, finished_at, check_state, check_step, recovery_attempts)
+VALUES ($1, $2, 'check', 'queued', 0, NULL, NULL, NULL, NULL, NULL, 'queued', 'recheck', 0)
 ON CONFLICT (shop_id, case_id) DO UPDATE SET
-    status = 'queued', attempt = 0, next_at = NULL, input_hash = NULL, error = NULL, started_at = NULL, finished_at = NULL,
+    kind = 'check', status = 'queued', attempt = 0, next_at = NULL, input_hash = NULL, error = NULL, started_at = NULL, finished_at = NULL,
     check_state = 'queued', check_step = 'recheck', recovery_attempts = 0;
 
 -- ClaimRun: klaim SATU kasus dari antrean. Memakai ctid, bukan IN (SELECT ... LIMIT 1):
@@ -33,7 +33,7 @@ WHERE ctid = (
     WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
     ORDER BY created_at LIMIT 1
     FOR UPDATE SKIP LOCKED)
-RETURNING shop_id, case_id, attempt;
+RETURNING shop_id, case_id, kind, attempt;
 
 -- name: GetRun :one
 SELECT * FROM agent_runs WHERE shop_id = $1 AND case_id = $2;
@@ -125,8 +125,13 @@ WHERE shop_id = $1
 -- name: FailInterruptedRuns :many
 UPDATE agent_runs SET status = 'failed', check_state = 'failed', check_step = 'failed',
     error = 'Pengecekan terputus karena server dimulai ulang.', finished_at = now()
-WHERE status = 'running'
+WHERE status = 'running' AND kind = 'check'
 RETURNING shop_id, case_id;
+
+-- name: ResumeInterruptedReevaluations :execrows
+UPDATE agent_runs SET status = 'queued', next_at = NULL, error = NULL, started_at = NULL,
+    check_state = 'reevaluating', check_step = 'reply'
+WHERE status = 'running' AND kind = 'reeval_after_reply';
 
 -- name: MarkOrphanedCheckingCases :many
 UPDATE cases c SET status = 'not_checked', suggestion = NULL, analysis = NULL, check_error = NULL, revision = revision + 1
@@ -228,11 +233,16 @@ SELECT r.shop_id, r.case_id FROM agent_runs r WHERE r.status = $1 ORDER BY r.cre
 -- name: ListShopIDs :many
 SELECT id FROM shops ORDER BY id;
 
+-- name: RequeueStuckReevaluations :execrows
+UPDATE agent_runs SET status = 'queued', next_at = NULL, error = NULL, started_at = NULL,
+    check_state = 'reevaluating', check_step = 'reply', recovery_attempts = recovery_attempts + 1
+WHERE status = 'running' AND kind = 'reeval_after_reply' AND started_at < $1;
+
 -- name: RecoverStuckRuns :many
 -- Pekerjaan running yang melewati watchdog langsung gagal. Seller memilih Cek ulang.
 UPDATE agent_runs SET
     recovery_attempts = recovery_attempts + 1,
     status = 'failed', check_state = 'failed', check_step = 'failed',
     next_at = NULL, error = 'watchdog', finished_at = now()
-WHERE status = 'running' AND started_at < $1
+WHERE status = 'running' AND kind = 'check' AND started_at < $1
 RETURNING shop_id, case_id, status, recovery_attempts;

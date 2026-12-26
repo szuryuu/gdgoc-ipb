@@ -130,6 +130,14 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 		writeError(w, http.StatusConflict, "case_changed", "Kasus tidak lagi membutuhkan keputusan.", false)
 		return
 	}
+	if run, runErr := q.GetRun(ctx, store.GetRunParams{ShopID: sess.Shop.ID, CaseID: caseID}); runErr == nil &&
+		run.Kind == "reeval_after_reply" && (run.Status == "queued" || run.Status == "running") {
+		writeError(w, http.StatusConflict, "check_pending", "Tunggu balasan pembeli selesai diperiksa.", true)
+		return
+	} else if runErr != nil && !errors.Is(runErr, pgx.ErrNoRows) {
+		s.serverError(w, "baca status penilaian balasan", runErr)
+		return
+	}
 	// G3 belum diimplementasikan di slice ini, tetapi tetap melewati gerbang analisis di atas.
 	if req.Option == "accept_offer" {
 		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)

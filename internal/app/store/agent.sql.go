@@ -77,12 +77,13 @@ WHERE ctid = (
     WHERE status = 'queued' AND (next_at IS NULL OR next_at <= now())
     ORDER BY created_at LIMIT 1
     FOR UPDATE SKIP LOCKED)
-RETURNING shop_id, case_id, attempt
+RETURNING shop_id, case_id, kind, attempt
 `
 
 type ClaimRunRow struct {
 	ShopID  string
 	CaseID  string
+	Kind    string
 	Attempt int32
 }
 
@@ -92,7 +93,12 @@ type ClaimRunRow struct {
 func (q *Queries) ClaimRun(ctx context.Context) (ClaimRunRow, error) {
 	row := q.db.QueryRow(ctx, claimRun)
 	var i ClaimRunRow
-	err := row.Scan(&i.ShopID, &i.CaseID, &i.Attempt)
+	err := row.Scan(
+		&i.ShopID,
+		&i.CaseID,
+		&i.Kind,
+		&i.Attempt,
+	)
 	return i, err
 }
 
@@ -261,7 +267,7 @@ func (q *Queries) EnqueueRunForCase(ctx context.Context, arg EnqueueRunForCasePa
 const failInterruptedRuns = `-- name: FailInterruptedRuns :many
 UPDATE agent_runs SET status = 'failed', check_state = 'failed', check_step = 'failed',
     error = 'Pengecekan terputus karena server dimulai ulang.', finished_at = now()
-WHERE status = 'running'
+WHERE status = 'running' AND kind = 'check'
 RETURNING shop_id, case_id
 `
 
@@ -377,7 +383,7 @@ func (q *Queries) GetAnalysisVersions(ctx context.Context, arg GetAnalysisVersio
 }
 
 const getRun = `-- name: GetRun :one
-SELECT shop_id, case_id, status, attempt, next_at, input_hash, model, error, started_at, finished_at, created_at, check_state, check_step, recovery_attempts FROM agent_runs WHERE shop_id = $1 AND case_id = $2
+SELECT shop_id, case_id, status, attempt, next_at, input_hash, model, error, started_at, finished_at, created_at, check_state, check_step, recovery_attempts, kind FROM agent_runs WHERE shop_id = $1 AND case_id = $2
 `
 
 type GetRunParams struct {
@@ -403,6 +409,7 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (AgentRun, error
 		&i.CheckState,
 		&i.CheckStep,
 		&i.RecoveryAttempts,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -714,7 +721,7 @@ UPDATE agent_runs SET
     recovery_attempts = recovery_attempts + 1,
     status = 'failed', check_state = 'failed', check_step = 'failed',
     next_at = NULL, error = 'watchdog', finished_at = now()
-WHERE status = 'running' AND started_at < $1
+WHERE status = 'running' AND kind = 'check' AND started_at < $1
 RETURNING shop_id, case_id, status, recovery_attempts
 `
 
@@ -787,6 +794,20 @@ func (q *Queries) ReleaseQuotaBlockedCases(ctx context.Context, shopID string) (
 	return result.RowsAffected(), nil
 }
 
+const requeueStuckReevaluations = `-- name: RequeueStuckReevaluations :execrows
+UPDATE agent_runs SET status = 'queued', next_at = NULL, error = NULL, started_at = NULL,
+    check_state = 'reevaluating', check_step = 'reply', recovery_attempts = recovery_attempts + 1
+WHERE status = 'running' AND kind = 'reeval_after_reply' AND started_at < $1
+`
+
+func (q *Queries) RequeueStuckReevaluations(ctx context.Context, startedAt *time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, requeueStuckReevaluations, startedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resetCaseToChecking = `-- name: ResetCaseToChecking :exec
 UPDATE cases SET status = 'checking', suggestion = NULL, analysis = NULL, check_error = NULL
 WHERE shop_id = $1 AND id = $2
@@ -803,10 +824,10 @@ func (q *Queries) ResetCaseToChecking(ctx context.Context, arg ResetCaseToChecki
 }
 
 const resetRunForCase = `-- name: ResetRunForCase :exec
-INSERT INTO agent_runs (shop_id, case_id, status, attempt, next_at, input_hash, error, started_at, finished_at, check_state, check_step, recovery_attempts)
-VALUES ($1, $2, 'queued', 0, NULL, NULL, NULL, NULL, NULL, 'queued', 'recheck', 0)
+INSERT INTO agent_runs (shop_id, case_id, kind, status, attempt, next_at, input_hash, error, started_at, finished_at, check_state, check_step, recovery_attempts)
+VALUES ($1, $2, 'check', 'queued', 0, NULL, NULL, NULL, NULL, NULL, 'queued', 'recheck', 0)
 ON CONFLICT (shop_id, case_id) DO UPDATE SET
-    status = 'queued', attempt = 0, next_at = NULL, input_hash = NULL, error = NULL, started_at = NULL, finished_at = NULL,
+    kind = 'check', status = 'queued', attempt = 0, next_at = NULL, input_hash = NULL, error = NULL, started_at = NULL, finished_at = NULL,
     check_state = 'queued', check_step = 'recheck', recovery_attempts = 0
 `
 
@@ -818,6 +839,20 @@ type ResetRunForCaseParams struct {
 func (q *Queries) ResetRunForCase(ctx context.Context, arg ResetRunForCaseParams) error {
 	_, err := q.db.Exec(ctx, resetRunForCase, arg.ShopID, arg.CaseID)
 	return err
+}
+
+const resumeInterruptedReevaluations = `-- name: ResumeInterruptedReevaluations :execrows
+UPDATE agent_runs SET status = 'queued', next_at = NULL, error = NULL, started_at = NULL,
+    check_state = 'reevaluating', check_step = 'reply'
+WHERE status = 'running' AND kind = 'reeval_after_reply'
+`
+
+func (q *Queries) ResumeInterruptedReevaluations(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, resumeInterruptedReevaluations)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setCaseAnalysis = `-- name: SetCaseAnalysis :exec

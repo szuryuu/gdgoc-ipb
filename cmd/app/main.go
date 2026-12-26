@@ -100,6 +100,8 @@ func main() {
 	// Sinkron marketplace: dipakai bersama oleh API dan penjadwal latar (satu sinkron per toko pada satu waktu).
 	syncer := &casesync.Syncer{Pool: pool, ReturnsFor: returnsFor}
 	go scheduler.RunShopSync(ctx, syncer, log, time.Minute)
+	// Kembalikan keputusan ke seller sebelum tenggat respons retur.
+	go scheduler.RunBuyerReplyTimeouts(ctx, pool, log, time.Minute)
 	// Pembersihan toko demo idle dan penegakan batas DEMO_MAX_SHOPS.
 	go scheduler.RunDemoCleanup(ctx, pool, cfg.DemoMaxShops, log, 15*time.Minute)
 
@@ -111,23 +113,25 @@ func main() {
 			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
 			return orders.NewMockClient(cfg.MarketplaceBaseURL, creds)
 		},
-		MarketplaceBaseURL: cfg.MarketplaceBaseURL,
-		MarketplaceShopID:  cfg.MarketplaceShopID,
-		WebAPIMode:         cfg.WebAPIMode,
-		SessionSecret:      cfg.SessionSecret,
-		SecureCookies:      cfg.SecureCookies(),
-		Log:                log,
-		Analyzer:           queue,
-		Syncer:             syncer,
-		Events:             hub,
-		ApprovalTTL:        cfg.ApprovalTokenTTL,
-		ApprovalVerifier:   verifier,
-		DemoMaxPerHour:     cfg.DemoMaxPerHour,
-		DemoMaxShops:       cfg.DemoMaxShops,
-		TrustedProxies:     cfg.TrustedProxies,
-		MediaDir:           cfg.MediaDir,
-		DemoMode:           cfg.DemoMode,
-		DemoUploadDailyCap: cfg.DemoUploadDailyCap,
+		MarketplaceBaseURL:   cfg.MarketplaceBaseURL,
+		MarketplaceShopID:    cfg.MarketplaceShopID,
+		WebAPIMode:           cfg.WebAPIMode,
+		SessionSecret:        cfg.SessionSecret,
+		InternalIngressToken: cfg.InternalIngressToken,
+		WebhookSecret:        cfg.WebhookSecret,
+		SecureCookies:        cfg.SecureCookies(),
+		Log:                  log,
+		Analyzer:             queue,
+		Syncer:               syncer,
+		Events:               hub,
+		ApprovalTTL:          cfg.ApprovalTokenTTL,
+		ApprovalVerifier:     verifier,
+		DemoMaxPerHour:       cfg.DemoMaxPerHour,
+		DemoMaxShops:         cfg.DemoMaxShops,
+		TrustedProxies:       cfg.TrustedProxies,
+		MediaDir:             cfg.MediaDir,
+		DemoMode:             cfg.DemoMode,
+		DemoUploadDailyCap:   cfg.DemoUploadDailyCap,
 
 		DemoUploadSessionDailyCap: cfg.DemoUploadSessionDailyCap,
 		DemoChecksPerMonth:        cfg.DemoChecksPerMonth,

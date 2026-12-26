@@ -107,6 +107,11 @@ type Client interface {
 	AcceptOffer(ctx context.Context, returnSN string, g approval.Grant) error              // G3
 }
 
+// BuyerQuestioner mengirim satu pertanyaan G4 ke pembeli. Tidak semua marketplace sudah mendukungnya.
+type BuyerQuestioner interface {
+	AskBuyer(context.Context, string, string, string) error
+}
+
 // EvidenceRangeClient meneruskan Range dari endpoint media ke marketplace bila tersedia.
 type EvidenceRangeClient interface {
 	GetEvidenceFileRange(context.Context, string, string, string) (*EvidenceBody, error)

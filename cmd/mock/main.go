@@ -59,12 +59,14 @@ func main() {
 	reg := state.NewRegistry(data, pool, nil)
 
 	h := api.New(api.Config{
-		PartnerID:  cfg.MarketplacePartnerID,
-		PartnerKey: cfg.MarketplacePartnerKey,
-		Registry:   reg,
-		Media:      media,
-		MediaDir:   cfg.MediaDir,
-		DemoMode:   cfg.DemoMode,
+		PartnerID:            cfg.MarketplacePartnerID,
+		PartnerKey:           cfg.MarketplacePartnerKey,
+		Registry:             reg,
+		Media:                media,
+		MediaDir:             cfg.MediaDir,
+		DemoMode:             cfg.DemoMode,
+		AppInternalURL:       cfg.AppInternalURL,
+		InternalIngressToken: cfg.InternalIngressToken,
 	})
 	if err := platform.Serve(ctx, log, ":8081", h); err != nil {
 		log.Error("serve", "err", err)

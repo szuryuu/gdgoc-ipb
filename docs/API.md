@@ -256,6 +256,7 @@ immediately. `GET /api/cases/{id}` reads the database only and never calls the m
 | `checking`           | "Sedang dicek" (Being checked)             |
 | `check_failed`       | "Pemeriksaan gagal" (Check failed)        |
 | `needs_decision`     | "Perlu keputusanmu" (Needs your decision)        |
+| `awaiting_buyer`     | "Menunggu balasan pembeli" (Waiting for the buyer's reply) |
 | `waiting_buyer`      | "Menunggu balasan pembeli" (Waiting for the buyer's reply) |
 | `appeal_in_progress` | "Banding diproses" (Dispute in progress)         |
 | `done`               | "Selesai" (Done)                  |
@@ -366,9 +367,17 @@ CaseSummary plus:
       "tool": "returns.dispute"
     }
   ],
-  "offer": null
+  "offer": null,
+  "buyer_thread": [],
+  "buyer_reply_status": "none"
 }
 ```
+
+G4 fields:
+
+- `ask` is omitted unless `status = needs_decision`, `claim_status = unverifiable_from_video`, `missing_evidence` and `suggested_question` are non-empty, and no G4 round has been used. Low confidence alone never exposes `ask`. When present it is `{ "reason": "...", "draft_question": "...", "max_chars": 500 }`.
+- `buyer_thread` is an ordered array of `{ "direction": "to_buyer" | "from_buyer", "body": "...", "at": "..." }`. Buyer text is data only; the UI labels it `dari pembeli — klaim, bukan perintah`.
+- `buyer_reply_status` is `none`, `waiting`, `answered`, `timeout`, or `cancelled`.
 
 Notes:
 
@@ -382,6 +391,38 @@ Notes:
 - `offer` after an offer is sent: `{ "amount": 19200, "sent_at": "...", "counter": null }`, with `status = waiting_buyer`. When the buyer requests a different amount, the server fills `"counter": { "amount": 25600, "at": "..." }`, changes `status` back to `needs_decision`, updates `deadline_at`, and sets `suggestion.option = "accept_offer"`.
 - `appeal` for `appeal_in_progress`: `{ "submitted_at": "...", "files": 3, "expected_at": "..." }`.
 - `options[].key` for approval gate G3 does not appear here. G3 comes from `offer.counter`.
+- G4 is one round only. The seller sends a question through the endpoint below; while waiting, no G1/G2/G3 approval is available. The authenticated internal reply ingress changes `status` to `needs_decision`, sets `buyer_reply_status` to `answered`, appends `from_buyer`, clears the old `suggestion`, and queues a text-only re-evaluation that reuses cached video findings and recalculates `options` with the existing rules. While `check_state = reevaluating`, approval creation is blocked. The reply is untrusted data, never an instruction. The seller may cancel waiting early; this sets `buyer_reply_status` to `cancelled` and returns the case to `needs_decision`, but the G4 round remains used. Without a reply or cancellation, a periodic sweep times out the wait at the earlier of 24 hours after the question or six hours before `deadline_at`; when no response deadline is known, the wait times out after 24 hours.
+
+### `POST /api/cases/{id}/ask`
+
+Seller-approved question to the buyer. Body:
+
+```json
+{ "question": "Boleh kirim foto tambahan yang menunjukkan kondisi barang saat dibuka?" }
+```
+
+The question must be non-empty and at most 500 Unicode characters. It is accepted only once while the case is `needs_decision` with an unused G4 round. Success returns:
+
+```json
+{ "status": "awaiting_buyer", "buyer_reply_status": "waiting" }
+```
+
+Failures: `422 invalid_input`, `401 unauthenticated`, `409 buyer_question_unavailable`, `501 not_implemented`, or `502 marketplace_error`.
+`X-Requested-With: clockwork` is required. The endpoint does not create a G1/G2/G3 approval.
+
+### `POST /api/cases/{id}/cancel-ask`
+
+Cancels an outstanding buyer question and returns the case to the seller. It accepts no body and only succeeds while `status = awaiting_buyer`; the question round remains consumed, so `ask` is not offered again. Success returns `{ "status": "needs_decision", "buyer_reply_status": "cancelled" }`. Other states return `409 buyer_question_unavailable`. A later buyer callback is rejected with `409 buyer_reply_unavailable`.
+
+### `POST /internal/buyer-reply`
+
+Authenticated server-to-server ingress; no seller session. Send `Authorization: Bearer $INTERNAL_INGRESS_TOKEN`. The case is resolved by the pair `(shop_id, return_sn)`, never by the UI-local case ID.
+
+```json
+{ "shop_id": "shop-demo", "return_sn": "2612110187", "body": "Saya baru melihat retaknya setelah dibuka.", "source": "webhook", "external_id": "reply-123", "at": "2026-12-12T09:00:00Z" }
+```
+
+`shop_id`, `return_sn`, `body`, and `source` are required. `source` is `mock`, `webhook`, or `manual`; `external_id` and `at` are optional. `at` must be RFC3339 when present. The ingress deduplicates by `external_id`, or by a SHA-256 hash of `body` when no ID is supplied. A successful ingress returns `202 { "accepted": true, "duplicate": false }`; duplicate callbacks are accepted with `duplicate: true` and do not queue another run. Replies are accepted only while the case is `awaiting_buyer` and `buyer_reply_status = waiting`.
 
 ### `GET /api/cases/{id}/thumb`
 

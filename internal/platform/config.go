@@ -28,12 +28,14 @@ type Config struct {
 	MarketplacePartnerKey string
 	MarketplaceShopID     string
 
-	WebhookSecret      string
-	SessionSecret      string
-	ApprovalTokenTTL   time.Duration
-	AppBaseURL         string
-	GoogleClientID     string
-	GoogleClientSecret string
+	WebhookSecret        string
+	InternalIngressToken string
+	SessionSecret        string
+	ApprovalTokenTTL     time.Duration
+	AppBaseURL           string
+	AppInternalURL       string
+	GoogleClientID       string
+	GoogleClientSecret   string
 
 	TelegramBotToken string
 	MediaDir         string
@@ -122,12 +124,14 @@ func Load() (Config, error) {
 		MarketplacePartnerKey: env("MARKETPLACE_PARTNER_KEY", ""),
 		MarketplaceShopID:     env("MARKETPLACE_SHOP_ID", ""),
 
-		WebhookSecret:      env("WEBHOOK_SECRET", ""),
-		SessionSecret:      env("SESSION_SECRET", ""),
-		ApprovalTokenTTL:   time.Duration(ttl) * time.Minute,
-		AppBaseURL:         env("APP_BASE_URL", "http://localhost:8080"),
-		GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
-		GoogleClientSecret: env("GOOGLE_CLIENT_SECRET", ""),
+		WebhookSecret:        env("WEBHOOK_SECRET", ""),
+		InternalIngressToken: env("INTERNAL_INGRESS_TOKEN", ""),
+		SessionSecret:        env("SESSION_SECRET", ""),
+		ApprovalTokenTTL:     time.Duration(ttl) * time.Minute,
+		AppBaseURL:           env("APP_BASE_URL", "http://localhost:8080"),
+		AppInternalURL:       env("APP_INTERNAL_URL", "http://localhost:8080"),
+		GoogleClientID:       env("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret:   env("GOOGLE_CLIENT_SECRET", ""),
 
 		TelegramBotToken: env("TELEGRAM_BOT_TOKEN", ""),
 		MediaDir:         env("MEDIA_DIR", "var/media"),

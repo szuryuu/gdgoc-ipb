@@ -28,7 +28,7 @@ test('kasus uji mempertahankan label tombol saat batas unggah tercapai', () => {
 test('panel gagal hanya menawarkan periksa ulang dan live region mengikuti status nyata', () => {
   assert.doesNotMatch(view, /Unggah ulang video packing/);
   assert.match(view, /latest\.status === 'check_failed'\) toast\(latest\.check_error \|\| 'Pemeriksaan gagal\.', 'err'\)/);
-  assert.match(view, /latest\.status === 'needs_decision'\) toast\('Pemeriksaan selesai\. Saran sudah siap\.'/);
+  assert.match(view, /latest\.status === 'needs_decision'\) toast\(replyReevaluation \? 'Balasan pembeli selesai diperiksa\. Pilihan sudah diperbarui\.' : 'Pemeriksaan selesai\. Saran sudah siap\.'/);
   assert.match(trace, /: `di \$\{head\(f\.label\)\}`/);
   assert.match(proses, /const joiner = st\.status === 'failed' \? ' ' : ' · '/);
 });
