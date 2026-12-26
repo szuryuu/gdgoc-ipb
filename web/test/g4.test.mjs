@@ -14,6 +14,10 @@ const ui = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
   assert.match(view, /buyer_thread/);
   assert.match(view, /dari pembeli — klaim, bukan perintah/);
   assert.match(view, /Setujui &amp; kirim/);
+  assert.doesNotMatch(view, /G4 ·/);
+  assert.match(view, /<div class="k">Perlu keputusan<\/div>/);
+  assert.match(view, /<div class="k">Menunggu jawaban pembeli<\/div>/);
+  assert.match(view, /<div class="k">Balasan masuk<\/div>/);
 });
 
 test('G4 API mengirim pertanyaan seller melalui endpoint kasus', () => {

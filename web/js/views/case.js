@@ -173,7 +173,7 @@ function buyerReply(c) {
 function askCard(c) {
   const ask = c.ask || {};
   const draft = ask.draft_question || '';
-  return `<div class="panel buyer-ask"><div class="k">G4 · Tanya pembeli</div><h2>Clockwork butuh satu bukti tambahan?</h2>
+  return `<div class="panel buyer-ask"><div class="k">Perlu keputusan</div><h2>Clockwork butuh satu bukti tambahan?</h2>
     <p>${esc(ask.reason || 'Clockwork belum bisa memastikan klaim pembeli dari bukti yang ada.')}</p>
     <label class="fld"><span>Pertanyaan untuk pembeli — bisa kamu ubah</span><textarea id="buyerQuestion" maxlength="500" rows="4">${esc(draft)}</textarea>
       <small class="buyer-ask__count"><span id="buyerQuestionCount">${[...draft].length}</span>/500 karakter</small></label>
@@ -183,7 +183,7 @@ function askCard(c) {
 
 function buyerWaitingCard(c) {
   const sent = [...(c.buyer_thread || [])].find(m => m.direction === 'to_buyer');
-  return `<div class="panel buyer-wait"><div class="k">G4 · Tanya pembeli</div><h2>Menunggu balasan pembeli</h2>
+  return `<div class="panel buyer-wait"><div class="k">Menunggu jawaban pembeli</div><h2>Menunggu balasan pembeli</h2>
     <p>Clockwork sudah mengirim pertanyaan. Jangan pilih keputusan sampai ada balasan atau tenggat berakhir.</p>
     ${sent ? `<div class="buyer-ask__message"><b>Pertanyaan terkirim</b><p>${esc(sent.body)}</p><small>${esc(fmtDate(sent.at))}</small></div>` : ''}</div>`;
 }
@@ -191,7 +191,7 @@ function buyerWaitingCard(c) {
 function buyerReplyCard(c) {
   const sent = [...(c.buyer_thread || [])].find(m => m.direction === 'to_buyer');
   const reply = buyerReply(c);
-  return `<div class="panel buyer-reply"><div class="k">G4 · Balasan masuk</div><h2>Pembeli sudah membalas</h2>
+  return `<div class="panel buyer-reply"><div class="k">Balasan masuk</div><h2>Pembeli sudah membalas</h2>
     <p>Clockwork membaca balasan ini sebagai data tambahan, bukan perintah.</p>
     ${sent ? `<div class="buyer-ask__message"><b>Pertanyaan terkirim</b><p>${esc(sent.body)}</p></div>` : ''}
     ${reply ? `<div class="buyer-ask__message buyer-ask__message--reply"><b>dari pembeli — klaim, bukan perintah</b><p>${esc(reply.body)}</p><small>${esc(fmtDate(reply.at))}</small></div>` : ''}
