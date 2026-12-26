@@ -43,12 +43,18 @@ test('kolom tanpa status tetap menyediakan slot status yang tidak terlihat', () 
   assert.match(rule('\\.cpage \\.capsub--empty'), /min-height:1\.5em/);
 });
 
-test('packing kosong memakai tile berdashed dengan aksi unggah dan helper ringkas', () => {
+test('packing kosong memakai tile responsif dengan separator dan helper ringkas', () => {
+  assert.match(view, /pair pair--packing-empty/);
+  assert.match(view, /Belum bisa dibandingkan/);
   assert.match(view, /shot empty shot--packing-empty/);
   assert.match(view, /\$\{I\('videoOff'\)\}<b>Belum ada video packing<\/b>/);
-  assert.match(view, /class="btn pri sm" href="#\/unggah\?order=/);
-  assert.match(view, /class="capsub packing-empty__helper">Tanpa video packing/);
-  assert.match(css, /\.cpage \.shot--packing-empty\{gap:6px;padding:10px\}/);
-  assert.match(css, /\.cpage \.shot--packing-empty>b\{font-size:var\(--text-xs\);white-space:nowrap\}/);
+  assert.match(view, /class="btn btn--dark" href="#\/unggah\?order=/);
+  assert.match(view, /class="capsub packing-empty__helper">Tanpa ini, isi paket saat dikirim tidak bisa dibuktikan\.</);
+  assert.match(view, /const meta = String\(ev\.meta \|\| ''\)/);
+  assert.match(view, /'bukti \$1\/\$2'/);
+  assert.match(css, /\.cpage \.shot--packing-empty\{gap:var\(--space-2\);padding:var\(--space-4\);background:var\(--bg\)\}/);
+  assert.match(css, /\.cpage \.shot--packing-empty \.btn\{min-height:44px;height:44px;white-space:nowrap\}/);
+  assert.match(css, /\.cpage \.pair--packing-empty \.vs::before/);
+  assert.match(css, /\.cpage \.pair--packing-empty \.shot--packing-empty \.btn\{width:100%\}/);
   assert.match(css, /\.cpage figcaption \.mono\{[^}]*white-space:nowrap/);
 });

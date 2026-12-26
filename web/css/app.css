@@ -297,16 +297,16 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .shot.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:0;padding:16px;text-align:center;background:var(--surf);border:1px dashed var(--n400);color:var(--muted);font-size:var(--text-sm)}
 .cpage .shot.empty b{color:var(--ink);font-size:var(--text-md);font-weight:600}
 .cpage .shot.empty .btn{margin-top:4px}
-.cpage .shot--packing-empty{gap:6px;padding:10px}
+.cpage .shot--packing-empty{gap:var(--space-2);padding:var(--space-4);background:var(--bg)}
 .cpage .shot--packing-empty>.i{width:20px;height:20px}
-.cpage .shot--packing-empty>b{font-size:var(--text-xs);white-space:nowrap}
-.cpage .shot--packing-empty .btn{padding:0 8px;gap:4px;white-space:normal;text-align:center;line-height:1.15}
+.cpage .shot--packing-empty>b{font-size:var(--text-sm);font-weight:700;white-space:nowrap}
+.cpage .shot--packing-empty .btn{min-height:44px;height:44px;white-space:nowrap}
 .cpage .cap{margin:0;font-size:14px;line-height:1.4}
 .cpage .capsub{margin:0;font-size:var(--text-sm);color:var(--muted)}
 .cpage .packing-empty__helper{font-size:var(--text-xs);line-height:1.35}
 .cpage .capsub--empty{visibility:hidden;min-height:1.5em}
 .cpage .vs{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;align-self:center;flex:none}
-.cpage .vs b{font-size:var(--text-sm);font-weight:600;background:var(--surf);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
+.cpage .vs b{font-size:var(--text-sm);font-weight:600;background:var(--surf);border:1px solid var(--line);border-radius:999px;padding:4px 12px;white-space:nowrap}
 .cpage .vs.tone-unclear b,.cpage .vs.tone-none b{border-style:dashed}
 
 /* lakban garis waktu: satu .mark per frame; left = detik/durasi (data-t), rata kalau durasi tidak ada */
@@ -422,6 +422,12 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
   .cpage .tapeline__track,.cpage .tapeline__marks{left:24px;right:24px}
   .cpage .tapeline__track{top:14px}
   .cpage .mark:not(.mark--ref) span{display:none}   /* label sempit: hanya detik yang dirujuk */
+  .cpage .pair--packing-empty{flex-direction:column}
+  .cpage .pair--packing-empty figure{width:100%}
+  .cpage .pair--packing-empty .vs{display:flex;flex-direction:row;align-self:stretch;width:100%;gap:var(--space-2)}
+  .cpage .pair--packing-empty .vs::before,.cpage .pair--packing-empty .vs::after{content:"";height:1px;flex:1;background:var(--line)}
+  .cpage .pair--packing-empty .shot--packing-empty{aspect-ratio:auto;padding:var(--space-6) var(--space-4)}
+  .cpage .pair--packing-empty .shot--packing-empty .btn{width:100%}
   .cpage .evidence__body,.cpage .decision{padding:var(--space-3)}
   .cpage .verdict h2{font-size:19px}
   .cpage .vs{display:none}

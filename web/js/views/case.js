@@ -54,14 +54,15 @@ function fig(ev, which, c, statusText = '') {
     }
     return `<figure><figcaption><span>${label}</span></figcaption>
       <div class="shot empty shot--packing-empty">${I('videoOff')}<b>Belum ada video packing</b>
-        <a class="btn pri sm" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
-      <p class="capsub packing-empty__helper">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan. Unggah untuk pesanan ini.</p></figure>`;
+        <a class="btn btn--dark" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
+      <p class="capsub packing-empty__helper">Tanpa ini, isi paket saat dikirim tidak bisa dibuktikan.</p></figure>`;
   }
   const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
   const media = ev.media
     ? (video ? `<video controls preload="metadata" data-evidence="${esc(ev.kind || which)}"><source src="${esc(ev.media)}"></video>` : `<img src="${esc(ev.media)}" data-evidence="${esc(ev.kind || which)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`)
     : `<div class="shot-ph">${I(which === 'seller' ? 'video' : 'info')}<span>${esc(ev.sub)}</span></div>`;
-  return `<figure><figcaption><span>${esc(ev.label)}</span><span class="mono">${esc(ev.meta || '')}</span></figcaption>
+  const meta = String(ev.meta || '').replace(/^foto (\d+) dari (\d+)$/i, 'bukti $1/$2');
+  return `<figure><figcaption><span>${esc(ev.label)}</span><span class="mono">${esc(meta)}</span></figcaption>
     <div class="shot${ev.referenced ? ' ref' : ''}">${media}</div>
     <p class="cap">${esc(ev.caption)}</p>
     <p class="capsub${statusText ? ' capsub--status' : ''}" data-evidence-status="${esc(which)}">${esc(statusText || ev.sub)}</p></figure>`;
@@ -125,15 +126,17 @@ function desk(c, steps, memory) {
         : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
     return stateBlock({ icon: 'eye', title: 'Bukti sedang dicek', text });
   }
-  const vs = c.comparison && c.comparison.label
-    ? `<div class="vs tone-${esc(c.comparison.tone)}"><b>${esc(c.comparison.label)}</b></div>`
+  const comparison = !e.seller ? { label: 'Belum bisa dibandingkan', tone: c.comparison?.tone || 'none' } : c.comparison;
+  const vs = comparison && comparison.label
+    ? `<div class="vs tone-${esc(comparison.tone)}"><b>${esc(comparison.label)}</b></div>`
     : '';
   const body = e.note || c.findings.length
     ? `<div class="evidence__body">${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}${findings(c)}</div>` : '';
   const checkState = ['not_checked', 'checking', 'check_failed'].includes(c.status);
   const buyerStatus = checkState ? evidenceCardStatus('buyer', c, steps, memory) : '';
   const sellerStatus = checkState ? evidenceCardStatus('seller', c, steps, memory) : '';
-  return `<div class="pair">${fig(e.buyer, 'buyer', c, buyerStatus)}${vs}${fig(e.seller, 'seller', c, sellerStatus)}</div>${tapeline(e)}${body}`;
+  const pairClass = e.seller ? 'pair' : 'pair pair--packing-empty';
+  return `<div class="${pairClass}">${fig(e.buyer, 'buyer', c, buyerStatus)}${vs}${fig(e.seller, 'seller', c, sellerStatus)}</div>${tapeline(e)}${body}`;
 }
 
 function historyList(c) {
