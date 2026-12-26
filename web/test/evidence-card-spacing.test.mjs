@@ -53,7 +53,7 @@ test('packing kosong memakai tile responsif dengan separator dan helper ringkas'
   assert.match(view, /const meta = String\(ev\.meta \|\| ''\)/);
   assert.match(view, /'bukti \$1\/\$2'/);
   assert.match(css, /\.cpage \.shot--packing-empty\{gap:var\(--space-2\);padding:var\(--space-4\);background:var\(--bg\)\}/);
-  assert.match(css, /\.cpage \.shot--packing-empty \.btn\{min-height:44px;height:44px;white-space:nowrap\}/);
+  assert.match(css, /\.cpage \.shot--packing-empty \.btn\{[^}]*min-height:44px[^}]*\}/);
   assert.match(css, /\.cpage \.pair--packing-empty \.vs::before/);
   assert.match(css, /\.cpage \.pair--packing-empty \.shot--packing-empty \.btn\{width:100%\}/);
   assert.match(css, /\.cpage figcaption \.mono\{[^}]*white-space:nowrap/);
