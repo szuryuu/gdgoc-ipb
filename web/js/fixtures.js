@@ -122,6 +122,8 @@ export function makeFixtures(now = Date.now()) {
       item: { name: 'Mangkuk keramik 18 cm', price: 72000 }, thumb: m('bowlcrack'),
       status: 'needs_decision', deadline_at: at(700), outcome: null, revision: 1,
       buyer: { masked: 'a***i' },
+      ask: { reason: 'Bukti yang ada belum cukup untuk memastikan klaim pembeli.', draft_question: 'Halo kak, boleh kirim foto atau video yang menunjukkan kondisi mangkuk saat dibuka? Ini membantu kami memproses retur lebih cepat. Makasih.', max_chars: 500 },
+      buyer_thread: [], buyer_reply_status: 'none',
       suggestion: { option: 'partial', label: 'Tawarkan refund 30%', reason: 'Buktinya belum cukup untuk memastikan penyebab retaknya' },
       comparison: { label: 'Belum jelas', tone: 'unclear' },
       evidence: {
@@ -280,6 +282,11 @@ export function makeFixtures(now = Date.now()) {
       offer: null
     }
   ];
+  for (const c of cases) {
+    c.ask ??= null;
+    c.buyer_thread ??= [];
+    c.buyer_reply_status ??= 'none';
+  }
 
   const audit = [
     { id: 'aud_04', at: at(-2900), case_id: 'R-08', item: 'Kaus kaki katun isi 3', action: 'Terima retur', endpoints: ['returns.confirm'], amount: 45000, approved_by: 'Dewi Wulandari', result: 'sent', payload_hash: '49d26fe4787f74c86dbe6419b24bff62c5402dbcedb3b64f62403b7131615233' },

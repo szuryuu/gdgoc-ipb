@@ -17,7 +17,7 @@ export function filterQueue(cases, query = '', status = 'all') {
   const q = String(query || '').trim().toLowerCase();
   const filter = normalizeQueueFilter(status);
   return (cases || []).filter(c => {
-    if (filter !== 'all' && c.status !== filter) return false;
+    if (filter !== 'all' && (filter === 'waiting_buyer' ? !['waiting_buyer', 'awaiting_buyer'].includes(c.status) : c.status !== filter)) return false;
     if (!q) return true;
     return [c.item && c.item.name, c.order_sn, c.id]
       .some(value => String(value || '').toLowerCase().includes(q));

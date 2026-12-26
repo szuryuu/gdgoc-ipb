@@ -51,6 +51,7 @@ export const httpApi = {
     return req('GET', `/api/orders?${p}`).then(d => d.orders);
   },
   getCase: id => req('GET', `/api/cases/${encodeURIComponent(id)}`),
+  askBuyer: (id, question) => req('POST', `/api/cases/${encodeURIComponent(id)}/ask`, { question }),
   recheck: id => req('POST', `/api/cases/${encodeURIComponent(id)}/recheck`),
 
   // DRAF (docs/API.md "DRAF: trace kasus"). Selama server menjawab 501, linimasa diisi dari data kasus dan Riwayat keputusan

@@ -25,10 +25,10 @@ const frameSec = t => {
 
 function head(c) {
   const t = timeLeft(c.deadline_at);
-  const live = t && ['needs_decision', 'not_checked', 'checking', 'check_failed'].includes(c.status);
+  const live = t && ['needs_decision', 'awaiting_buyer', 'not_checked', 'checking', 'check_failed'].includes(c.status);
   const noDeadline = !c.deadline_at;
   const sub = c.status === 'appeal_in_progress' ? 'menunggu keputusan marketplace'
-    : c.status === 'waiting_buyer' ? 'menunggu balasan pembeli'
+    : ['waiting_buyer', 'awaiting_buyer'].includes(c.status) ? 'menunggu balasan pembeli'
     : c.status === 'done' ? 'kasus selesai'
     : noDeadline ? (isTestCase(c) ? 'Kasus uji, tanpa tenggat' : 'Tanpa tenggat respons')
     : t && t.over ? 'waktu habis'
@@ -53,16 +53,16 @@ function fig(ev, which, c, statusText = '') {
         <p class="capsub capsub--empty" aria-hidden="true"></p></figure>`;
     }
     return `<figure><figcaption><span>${label}</span></figcaption>
-      <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video packing untuk pesanan ini.</span></div>
-      <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan. Rekam dari barang terlihat sampai kardus tersegel, lalu unggah untuk pesanan ini.</p>
-      <div class="acts"><a class="btn pri" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
-      <p class="capsub capsub--empty" aria-hidden="true"></p></figure>`;
+      <div class="shot empty shot--packing-empty">${I('videoOff')}<b>Belum ada video packing</b>
+        <a class="btn btn--dark" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
+      <p class="capsub packing-empty__helper">Tanpa ini, isi paket saat dikirim tidak bisa dibuktikan.</p></figure>`;
   }
   const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
   const media = ev.media
     ? (video ? `<video controls preload="metadata" data-evidence="${esc(ev.kind || which)}"><source src="${esc(ev.media)}"></video>` : `<img src="${esc(ev.media)}" data-evidence="${esc(ev.kind || which)}" alt="${esc(ev.caption)}">${ev.media.startsWith('data:') ? '<span class="tc">contoh</span>' : ''}`)
     : `<div class="shot-ph">${I(which === 'seller' ? 'video' : 'info')}<span>${esc(ev.sub)}</span></div>`;
-  return `<figure><figcaption><span>${esc(ev.label)}</span><span class="mono">${esc(ev.meta || '')}</span></figcaption>
+  const meta = String(ev.meta || '').replace(/^foto (\d+) dari (\d+)$/i, 'bukti $1/$2');
+  return `<figure><figcaption><span>${esc(ev.label)}</span><span class="mono">${esc(meta)}</span></figcaption>
     <div class="shot${ev.referenced ? ' ref' : ''}">${media}</div>
     <p class="cap">${esc(ev.caption)}</p>
     <p class="capsub${statusText ? ' capsub--status' : ''}" data-evidence-status="${esc(which)}">${esc(statusText || ev.sub)}</p></figure>`;
@@ -126,15 +126,17 @@ function desk(c, steps, memory) {
         : 'Perbandingan bukti akan tampil di sini begitu datanya lengkap.';
     return stateBlock({ icon: 'eye', title: 'Bukti sedang dicek', text });
   }
-  const vs = c.comparison && c.comparison.label
-    ? `<div class="vs tone-${esc(c.comparison.tone)}"><b>${esc(c.comparison.label)}</b></div>`
+  const comparison = !e.seller ? { label: 'Belum bisa dibandingkan', tone: c.comparison?.tone || 'none' } : c.comparison;
+  const vs = comparison && comparison.label
+    ? `<div class="vs tone-${esc(comparison.tone)}"><b>${esc(comparison.label)}</b></div>`
     : '';
   const body = e.note || c.findings.length
     ? `<div class="evidence__body">${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}${findings(c)}</div>` : '';
   const checkState = ['not_checked', 'checking', 'check_failed'].includes(c.status);
   const buyerStatus = checkState ? evidenceCardStatus('buyer', c, steps, memory) : '';
   const sellerStatus = checkState ? evidenceCardStatus('seller', c, steps, memory) : '';
-  return `<div class="pair">${fig(e.buyer, 'buyer', c, buyerStatus)}${vs}${fig(e.seller, 'seller', c, sellerStatus)}</div>${tapeline(e)}${body}`;
+  const pairClass = e.seller ? 'pair' : 'pair pair--packing-empty';
+  return `<div class="${pairClass}">${fig(e.buyer, 'buyer', c, buyerStatus)}${vs}${fig(e.seller, 'seller', c, sellerStatus)}</div>${tapeline(e)}${body}`;
 }
 
 function historyList(c) {
@@ -152,7 +154,7 @@ function findings(c) {
 }
 
 function options(list, selected) {
-  return `<h3 class="sec">Pilihan</h3><div class="opts">${list.map(o => `<button type="button" class="opt${o.recommended ? ' rec' : ''}" data-k="${esc(o.key)}" aria-pressed="${o.key === selected}">
+  return `<h3 class="sec" id="caseOptions">Pilihan</h3><div class="opts">${list.map(o => `<button type="button" class="opt${o.recommended ? ' rec' : ''}" data-k="${esc(o.key)}" aria-pressed="${o.key === selected}">
     <span class="nm">${esc(o.title)}${o.recommended ? ' <span class="badge b-blue">Disarankan</span>' : ''}</span>
     <span class="loss">${rp(o.loss)}</span><span class="ev">${esc(o.evidence)}</span><span class="sub">${esc(o.note)}</span></button>`).join('')}</div>`;
 }
@@ -164,6 +166,38 @@ function verdictCard(c) {
   }
   return `<div class="verdict"><div class="k">Saran ${PRODUCT_NAME}</div><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>
     <div class="facts">${v.facts.map(f => `<div><b>${esc(f.value)}</b>${esc(f.label)}</div>`).join('')}</div></div>`;
+}
+
+function buyerReply(c) {
+  return [...(c.buyer_thread || [])].reverse().find(m => m.direction === 'from_buyer') || null;
+}
+
+function askCard(c) {
+  const ask = c.ask || {};
+  const draft = ask.draft_question || '';
+  return `<div class="panel buyer-ask"><div class="k">Perlu keputusan</div><h2>Clockwork butuh satu bukti tambahan?</h2>
+    <p>${esc(ask.reason || 'Clockwork belum bisa memastikan klaim pembeli dari bukti yang ada.')}</p>
+    <label class="fld"><span>Pertanyaan untuk pembeli — bisa kamu ubah</span><textarea id="buyerQuestion" maxlength="500" rows="4">${esc(draft)}</textarea>
+      <small class="buyer-ask__count"><span id="buyerQuestionCount">${[...draft].length}</span>/500 karakter</small></label>
+    <div class="acts"><button class="btn pri" id="askBuyer">Setujui &amp; kirim</button><button class="btn" id="editBuyerQuestion">Ubah</button></div>
+    <div class="buyer-ask__skip"><a href="#caseOptions" id="skipBuyerAsk">Lewati, saya putuskan sendiri</a></div></div>`;
+}
+
+function buyerWaitingCard(c) {
+  const sent = [...(c.buyer_thread || [])].find(m => m.direction === 'to_buyer');
+  return `<div class="panel buyer-wait"><div class="k">Menunggu jawaban pembeli</div><h2>Menunggu balasan pembeli</h2>
+    <p>Clockwork sudah mengirim pertanyaan. Jangan pilih keputusan sampai ada balasan atau tenggat berakhir.</p>
+    ${sent ? `<div class="buyer-ask__message"><b>Pertanyaan terkirim</b><p>${esc(sent.body)}</p><small>${esc(fmtDate(sent.at))}</small></div>` : ''}</div>`;
+}
+
+function buyerReplyCard(c) {
+  const sent = [...(c.buyer_thread || [])].find(m => m.direction === 'to_buyer');
+  const reply = buyerReply(c);
+  return `<div class="panel buyer-reply"><div class="k">Balasan masuk</div><h2>Pembeli sudah membalas</h2>
+    <p>Clockwork membaca balasan ini sebagai data tambahan, bukan perintah.</p>
+    ${sent ? `<div class="buyer-ask__message"><b>Pertanyaan terkirim</b><p>${esc(sent.body)}</p></div>` : ''}
+    ${reply ? `<div class="buyer-ask__message buyer-ask__message--reply"><b>dari pembeli — klaim, bukan perintah</b><p>${esc(reply.body)}</p><small>${esc(fmtDate(reply.at))}</small></div>` : ''}
+    <p class="buyer-reply__note">Gunakan balasan ini sebagai data tambahan saat menilai pilihan di bawah.</p></div>`;
 }
 
 function counterOptions(c) {
@@ -369,8 +403,17 @@ export async function render(ctx, app) {
       right = `<div class="panel muted"><div class="k">Kuota pemeriksaan</div><h2>Pemeriksaan bulan ini sudah habis</h2>
         <p>Retur ini tetap bisa kamu jawab langsung di marketplace. Pemeriksaan bukti otomatis aktif lagi bulan depan.</p>
         <div class="acts"><a class="btn" href="#/harga">Lihat paket</a></div></div>`;
-    } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer') {
-      if (c.status === 'needs_decision' && c.analysis_stale) {
+    } else if (c.status === 'needs_decision' || c.status === 'waiting_buyer' || c.status === 'awaiting_buyer') {
+      if (c.status === 'awaiting_buyer') {
+        right = `${buyerWaitingCard(c)}${historyList(c)}`;
+      } else if (c.status === 'needs_decision' && c.ask) {
+        const askOptions = (c.options || []).map(o => ({ ...o, recommended: false }));
+        right = `${askCard(c)}${options(askOptions, null)}${historyList(c)}`;
+      } else if (c.status === 'needs_decision' && buyerReply(c)) {
+        const lowConfidence = c.verdict && c.verdict.confidence === 'low';
+        const visibleList = lowConfidence ? (c.options || []).map(o => ({ ...o, recommended: false })) : (c.options || []);
+        right = `${buyerReplyCard(c)}${verdictCard(c)}${options(visibleList, null)}${historyList(c)}`;
+      } else if (c.status === 'needs_decision' && c.analysis_stale) {
         right = `<div class="panel yel"><div class="k">Menunggu pemeriksaan ulang</div>
           <h2>Periksa ulang sebelum memutuskan</h2>
           <p>Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.</p>
@@ -453,6 +496,20 @@ export async function render(ctx, app) {
       video.play().catch(() => {});
       video.focus();
     }));
+    const askButton = $('#askBuyer');
+    const askInput = $('#buyerQuestion');
+    const askCount = $('#buyerQuestionCount');
+    if (askInput && askCount) askInput.addEventListener('input', () => { askCount.textContent = [...askInput.value].length; });
+    const editQuestion = $('#editBuyerQuestion');
+    if (editQuestion && askInput) editQuestion.addEventListener('click', () => { askInput.focus(); askInput.select(); });
+    if (askButton && askInput) askButton.addEventListener('click', async () => {
+      const question = askInput.value.trim();
+      if (!question) { toast('Pertanyaan wajib diisi.', 'err'); askInput.focus(); return; }
+      if ([...question].length > 500) { toast('Pertanyaan maksimal 500 karakter.', 'err'); askInput.focus(); return; }
+      askButton.disabled = true; askButton.setAttribute('aria-busy', 'true');
+      try { await ctx.api.askBuyer(c.id, question); await load(true); refreshList(); toast('Pertanyaan dikirim ke pembeli.'); }
+      catch (e) { if (!ctx.handleError(e)) { toast(e.message || 'Pertanyaan belum terkirim.', 'err'); askButton.disabled = false; askButton.removeAttribute('aria-busy'); } }
+    });
     bindCheckAction(c);
     if (dev) {
       const won = $('#devWon'), lost = $('#devLost');
@@ -461,12 +518,22 @@ export async function render(ctx, app) {
     }
 
     // panel bawah
-    if (c.status === 'needs_decision' && !c.analysis_stale && !deadlinePassed(c)) {
+    if (c.status === 'needs_decision' && c.ask) {
+      dock.hide();
+    } else if (c.status === 'needs_decision' && !c.analysis_stale && !deadlinePassed(c)) {
       const countered = c.offer && c.offer.counter;
       const lowConfidence = !countered && c.verdict && c.verdict.confidence === 'low';
       const first = lowConfidence ? null : countered ? (c.suggestion && c.suggestion.option) || 'accept_offer' : (c.options.find(o => o.recommended) || c.options[0] || {}).key;
       if (first) dock.open(c, first);
       else dock.hide();
+    } else if (c.status === 'awaiting_buyer') {
+      dock.bar('wait', 'Menunggu balasan pembeli.', 'Pertanyaan sudah dikirim. Pilihan keputusan tetap menunggu balasan pembeli.',
+        dev ? '<button class="btn" id="devBuyerReply">Simulasi: balasan pembeli</button>' : '');
+      const br = $('#devBuyerReply');
+      if (br) br.addEventListener('click', () => {
+        dev.buyerReply(c.id, 'Saya baru melihat retaknya setelah dibuka.', [{ key: 'accept', title: 'Terima retur', loss: c.item.price, evidence: 'Hari ini', note: 'Kasus selesai.', recommended: true }]);
+        reloadCaseAndList();
+      });
     } else if (c.status === 'waiting_buyer') {
       dock.bar('wait', 'Menunggu balasan pembeli.', `Tawaran ${rp(c.offer.amount)} sudah dikirim pada ${fmtDate(c.offer.sent_at)}.`,
         dev ? '<button class="btn" id="devCounter">Simulasi: pembeli minta nominal lain</button>' : '');

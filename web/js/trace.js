@@ -188,7 +188,7 @@ export function deriveTrace(c, audit = []) {
   });
   if (c.status === 'needs_decision') push({ round, stage: 4, kind: 'decision', status: 'waiting', label: 'Menunggu persetujuanmu' });
   const last = (n, o) => push({ round, stage: 6, kind: 'wait', ...o, label: n });
-  if (c.status === 'waiting_buyer') last('Menunggu balasan pembeli', { status: 'running' });
+  if (c.status === 'waiting_buyer' || c.status === 'awaiting_buyer') last('Menunggu balasan pembeli', { status: 'running' });
   else if (c.status === 'appeal_in_progress') last('Menunggu keputusan banding', { status: 'running' });
   else if (c.status === 'done' && c.outcome) last('Hasil dari marketplace', { status: 'done', finished_at: c.outcome.at });
   return out;
