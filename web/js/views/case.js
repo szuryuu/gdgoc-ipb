@@ -53,10 +53,9 @@ function fig(ev, which, c, statusText = '') {
         <p class="capsub capsub--empty" aria-hidden="true"></p></figure>`;
     }
     return `<figure><figcaption><span>${label}</span></figcaption>
-      <div class="shot empty">${I('videoOff')}<b>Tidak ada video packing</b><span>Belum ada video packing untuk pesanan ini.</span></div>
-      <p class="cap">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan. Rekam dari barang terlihat sampai kardus tersegel, lalu unggah untuk pesanan ini.</p>
-      <div class="acts"><a class="btn pri" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
-      <p class="capsub capsub--empty" aria-hidden="true"></p></figure>`;
+      <div class="shot empty shot--packing-empty">${I('videoOff')}<b>Belum ada video packing</b>
+        <a class="btn pri sm" href="#/unggah?order=${encodeURIComponent(c.order_sn)}">${I('upload')}Unggah video packing</a></div>
+      <p class="capsub packing-empty__helper">Tanpa video packing, isi paket waktu dikirim tidak bisa dibuktikan. Unggah untuk pesanan ini.</p></figure>`;
   }
   const video = ev.media && /\.(mp4|mov)(?:$|\?)/i.test(ev.media);
   const media = ev.media

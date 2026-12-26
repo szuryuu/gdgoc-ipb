@@ -49,7 +49,8 @@ test('drop video vertikal, aman untuk privasi, dan punya state pilih/ganti', () 
 });
 
 test('kasus tanpa packing mengarah ke upload dengan nomor pesanan', () => {
-  assert.match(caseView, /Tidak ada video packing/);
+  assert.match(caseView, /shot empty shot--packing-empty/);
+  assert.match(caseView, /Belum ada video packing/);
   assert.match(caseView, /href="#\/unggah\?order=\$\{encodeURIComponent\(c\.order_sn\)\}"/);
   assert.match(caseView, /Unggah video packing/);
 });
