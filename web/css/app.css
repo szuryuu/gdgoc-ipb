@@ -110,7 +110,8 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .pop .sub{margin-left:auto;font-size:var(--text-xs);color:var(--muted)}
 .tg[aria-disabled=true]{color:var(--muted);pointer-events:none;cursor:default}
 @media(max-width:1023px){.tg__label{display:none}}
-@media(max-width:759px){:root{--hdr-h:56px;--wrap-px:14px}body[data-layout=auth] .brand b,body[data-layout=focus] .brand b{display:inline}.bar .in{gap:8px}.brand svg{width:24px;height:24px}.brand b{display:none}.nav{gap:4px}.nav a{padding:0 8px}.nav .long{display:none}.nav .short{display:inline}.tg{display:none}.bell{position:static}.bellPop{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:70vh;overflow:auto;border-radius:16px 16px 0 0;padding:12px 8px 8px;z-index:var(--z-sheet)}.bpList{max-height:none}}
+@media(max-width:759px){:root{--hdr-h:56px;--wrap-px:14px}body[data-layout=auth] .brand b,body[data-layout=focus] .brand b{display:inline}.bar .in{gap:8px}.brand svg{width:24px;height:24px}.brand b{display:none}.me{width:44px;height:44px}.nav{gap:4px}.nav a{padding:0 8px}.nav .long{display:none}.nav .short{display:inline}.tg{display:none}.bell{position:static}.bellPop{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:70vh;overflow:auto;border-radius:16px 16px 0 0;padding:12px 8px 8px;z-index:var(--z-sheet)}.bpList{max-height:none}}
+@media(max-width:419px){.bar .in{gap:4px}.nav{gap:2px;flex:1;justify-content:space-evenly}.nav a{gap:4px;padding:0;font-size:12px;min-height:44px}.nav .cnt{min-width:18px;height:18px;padding:0 4px;font-size:11px}.right{gap:8px}}
 
 /* ---------- kerangka halaman ---------- */
 .wrap{width:100%;max-width:1376px;margin:0 auto;padding:22px 29px 58px;display:flex;flex-direction:column}
@@ -287,7 +288,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .cpage .pair{display:flex;align-items:stretch;gap:var(--space-4);padding:var(--space-4)}
 .cpage figure{margin:0;flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;align-self:stretch}
 .cpage figure>.capsub{margin-top:auto}
-.cpage figcaption{display:flex;justify-content:space-between;align-items:flex-start;min-height:3em;font-size:13px;font-weight:600;margin:0}
+.cpage figcaption{display:flex;justify-content:space-between;align-items:flex-start;font-size:13px;font-weight:600;margin:0}
 .cpage figcaption .mono{color:var(--muted);font-size:12px;flex:none;white-space:nowrap;text-align:right}
 .cpage .shot{position:relative;width:100%;min-height:0;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--color-placeholder-media)}
 .cpage .shot img,.cpage .shot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -415,6 +416,8 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 }
 
 /* ---------- kasus, HP ---------- */
+@media(min-width:760px){.cpage figcaption{min-height:3em}}
+
 @media(max-width:759px){
   .cpage .content{padding-top:16px;padding-bottom:32px;gap:12px}
   .cpage .head{flex-direction:column;gap:12px}
@@ -424,8 +427,15 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
   .cpage .clock small{flex:1;font-size:12px}
   .cpage .clock .badge{margin-top:0;align-self:center}
   .cpage .pair{padding:var(--space-3);gap:var(--space-2)}
-  .cpage figcaption{display:block;min-height:calc(5.6em + var(--space-1));font-size:12px;line-height:1.4}
-  .cpage figcaption .mono{display:block;margin-top:var(--space-1);text-align:right}
+  .cpage .pair:not(.pair--packing-empty){display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-rows:auto auto auto auto;column-gap:var(--space-2);row-gap:8px}
+  .cpage .pair:not(.pair--packing-empty)>figure:first-of-type{grid-column:1}
+  .cpage .pair:not(.pair--packing-empty)>figure:last-of-type{grid-column:3}
+  .cpage .pair:not(.pair--packing-empty)>.vs{grid-column:2;grid-row:1 / -1}
+  .cpage .pair:not(.pair--packing-empty)>figure{display:grid;grid-row:1 / -1;grid-template-rows:subgrid;gap:8px 0;align-self:stretch}
+  .cpage figcaption{font-size:12px;grid-row:1}
+  .cpage .pair:not(.pair--packing-empty) .shot{grid-row:2}
+  .cpage .pair:not(.pair--packing-empty) .cap{grid-row:3}
+  .cpage .pair:not(.pair--packing-empty) .capsub{grid-row:4}
   .cpage .cap{font-size:13px}
   .cpage .tapeline{height:56px;margin-top:14px}
   .cpage .tapeline__track,.cpage .tapeline__marks{left:24px;right:24px}
