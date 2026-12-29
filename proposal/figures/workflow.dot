@@ -1,0 +1,15 @@
+digraph workflow {
+  graph [rankdir=TB, bgcolor="transparent", pad="0.10", nodesep="0.30", ranksep="0.34", fontname="Arial"];
+  node [shape=box, style="rounded,filled", color="#334155", fillcolor="#F8FAFC", fontname="Arial", fontsize=12, width=3.6, margin="0.20,0.12"];
+  edge [color="#64748B", fontname="Arial", fontsize=9, arrowsize=0.68];
+
+  incoming [label="Retur masuk\ndari marketplace tiruan", fillcolor="#F3E8FF"];
+  sync [label="Sinkronkan detail kasus\ndan bukti yang tersedia", fillcolor="#DCFCE7"];
+  analyse [label="Agen memanggil tool baca\ndan menganalisis bukti", fillcolor="#DCFCE7"];
+  options [label="Kode menghitung pilihan\ndan menyiapkan saran", fillcolor="#DCFCE7"];
+  seller [label="G1 — keputusan seller\nterima atau refund sebagian", fillcolor="#FEF3C7"];
+  guard [label="Validasi token persetujuan\ndan hash payload", fillcolor="#FEF3C7"];
+  write [label="Kirim aksi dan catat audit", fillcolor="#E0F2FE"];
+
+  incoming -> sync -> analyse -> options -> seller -> guard -> write;
+}

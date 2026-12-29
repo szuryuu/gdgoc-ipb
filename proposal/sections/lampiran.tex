@@ -1,0 +1,17 @@
+\section*{Lampiran}
+\phantomsection\pdfbookmark[1]{Lampiran}{appendix-section}
+
+\subsection*{Lampiran A. Tangkapan layar aplikasi berjalan}
+\input{generated/screens.tex}
+
+\subsection*{Lampiran B. Pseudocode verifikasi token persetujuan}
+\begin{lstlisting}
+def kirim_aksi(aksi, token):
+    p = db.persetujuan(token)
+    if p is None or p.terpakai or p.kedaluwarsa < sekarang():
+        raise Ditolak("token tidak valid")
+    if p.payload_hash != sha256(aksi.payload_kanonik()):
+        raise Ditolak("isi aksi berubah sejak disetujui")
+    p.tandai_terpakai()
+    return marketplace.panggil(aksi.endpoint, aksi.payload)
+\end{lstlisting}

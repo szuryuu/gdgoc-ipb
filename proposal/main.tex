@@ -1,0 +1,184 @@
+\documentclass[12pt,a4paper]{article}
+
+% ============================================================
+% PACKAGES (master format: example-done-latex/main.tex)
+% ============================================================
+\usepackage[a4paper,left=4cm,right=3cm,top=3cm,bottom=3cm]{geometry}
+\usepackage{fontspec}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{placeins}
+\usepackage{float}
+\usepackage{indentfirst}
+\usepackage[hidelinks]{hyperref}
+\usepackage{bookmark}
+
+% ============================================================
+% FONT & SPASI
+% ============================================================
+\setmainfont{Times New Roman}
+\setmonofont{TeX Gyre Cursor}
+\setstretch{1.5}
+
+% ============================================================
+% PENOMORAN (nested section numbering)
+% ============================================================
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
+\renewcommand{\thesubsubsection}{\thesubsection.\arabic{subsubsection}}
+\renewcommand{\thefigure}{\arabic{section}.\arabic{figure}}
+\renewcommand{\thetable}{\arabic{section}.\arabic{table}}
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\tablename}{Tabel}
+\setcounter{secnumdepth}{3}
+
+% ============================================================
+% JUDUL SECTION & SUBSECTION
+% Isi di bawah tiap judul sejajar dengan teks judul tersebut.
+% \bodyindent menyimpan indentasi level saat ini.
+% ============================================================
+\newlength{\bodyindent}
+\setlength{\bodyindent}{0pt}
+
+\titleformat{\section}[hang]
+  {\normalfont\normalsize\bfseries}
+  {\makebox[0.6cm][r]{\thesection.\hspace{0.25em}}}{0pt}{}
+  [\global\leftskip=0.6cm\relax\global\bodyindent=0.6cm\relax]
+\titlespacing*{\section}{0pt}{0pt}{0pt}
+
+\titleformat{name=\section,numberless}[hang]
+  {\normalfont\normalsize\bfseries}
+  {}{0pt}{}
+  [\global\leftskip=0pt\relax\global\bodyindent=0pt\relax]
+\titlespacing*{name=\section,numberless}{0pt}{0pt}{0pt}
+
+\titleformat{\subsection}[hang]
+  {\normalfont\normalsize\bfseries}
+  {\makebox[0.75cm][r]{\thesubsection\hspace{0.25em}}}{0pt}{}
+  [\global\leftskip=1.35cm\relax\global\bodyindent=1.35cm\relax]
+\titlespacing*{\subsection}{0.6cm}{0pt}{0pt}
+
+\titleformat{name=\subsection,numberless}[hang]
+  {\normalfont\normalsize\bfseries}
+  {}{0pt}{}
+  [\global\leftskip=0pt\relax\global\bodyindent=0pt\relax]
+\titlespacing*{name=\subsection,numberless}{0pt}{0pt}{0pt}
+
+\titleformat{\subsubsection}[hang]
+  {\normalfont\normalsize\bfseries}
+  {\makebox[1.0cm][r]{\thesubsubsection\hspace{0.25em}}}{0pt}{}
+  [\global\leftskip=2.35cm\relax\global\bodyindent=2.35cm\relax]
+\titlespacing*{\subsubsection}{1.35cm}{0pt}{0pt}
+
+% ============================================================
+% PARAGRAF & LIST
+% ============================================================
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.0}
+
+\setlist[enumerate,1]{
+  leftmargin=\dimexpr\bodyindent+0.75cm\relax,
+  labelwidth=0.75cm,
+  labelsep=0pt,
+  itemsep=0pt,
+  parsep=0pt,
+  topsep=2pt,
+  partopsep=0pt,
+  align=left
+}
+\setlist[itemize,1]{
+  leftmargin=\dimexpr\bodyindent+0.75cm\relax,
+  labelwidth=0.75cm,
+  labelsep=0pt,
+  itemsep=0pt,
+  parsep=0pt,
+  topsep=2pt,
+  partopsep=0pt,
+  align=left
+}
+
+% ============================================================
+% GAMBAR & CAPTION
+% ============================================================
+\captionsetup{font=normalsize,labelfont=normalfont,labelsep=period,
+  justification=centering,singlelinecheck=false,
+  aboveskip=6pt,belowskip=0pt}
+% Tabel dan gambar selalu di tengah halaman, tidak mengikuti \bodyindent.
+\AtBeginEnvironment{table}{\setlength{\leftskip}{0pt}\setlength{\rightskip}{0pt}\centering}
+\AtBeginEnvironment{figure}{\setlength{\leftskip}{0pt}\setlength{\rightskip}{0pt}\centering}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+
+% ============================================================
+% KODE
+% ============================================================
+\lstset{
+  basicstyle=\ttfamily\fontsize{10}{12}\selectfont,
+  columns=fullflexible,
+  frame=single,
+  breaklines=true,
+  aboveskip=6pt,
+  belowskip=6pt,
+  xleftmargin=\bodyindent
+}
+\pagestyle{empty}
+
+% ============================================================
+% MACRO KOMPATIBILITAS (dipakai section files)
+% ============================================================
+\newcommand{\proposalSection}[2]{%
+  \FloatBarrier
+  \global\leftskip=0pt\relax\global\bodyindent=0pt\relax
+  \phantomsection\hypertarget{#1}{}%
+  \section{#2}%
+}
+\newcommand{\proposalSubsection}[1]{%
+  \subsection{#1}%
+}
+\newcommand{\proposalSubsubsection}[1]{%
+  \subsubsection{#1}%
+}
+\newcommand{\sectionLabel}[1]{\phantomsection\pdfbookmark[2]{#1}{#1}}
+\newcommand{\tool}[1]{{\ttfamily\fontsize{10}{12}\selectfont #1}}
+
+\input{meta.tex}
+\input{generated/facts.tex}
+
+\begin{document}
+\pagenumbering{arabic}
+\phantomsection\pdfbookmark[0]{Isi Proposal}{body-start}
+
+\input{sections/a-latar-belakang.tex}
+\input{sections/b-solusi.tex}
+\input{sections/c-rancangan-teknis.tex}
+\input{sections/d-rencana-pengerjaan.tex}
+\input{sections/f-dampak.tex}
+\input{sections/g-kesimpulan.tex}
+
+\clearpage
+\pagenumbering{Roman}
+\phantomsection\pdfbookmark[0]{Daftar Pustaka}{references-start}
+\renewcommand{\refname}{DAFTAR PUSTAKA}
+\bibliographystyle{IEEEtran}
+{\small\raggedright
+\bibliography{ref}
+}
+
+\clearpage
+\pagenumbering{Alph}
+\phantomsection\pdfbookmark[0]{Lampiran}{appendix-start}
+\input{sections/lampiran.tex}
+
+\end{document}
