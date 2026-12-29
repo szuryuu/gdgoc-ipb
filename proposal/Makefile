@@ -8,7 +8,7 @@ LIBREOFFICE = docker run --rm --user 0 -e HOME=/tmp -v "$$(pwd):/work" -w /work 
 
 pdf: sync
 	mkdir -p build
-	$(TEX) sh -lc 'xelatex -jobname=proposal -interaction=nonstopmode -halt-on-error -output-directory=build main.tex && xelatex -jobname=proposal -interaction=nonstopmode -halt-on-error -output-directory=build main.tex'
+	$(TEX) sh -lc 'xelatex -jobname=proposal -interaction=nonstopmode -halt-on-error -output-directory=build main.tex && bibtex build/proposal && xelatex -jobname=proposal -interaction=nonstopmode -halt-on-error -output-directory=build main.tex && xelatex -jobname=proposal -interaction=nonstopmode -halt-on-error -output-directory=build main.tex'
 
 sync:
 	python3 scripts/sync.py

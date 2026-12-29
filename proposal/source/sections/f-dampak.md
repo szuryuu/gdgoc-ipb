@@ -1,16 +1,16 @@
-# 5. Dampak dan Keberlanjutan
+# Dampak dan Keberlanjutan
 
 Manfaat utama bagi seller adalah tenggat yang tidak terlewat dan keputusan retur yang diambil dengan bukti serta hitungan, bukan tebakan.
 
-5.1 Tolok ukur keberhasilan
+Tolok ukur keberhasilan
 
 Gambar: Tolok ukur keberhasilan
 
 Tolok ukur | Target atau cara mengukur
 
-Skenario demo yang tersedia | FAKTA kasus contoh pada marketplace tiruan.
+Skenario demo yang tersedia | 8 kasus contoh pada marketplace tiruan.
 
-Pengujian otomatis aplikasi | FAKTA uji Go dan FAKTA uji web.
+Pengujian otomatis aplikasi | 187 uji Go dan 17 uji web.
 
 Aksi ke marketplace yang lolos tanpa token persetujuan | 0; uji otomatis di adapter.
 
@@ -18,11 +18,11 @@ Waktu dari retur masuk sampai saran siap | $<=$ 60 detik per kasus; log audit.
 
 Tenggat terlewat untuk kasus yang tercatat | 0; penjadwal dan log audit.
 
-5.2 Potensi implementasi nyata
+Potensi implementasi nyata
 
 Adapter memungkinkan perpindahan ke Shopee Open Platform tanpa mengubah agen. Model bisnis yang dipertimbangkan: langganan per toko atau per kasus, dan modul tambahan untuk ERP omnichannel.
 
-5.3 Rencana pengembangan setelah kompetisi
+Rencana pengembangan setelah kompetisi
 
 Januari-Februari 2027: API resmi. Menguji adapter pada sandbox Shopee Open Platform dan memastikan batas waktu resmi Shopee Indonesia.
 

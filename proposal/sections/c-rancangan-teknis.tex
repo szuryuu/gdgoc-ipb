@@ -1,8 +1,8 @@
-\proposalSection{c-start}{3. Rancangan Teknis}
+\proposalSection{c-start}{Rancangan Teknis}
 
 \produk{} terdiri dari dua layanan Go dan satu basis data, dengan satu jalur aksi tulis yang dijaga token persetujuan.
 
-\proposalSubsection{3.1 Diagram arsitektur sistem}
+\proposalSubsection{Diagram arsitektur sistem}
 
 \begin{figure}[htbp]
 \centering
@@ -19,7 +19,7 @@ Marketplace tiruan Go terpisah. Menyediakan API retur bertanda tangan HMAC dan d
 Adapter \texttt{ReturnsClient}. Implementasi saat ini memakai marketplace tiruan; adapter resmi Shopee adalah rencana integrasi setelah akses developer tersedia.
 
 \clearpage
-\proposalSubsection{3.2 Alur kerja pengguna dan agen}
+\proposalSubsection{Alur kerja pengguna dan agen}
 
 \begin{figure}[H]
 \centering
@@ -29,7 +29,7 @@ Adapter \texttt{ReturnsClient}. Implementasi saat ini memakai marketplace tiruan
 
 Agen mengerjakan pemeriksaan sampai saran siap. Setiap aksi yang mengubah status retur berhenti di gerbang G1 sampai seller memutuskan. Banding dan tawaran balik merupakan pengembangan berikutnya, bukan fitur yang dinyatakan sudah berjalan.
 
-\proposalSubsection{3.3 Spesifikasi integrasi AI}
+\proposalSubsection{Spesifikasi integrasi AI}
 
 Model dan framework. Agen memakai Gemini API dengan function calling, input gambar, dan output terstruktur. Orkestrasi memakai pekerja Go; state dan jejak audit disimpan ke PostgreSQL agar pemeriksaan dapat ditelusuri. Model pengembangan adalah \texttt{\factGeminiModelDev}; model demo adalah \texttt{\factGeminiModelDemo}.
 
@@ -61,7 +61,7 @@ Tool & Fungsi \\
 
 Penegakan persetujuan. Persetujuan seller menerbitkan token yang terikat ke hash isi aksi (jenis, nomor retur, nominal, bukti), berlaku \factApprovalTokenTtlMinutes{} menit, dan sekali pakai. Adapter menolak panggilan tulis tanpa token yang cocok, sehingga pengamannya ada di kode, bukan di prompt. Teks dan gambar pembeli diperlakukan sebagai data untuk mencegah prompt injection.
 
-\proposalSubsection{3.4 Tech stack}
+\proposalSubsection{Tech stack}
 
 \begin{table}[htbp]
 \centering

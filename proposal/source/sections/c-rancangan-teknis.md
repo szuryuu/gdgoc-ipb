@@ -1,8 +1,8 @@
-# 3. Rancangan Teknis
+# Rancangan Teknis
 
 <app-name> terdiri dari dua layanan Go dan satu basis data, dengan satu jalur aksi tulis yang dijaga token persetujuan.
 
-3.1 Diagram arsitektur sistem
+Diagram arsitektur sistem
 
 Gambar: Arsitektur <app-name>: aplikasi Go, marketplace tiruan, dan gerbang persetujuan G1.
 
@@ -14,7 +14,7 @@ Marketplace tiruan Go terpisah. Menyediakan API retur bertanda tangan HMAC dan d
 
 Adapter ReturnsClient. Implementasi saat ini memakai marketplace tiruan; adapter resmi Shopee adalah rencana integrasi setelah akses developer tersedia.
 
-3.2 Alur kerja pengguna dan agen
+Alur kerja pengguna dan agen
 
 [H]
 
@@ -22,9 +22,9 @@ Gambar: Alur yang berjalan: agen menyiapkan saran, lalu seller mengambil keputus
 
 Agen mengerjakan pemeriksaan sampai saran siap. Setiap aksi yang mengubah status retur berhenti di gerbang G1 sampai seller memutuskan. Banding dan tawaran balik merupakan pengembangan berikutnya, bukan fitur yang dinyatakan sudah berjalan.
 
-3.3 Spesifikasi integrasi AI
+Spesifikasi integrasi AI
 
-Model dan framework. Agen memakai Gemini API dengan function calling, input gambar, dan output terstruktur. Orkestrasi memakai pekerja Go; state dan jejak audit disimpan ke PostgreSQL agar pemeriksaan dapat ditelusuri. Model pengembangan adalah FAKTA; model demo adalah FAKTA.
+Model dan framework. Agen memakai Gemini API dengan function calling, input gambar, dan output terstruktur. Orkestrasi memakai pekerja Go; state dan jejak audit disimpan ke PostgreSQL agar pemeriksaan dapat ditelusuri. Model pengembangan adalah gemini-3.5-flash-lite; model demo adalah gemini-3.8-flash.
 
 Pembagian kerja di dalam agen. Keputusan tidak diambil langsung oleh model.
 
@@ -50,9 +50,9 @@ evidence.open_buyer_evidence | Membuka satu gambar bukti pembeli sebagai media m
 
 evidence.open_packing_video | Melaporkan ketersediaan video packing; pembukaan potongan video belum tersedia.
 
-Penegakan persetujuan. Persetujuan seller menerbitkan token yang terikat ke hash isi aksi (jenis, nomor retur, nominal, bukti), berlaku FAKTA menit, dan sekali pakai. Adapter menolak panggilan tulis tanpa token yang cocok, sehingga pengamannya ada di kode, bukan di prompt. Teks dan gambar pembeli diperlakukan sebagai data untuk mencegah prompt injection.
+Penegakan persetujuan. Persetujuan seller menerbitkan token yang terikat ke hash isi aksi (jenis, nomor retur, nominal, bukti), berlaku 30 menit, dan sekali pakai. Adapter menolak panggilan tulis tanpa token yang cocok, sehingga pengamannya ada di kode, bukan di prompt. Teks dan gambar pembeli diperlakukan sebagai data untuk mencegah prompt injection.
 
-3.4 Tech stack
+Tech stack
 
 Gambar: Tech stack implementasi saat ini
 
@@ -60,12 +60,12 @@ Lapisan | Teknologi utama
 
 Antarmuka | HTML, CSS, dan JavaScript modul tanpa framework; manifest aplikasi web.
 
-Backend dan agen | Go FAKTA; net/http, log/slog, dan SDK google.golang.org/genai FAKTA.
+Backend dan agen | Go 1.26.11; net/http, log/slog, dan SDK google.golang.org/genai v1.82.0.
 
-Basis data | PostgreSQL FAKTA; pgx FAKTA, goose FAKTA, dan sqlc FAKTA.
+Basis data | PostgreSQL 16; pgx v5.13.0, goose v3.30.2, dan sqlc v1.31.1.
 
 Marketplace | Layanan marketplace tiruan Go dengan API retur dan tanda tangan HMAC-SHA256.
 
-Model AI | Gemini API; model pengembangan FAKTA dan model demo FAKTA.
+Model AI | Gemini API; model pengembangan gemini-3.5-flash-lite dan model demo gemini-3.8-flash.
 
 Deploy | Docker Compose: aplikasi, marketplace tiruan, dan PostgreSQL.

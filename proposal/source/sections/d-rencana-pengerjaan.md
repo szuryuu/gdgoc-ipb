@@ -1,8 +1,8 @@
-# 4. Rencana Pengerjaan
+# Rencana Pengerjaan
 
 Pengerjaan dibagi ke dua pemilik bagian dan dibekukan pada 2 Januari 2027, empat hari sebelum batas pengumpulan.
 
-4.1 Pembagian peran
+Pembagian peran
 
 Gambar: Pembagian peran teknis
 
@@ -12,7 +12,7 @@ A (isi nama) | Marketplace tiruan, adapter, agen Go, tool, gerbang persetujuan, 
 
 B (isi nama) | Antarmuka semua layar, unggah packing, data contoh dan bukti, wawancara seller, proposal, poster, video | Pengalaman pengguna, isi, dan bukti masalah
 
-4.2 Jadwal
+Jadwal
 
 Gambar: Tahapan pengerjaan
 
@@ -32,7 +32,7 @@ Periode | A: backend, agen, marketplace tiruan | B: antarmuka, data, dokumen
 
 Fitur yang terlambat dipotong dengan urutan: G3, percepatan waktu di simulator, lalu unggah packing versi ponsel.
 
-4.3 Deklarasi asal karya dan alat bantu AI
+Deklarasi asal karya dan alat bantu AI
 
 Asal karya. Proyek dimulai pada 7 Desember 2026. Tidak ada kode atau modul yang berasal dari proyek sebelumnya.
 

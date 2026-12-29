@@ -1,4 +1,4 @@
-# 6. Kesimpulan dan Saran
+# Kesimpulan dan Saran
 
 <app-name> membantu seller kecil menangani retur dengan bukti tersusun, pilihan terhitung, dan aksi ke marketplace yang selalu melewati persetujuan seller.
 
