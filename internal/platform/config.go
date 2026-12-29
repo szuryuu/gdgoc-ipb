@@ -17,6 +17,7 @@ type Config struct {
 	GeminiAPIKey         string
 	GeminiModel          string
 	GeminiVideoModel     string
+	GeminiVideoThinking  string   // level ThinkingConfig untuk observe_video; default LOW
 	GeminiMaxConcurrency int      // batas panggilan model serentak (hormati RPM model)
 	AnalyzeOnly          []string // daftar ID kasus yang boleh dianalisis; kosong = semua
 	GeminiPriceInPerM    float64  // perkiraan harga per 1 juta token masuk (USD)
@@ -27,12 +28,14 @@ type Config struct {
 	MarketplacePartnerKey string
 	MarketplaceShopID     string
 
-	WebhookSecret      string
-	SessionSecret      string
-	ApprovalTokenTTL   time.Duration
-	AppBaseURL         string
-	GoogleClientID     string
-	GoogleClientSecret string
+	WebhookSecret        string
+	InternalIngressToken string
+	SessionSecret        string
+	ApprovalTokenTTL     time.Duration
+	AppBaseURL           string
+	AppInternalURL       string
+	GoogleClientID       string
+	GoogleClientSecret   string
 
 	TelegramBotToken string
 	MediaDir         string
@@ -41,9 +44,13 @@ type Config struct {
 	// WebAPIMode menentukan isi <meta name="clockwork-api"> pada index.html: "http" (backend) atau "fixture" (data contoh).
 	WebAPIMode string
 
-	// Batas toko demo.
-	DemoMaxPerHour int          // batas pembuatan toko demo per IP per jam (default 10)
-	DemoMaxShops   int          // batas total toko demo aktif (default 200)
+	// Batas demo; semuanya dibaca dari env (daftar, arti 0, dan nilai saran: README "Deploy").
+	DemoUploadDailyCap        int // DEMO_UPLOAD_DAILY_CAP: unggahan diterima per hari, semua toko demo (0 = ditutup)
+	DemoUploadSessionDailyCap int // DEMO_UPLOAD_SESSION_DAILY_CAP: unggahan diterima per hari per toko demo (0 = ditutup)
+	DemoMaxPerHour            int // DEMO_MAX_PER_HOUR: toko demo baru per IP per jam (0 = tanpa batas)
+	DemoMaxShops              int // DEMO_MAX_SHOPS: total toko demo aktif (0 = tanpa batas)
+	DemoChecksPerMonth        int // DEMO_CHECKS_PER_MONTH: pemeriksaan per bulan per toko demo (0 = ikut paket)
+
 	TrustedProxies []*net.IPNet // CIDR proxy tepercaya untuk XFF (env TRUSTED_PROXIES)
 }
 
@@ -72,6 +79,12 @@ func Load() (Config, error) {
 	if err != nil || priceOut < 0 {
 		return Config{}, fmt.Errorf("GEMINI_PRICE_OUT_PER_M harus angka >= 0")
 	}
+	videoThinking := strings.ToUpper(strings.TrimSpace(env("GEMINI_VIDEO_THINKING", "LOW")))
+	switch videoThinking {
+	case "MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH":
+	default:
+		return Config{}, fmt.Errorf("GEMINI_VIDEO_THINKING harus MINIMAL, LOW, MEDIUM, HIGH, atau XHIGH")
+	}
 	var analyzeOnly []string
 	for _, id := range strings.Split(env("ANALYZE_ONLY", ""), ",") {
 		id = strings.ToUpper(strings.TrimSpace(id))
@@ -79,12 +92,28 @@ func Load() (Config, error) {
 			analyzeOnly = append(analyzeOnly, id)
 		}
 	}
+	var demo [5]int
+	for i, l := range []struct {
+		key string
+		def int
+	}{
+		{"DEMO_UPLOAD_DAILY_CAP", 10},
+		{"DEMO_UPLOAD_SESSION_DAILY_CAP", 2},
+		{"DEMO_MAX_PER_HOUR", 30},
+		{"DEMO_MAX_SHOPS", 200},
+		{"DEMO_CHECKS_PER_MONTH", 10},
+	} {
+		if demo[i], err = envInt(l.key, l.def); err != nil {
+			return Config{}, err
+		}
+	}
 	return Config{
 		DatabaseURL: env("DATABASE_URL", ""),
 
 		GeminiAPIKey:         env("GEMINI_API_KEY", ""),
 		GeminiModel:          env("GEMINI_MODEL", ""),
-		GeminiVideoModel:     env("GEMINI_VIDEO_MODEL", "gemini-3.8-flash"),
+		GeminiVideoModel:     env("GEMINI_VIDEO_MODEL", ""),
+		GeminiVideoThinking:  videoThinking,
 		GeminiMaxConcurrency: maxConc,
 		AnalyzeOnly:          analyzeOnly,
 		GeminiPriceInPerM:    priceIn,
@@ -95,12 +124,14 @@ func Load() (Config, error) {
 		MarketplacePartnerKey: env("MARKETPLACE_PARTNER_KEY", ""),
 		MarketplaceShopID:     env("MARKETPLACE_SHOP_ID", ""),
 
-		WebhookSecret:      env("WEBHOOK_SECRET", ""),
-		SessionSecret:      env("SESSION_SECRET", ""),
-		ApprovalTokenTTL:   time.Duration(ttl) * time.Minute,
-		AppBaseURL:         env("APP_BASE_URL", "http://localhost:8080"),
-		GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
-		GoogleClientSecret: env("GOOGLE_CLIENT_SECRET", ""),
+		WebhookSecret:        env("WEBHOOK_SECRET", ""),
+		InternalIngressToken: env("INTERNAL_INGRESS_TOKEN", ""),
+		SessionSecret:        env("SESSION_SECRET", ""),
+		ApprovalTokenTTL:     time.Duration(ttl) * time.Minute,
+		AppBaseURL:           env("APP_BASE_URL", "http://localhost:8080"),
+		AppInternalURL:       env("APP_INTERNAL_URL", "http://localhost:8080"),
+		GoogleClientID:       env("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret:   env("GOOGLE_CLIENT_SECRET", ""),
 
 		TelegramBotToken: env("TELEGRAM_BOT_TOKEN", ""),
 		MediaDir:         env("MEDIA_DIR", "var/media"),
@@ -108,9 +139,12 @@ func Load() (Config, error) {
 
 		WebAPIMode: mode,
 
-		DemoMaxPerHour: envInt("DEMO_MAX_PER_HOUR", 10),
-		DemoMaxShops:   envInt("DEMO_MAX_SHOPS", 200),
-		TrustedProxies: parseCIDRList(env("TRUSTED_PROXIES", "")),
+		DemoUploadDailyCap:        demo[0],
+		DemoUploadSessionDailyCap: demo[1],
+		DemoMaxPerHour:            demo[2],
+		DemoMaxShops:              demo[3],
+		DemoChecksPerMonth:        demo[4],
+		TrustedProxies:            parseCIDRList(env("TRUSTED_PROXIES", "")),
 	}, nil
 }
 
@@ -132,16 +166,17 @@ func parseCIDRList(s string) []*net.IPNet {
 	return out
 }
 
-func envInt(key string, def int) int {
-	v := env(key, "")
+// envInt membaca bilangan bulat >= 0. Kosong = default; nilai rusak = galat, bukan default diam-diam.
+func envInt(key string, def int) (int, error) {
+	v := strings.TrimSpace(os.Getenv(key))
 	if v == "" {
-		return def
+		return def, nil
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 0 {
-		return def
+		return 0, fmt.Errorf("%s harus bilangan bulat >= 0, bukan %q", key, v)
 	}
-	return n
+	return n, nil
 }
 
 func env(key, def string) string {

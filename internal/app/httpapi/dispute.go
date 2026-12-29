@@ -27,12 +27,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/media"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/media"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
 )
 
 // disputeFrameReq adalah satu frame yang dikonfirmasi seller saat menyiapkan banding.
@@ -464,7 +464,7 @@ func (s *server) devDisputeResult(w http.ResponseWriter, r *http.Request, sess a
 		return
 	}
 	// Sinkronkan sekarang supaya status kasus langsung menjadi Selesai (bukan menunggu polling).
-	if err := s.syncer.Sync(r.Context(), sess.Shop.ID); err != nil {
+	if err := s.syncer.SyncReturn(r.Context(), sess.Shop.ID, c.ReturnSn); err != nil {
 		s.Log.Warn("sinkronkan hasil banding", "case", c.ID, "err", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "done"})

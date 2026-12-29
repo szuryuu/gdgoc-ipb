@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/store"
+	"clockwork/internal/testdb"
+	"clockwork/web"
 )
 
 // sessionBody is a local type alias for decoding session responses in tests.

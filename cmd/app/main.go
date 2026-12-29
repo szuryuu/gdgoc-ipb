@@ -8,17 +8,18 @@ import (
 	"syscall"
 	"time"
 
-	"returjaga/internal/app/agent"
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/scheduler"
-	"returjaga/internal/brand"
-	"returjaga/internal/platform"
-	"returjaga/web"
+	"clockwork/internal/app/agent"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/casesync"
+	"clockwork/internal/app/events"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/scheduler"
+	"clockwork/internal/brand"
+	"clockwork/internal/platform"
+	"clockwork/web"
 )
 
 func main() {
@@ -60,19 +61,23 @@ func main() {
 	if cfg.GeminiAPIKey == "" || cfg.GeminiModel == "" {
 		fatal("GEMINI_API_KEY dan GEMINI_MODEL wajib diisi di .env")
 	}
+	if cfg.GeminiVideoModel == "" {
+		log.Warn("GEMINI_VIDEO_MODEL kosong; observasi video memakai GEMINI_MODEL", "model", cfg.GeminiModel)
+	}
 	gemini, err := agent.NewGemini(ctx, cfg.GeminiAPIKey)
 	if err != nil {
 		fatal("gemini", "err", err)
 	}
 	hub := events.NewHub()
 	queue := agent.NewQueue(&agent.Analyzer{
-		Pool:       pool,
-		Model:      gemini,
-		ModelName:  cfg.GeminiModel,
-		VideoModel: cfg.GeminiVideoModel,
-		Video:      gemini,
-		MediaDir:   cfg.MediaDir,
-		ReturnsFor: returnsFor,
+		Pool:          pool,
+		Model:         gemini,
+		ModelName:     cfg.GeminiModel,
+		VideoModel:    cfg.GeminiVideoModel,
+		VideoThinking: cfg.GeminiVideoThinking,
+		Video:         gemini,
+		MediaDir:      cfg.MediaDir,
+		ReturnsFor:    returnsFor,
 		OrdersFor: func(marketplaceShopID string) orders.Client {
 			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
 			return orders.NewMockClient(cfg.MarketplaceBaseURL, creds)
@@ -81,6 +86,8 @@ func main() {
 		Log:         log,
 		Concurrency: cfg.GeminiMaxConcurrency,
 		AnalyzeOnly: make(map[string]bool, len(cfg.AnalyzeOnly)),
+
+		DemoChecksPerMonth: cfg.DemoChecksPerMonth,
 	})
 	for _, id := range cfg.AnalyzeOnly {
 		queue.AnalyzeOnly[id] = true
@@ -90,33 +97,52 @@ func main() {
 	go scheduler.RunRecovery(ctx, verifier, log, 2*time.Minute)
 	// Pemulihan pekerjaan analisis 'running' yang macet (crash saat analisis berjalan).
 	go scheduler.RunAnalysisRecovery(ctx, queue, log, 2*time.Minute)
+	// Sinkron marketplace: dipakai bersama oleh API dan penjadwal latar (satu sinkron per toko pada satu waktu).
+	syncer := &casesync.Syncer{Pool: pool, ReturnsFor: returnsFor}
+	go scheduler.RunShopSync(ctx, syncer, log, time.Minute)
+	// Kembalikan keputusan ke seller sebelum tenggat respons retur.
+	go scheduler.RunBuyerReplyTimeouts(ctx, pool, log, time.Minute)
 	// Pembersihan toko demo idle dan penegakan batas DEMO_MAX_SHOPS.
 	go scheduler.RunDemoCleanup(ctx, pool, cfg.DemoMaxShops, log, 15*time.Minute)
 
 	h, err := httpapi.New(httpapi.Deps{
-		Static:             web.FS,
-		Pool:               pool,
-		ReturnsFor:         returnsFor,
-		MarketplaceBaseURL: cfg.MarketplaceBaseURL,
-		MarketplaceShopID:  cfg.MarketplaceShopID,
-		WebAPIMode:         cfg.WebAPIMode,
-		SessionSecret:      cfg.SessionSecret,
-		SecureCookies:      cfg.SecureCookies(),
-		Log:                log,
-		Analyzer:           queue,
-		Events:             hub,
-		ApprovalTTL:        cfg.ApprovalTokenTTL,
-		ApprovalVerifier:   verifier,
-		DemoMaxPerHour:     cfg.DemoMaxPerHour,
-		DemoMaxShops:       cfg.DemoMaxShops,
-		TrustedProxies:     cfg.TrustedProxies,
-		MediaDir:           cfg.MediaDir,
-		DemoMode:           cfg.DemoMode,
+		Static:     web.FS,
+		Pool:       pool,
+		ReturnsFor: returnsFor,
+		OrdersFor: func(marketplaceShopID string) orders.Client {
+			creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
+			return orders.NewMockClient(cfg.MarketplaceBaseURL, creds)
+		},
+		MarketplaceBaseURL:   cfg.MarketplaceBaseURL,
+		MarketplaceShopID:    cfg.MarketplaceShopID,
+		WebAPIMode:           cfg.WebAPIMode,
+		SessionSecret:        cfg.SessionSecret,
+		InternalIngressToken: cfg.InternalIngressToken,
+		WebhookSecret:        cfg.WebhookSecret,
+		SecureCookies:        cfg.SecureCookies(),
+		Log:                  log,
+		Analyzer:             queue,
+		Syncer:               syncer,
+		Events:               hub,
+		ApprovalTTL:          cfg.ApprovalTokenTTL,
+		ApprovalVerifier:     verifier,
+		DemoMaxPerHour:       cfg.DemoMaxPerHour,
+		DemoMaxShops:         cfg.DemoMaxShops,
+		TrustedProxies:       cfg.TrustedProxies,
+		MediaDir:             cfg.MediaDir,
+		DemoMode:             cfg.DemoMode,
+		DemoUploadDailyCap:   cfg.DemoUploadDailyCap,
+
+		DemoUploadSessionDailyCap: cfg.DemoUploadSessionDailyCap,
+		DemoChecksPerMonth:        cfg.DemoChecksPerMonth,
 	})
 	if err != nil {
 		fatal("httpapi", "err", err)
 	}
 	log.Info("web", "app", brand.ProductName, "api_mode", cfg.WebAPIMode)
+	log.Info("batas demo", "demo_mode", cfg.DemoMode,
+		"upload_per_hari_global", cfg.DemoUploadDailyCap, "upload_per_hari_per_toko", cfg.DemoUploadSessionDailyCap,
+		"toko_baru_per_ip_per_jam", cfg.DemoMaxPerHour, "toko_demo_maks", cfg.DemoMaxShops, "pemeriksaan_per_bulan_per_toko", cfg.DemoChecksPerMonth)
 	if err := platform.Serve(ctx, log, ":8080", h); err != nil {
 		fatal("serve", "err", err)
 	}

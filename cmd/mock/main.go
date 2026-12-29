@@ -11,10 +11,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/platform"
-	"returjaga/seed"
+	"clockwork/internal/mock/api"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/platform"
+	"clockwork/seed"
 )
 
 func main() {
@@ -59,12 +59,14 @@ func main() {
 	reg := state.NewRegistry(data, pool, nil)
 
 	h := api.New(api.Config{
-		PartnerID:  cfg.MarketplacePartnerID,
-		PartnerKey: cfg.MarketplacePartnerKey,
-		Registry:   reg,
-		Media:      media,
-		MediaDir:   cfg.MediaDir,
-		DemoMode:   cfg.DemoMode,
+		PartnerID:            cfg.MarketplacePartnerID,
+		PartnerKey:           cfg.MarketplacePartnerKey,
+		Registry:             reg,
+		Media:                media,
+		MediaDir:             cfg.MediaDir,
+		DemoMode:             cfg.DemoMode,
+		AppInternalURL:       cfg.AppInternalURL,
+		InternalIngressToken: cfg.InternalIngressToken,
 	})
 	if err := platform.Serve(ctx, log, ":8081", h); err != nil {
 		log.Error("serve", "err", err)

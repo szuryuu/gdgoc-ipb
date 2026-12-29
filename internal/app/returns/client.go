@@ -6,8 +6,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 
-	"returjaga/internal/app/approval"
+	"clockwork/internal/app/approval"
 )
 
 var (
@@ -80,8 +81,10 @@ type Proof struct {
 // EvidenceBody adalah isi satu berkas bukti dari marketplace. Size -1 bila marketplace tidak memberi
 // Content-Length; pemanggil wajib menutup Body.
 type EvidenceBody struct {
-	Body io.ReadCloser
-	Size int64
+	Body       io.ReadCloser
+	Size       int64
+	StatusCode int
+	Header     http.Header
 }
 
 // Client menyediakan tool returns.* untuk model agen (get_return_list, get_return_detail,
@@ -102,6 +105,16 @@ type Client interface {
 	Dispute(ctx context.Context, returnSN, reason string, g approval.Grant) error          // G2
 	UploadProof(ctx context.Context, returnSN string, proof Proof, g approval.Grant) error // G2
 	AcceptOffer(ctx context.Context, returnSN string, g approval.Grant) error              // G3
+}
+
+// BuyerQuestioner mengirim satu pertanyaan G4 ke pembeli. Tidak semua marketplace sudah mendukungnya.
+type BuyerQuestioner interface {
+	AskBuyer(context.Context, string, string, string) error
+}
+
+// EvidenceRangeClient meneruskan Range dari endpoint media ke marketplace bila tersedia.
+type EvidenceRangeClient interface {
+	GetEvidenceFileRange(context.Context, string, string, string) (*EvidenceBody, error)
 }
 
 // DemoDisputer hanya ada di mock (DEMO_MODE): menetapkan hasil banding untuk demo.

@@ -13,7 +13,7 @@ See [Development](DEVELOPMENT.md) for environment setup and tooling.
 3. Run `make test-web` to test Process timeline logic and seller language (`node --test web/test`).
 4. Stage the intended changes, then run `make secrets` to scan the Git index.
 5. Do not commit `.env`, `var/`, or any secrets. `.env.example` must not contain secret values.
-6. For UI changes, follow `AGENTS.md` and `design/DESIGN.md`. All colors, fonts, sizes, and radii come from `design/tokens.json`; add new values there, then run `make tokens`.
+6. For UI changes, use the running application in `web/` as the source of truth. All colors, fonts, sizes, and radii come from `design/tokens.json`; add new values there, then run `make tokens`.
 
 ## Project design principles
 

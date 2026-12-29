@@ -1,4 +1,4 @@
-// Daftar semua kondisi antarmuka, hanya di mode data contoh. Untuk desainer, penguji, dan agen FigCraft.
+// Daftar semua kondisi antarmuka, hanya di mode data contoh. Untuk penguji.
 import { $, $$, esc, toast, modal } from '../ui.js';
 import { setSession, setCases } from '../store.js';
 import { startOnboarding } from '../onboarding.js';
@@ -20,7 +20,9 @@ const PAGES = [
     ['#/kasus/R-04', 'Saran refund sebagian, nominal bisa diubah (R-04)'],
     ['#/kasus/R-06', 'Saran belum jelas, keyakinan rendah (R-06)'],
     ['#/kasus/R-07', 'Tidak ada video packing (R-07)'],
+    ['#/kasus/R-02', 'Belum dicek, lakban abu-abu (R-02)', ['cek-belum']],
     ['#/kasus/R-02', 'Sedang dicek, langkah berjalan langsung (R-02)'],
+    ['#/kasus/R-02', 'Pemeriksaan tertunda, dicoba lagi otomatis (R-02)', ['cek-tertunda']],
     ['#/kasus/R-02', 'Pemeriksaan gagal di tengah jalan (R-02)', ['cek-gagal']],
     ['#/kasus/R-05', 'Banding diproses, dengan simulasi hasil (R-05)'],
     ['#/kasus/R-08', 'Selesai, retur diterima (R-08)'],
@@ -39,6 +41,8 @@ const PAGES = [
   ['Unggah dan riwayat', [
     ['#/unggah', 'Unggah video packing'],
     ['#/unggah', 'Unggahan terputus', ['unggah-gagal']],
+    ['#/unggah', 'Batas unggah harian tercapai', ['demo-upload-limit']],
+    ['#/uji-kasus', 'Kasus uji: batas unggah harian tercapai', ['demo-upload-limit']],
     ['#/unggah?order=261210GL8Q1N4S', 'Unggah untuk pesanan tanpa video (dari R-07)'],
     ['#/riwayat', 'Riwayat keputusan'],
     ['#/riwayat', 'Riwayat kosong', ['riwayat-kosong']],
@@ -51,6 +55,7 @@ const PAGES = [
     ['#/masuk?error=account_not_allowed', 'Akun Google tidak diizinkan'],
     ['#/masuk?error=server_error', 'Masuk gagal karena server'],
     ['#/masuk', 'Toko contoh gagal dibuka', ['login-gagal']],
+    ['#/masuk', 'Toko contoh ditolak: batas per jam tercapai', ['login-dibatasi']],
     ['#/masuk?sesi=habis', 'Setelah sesi berakhir'],
     ['#/hubungkan', 'Toko belum terhubung', ['belum-terhubung']],
     ['#/hubungkan?status=denied', 'Izin toko ditolak', ['belum-terhubung']],

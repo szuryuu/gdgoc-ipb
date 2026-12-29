@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/marketplace"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/marketplace"
 )
 
 // MockClient memanggil marketplace tiruan (cmd/mock).
@@ -104,7 +104,15 @@ func (c *MockClient) GetEvidenceFile(ctx context.Context, returnSN, name string)
 	if err != nil {
 		return nil, err
 	}
-	return &EvidenceBody{Body: f.Body, Size: f.Size}, nil
+	return &EvidenceBody{Body: f.Body, Size: f.Size, StatusCode: f.StatusCode, Header: f.Header}, nil
+}
+
+func (c *MockClient) GetEvidenceFileRange(ctx context.Context, returnSN, name, rangeHeader string) (*EvidenceBody, error) {
+	f, err := c.mp.GetFileRange(ctx, "/api/v2/returns/get_evidence_file", url.Values{"return_sn": {returnSN}, "name": {name}}, rangeHeader)
+	if err != nil {
+		return nil, err
+	}
+	return &EvidenceBody{Body: f.Body, Size: f.Size, StatusCode: f.StatusCode, Header: f.Header}, nil
 }
 
 // Confirm memanggil marketplace tiruan confirm setelah memverifikasi grant.
@@ -143,6 +151,13 @@ func (c *MockClient) Offer(ctx context.Context, sn string, amount int64, g appro
 func isAlreadyDone(err error) bool {
 	var me *marketplace.Error
 	return errors.As(err, &me) && me.Code == "already_done"
+}
+
+// AskBuyer mengirim pertanyaan G4 ke marketplace tiruan. Endpoint ini bukan aksi approval marketplace.
+func (c *MockClient) AskBuyer(ctx context.Context, appShopID, sn, question string) error {
+	return c.mp.Post(ctx, "/api/v2/returns/ask", nil, map[string]any{
+		"shop_id": appShopID, "return_sn": sn, "question": question, "idempotency_key": "g4-" + sn,
+	}, nil)
 }
 
 // Dispute mengajukan banding ke marketplace tiruan setelah memverifikasi grant.

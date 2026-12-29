@@ -12,22 +12,23 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/testdb"
+	"clockwork/web"
 )
 
 func detailKeys() map[string]string {
 	return map[string]string{
 		"id": "string", "return_sn": "string", "order_sn": "string", "title": "string", "reason": "string",
 		"item": "object", "thumb": "string|null", "status": "string", "deadline_at": "string|null",
-		"suggestion": "object|null", "outcome": "object|null", "revision": "integer",
+		"suggestion": "object|null", "outcome": "object|null", "quota_blocked": "bool", "revision": "integer",
 		"buyer": "object", "comparison": "null", "evidence": "object", "verdict": "null",
 		"options": "array", "findings": "array", "steps": "array", "history": "array",
-		"offer": "null", "appeal": "null",
+		"offer": "null", "appeal": "null", "buyer_thread": "array", "buyer_reply_status": "string",
 	}
 }
 
@@ -53,7 +54,10 @@ func TestGetCaseDetailUnanalyzed(t *testing.T) {
 			t.Errorf("%s = %v, want null", k, top[k])
 		}
 	}
-	for _, k := range []string{"options", "findings", "steps"} {
+	if top["buyer_reply_status"] != "none" || len(top["buyer_thread"].([]any)) != 0 || top["ask"] != nil {
+		t.Errorf("G4 fields = ask=%v thread=%v reply=%v", top["ask"], top["buyer_thread"], top["buyer_reply_status"])
+	}
+	for _, k := range []string{"options", "findings", "steps", "buyer_thread"} {
 		if a := top[k].([]any); len(a) != 0 {
 			t.Errorf("%s = %v, want []", k, a)
 		}
@@ -65,6 +69,9 @@ func TestGetCaseDetailUnanalyzed(t *testing.T) {
 	// bukti pembeli dari daftar bukti marketplace (data asli), tanpa perbandingan dan tanpa video packing
 	ev := top["evidence"].(map[string]any)
 	shape(t, "evidence", ev, map[string]string{"buyer": "object|null", "seller": "null", "frames": "array", "note": "string"})
+	if ev["seller"] != nil {
+		t.Fatalf("kasus tanpa packing harus seller null: %v", ev["seller"])
+	}
 	b := ev["buyer"].(map[string]any)
 	shape(t, "evidence.buyer", b, map[string]string{"label": "string", "meta": "string", "media": "string", "caption": "string", "sub": "string", "referenced": "bool"})
 	if b["label"] != "Foto dari pembeli" || b["meta"] != "foto 1 dari 1" || b["media"] != "/api/cases/R-01/media/bottle.svg" ||
@@ -95,6 +102,53 @@ func TestGetCaseDetailUnanalyzed(t *testing.T) {
 	ev5 := r5["evidence"].(map[string]any)
 	if ev5["buyer"] != nil {
 		t.Errorf("evidence.buyer R-05 = %v, want null", ev5["buyer"])
+	}
+}
+
+func TestOldAnalysisIsMarkedStale(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false)
+	shopID := e.shopID(t, cookies)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision', suggestion = '{"option":"accept","label":"Terima retur"}', analysis = '{"verdict":{"title":"Terima retur","text":"lama","confidence":"high"},"options":[{"key":"accept"}],"findings":[]}' WHERE shop_id = $1 AND id = 'R-01'`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO agent_runs (shop_id, case_id, status, input_hash) VALUES ($1, 'R-01', 'done', 'hash-lama')`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO analysis_cache (content_hash, analysis, model, rules_version, prompt_version) VALUES ('hash-lama', '{}', 'fake', 'rules-v2', 'prompt-v7')`); err != nil {
+		t.Fatal(err)
+	}
+	top := decode(t, e.do("GET", "/api/cases/R-01", cookies, false))
+	if top["analysis_stale"] != true {
+		t.Fatalf("analysis_stale = %v, want true", top["analysis_stale"])
+	}
+}
+
+func TestCaseDetailExposesServerCheckTimestamps(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	e.do("GET", "/api/cases", cookies, false)
+	shopID := e.shopID(t, cookies)
+	started := time.Now().UTC().Add(-45 * time.Second).Truncate(time.Second)
+	next := time.Now().UTC().Add(5 * time.Minute).Truncate(time.Second)
+	_, err := e.pool.Exec(context.Background(), `INSERT INTO agent_runs (shop_id, case_id, status, started_at, next_at, check_state, check_step) VALUES ($1, 'R-01', 'running', $2, $3, 'running', 'matching')`, shopID, started, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := decode(t, e.do("GET", "/api/cases/R-01", cookies, false))
+	for _, name := range []string{"check_started_at", "check_retry_at"} {
+		value, ok := top[name].(string)
+		if !ok {
+			t.Fatalf("%s = %v, want RFC3339 string", name, top[name])
+		}
+		if _, err := time.Parse(time.RFC3339, value); err != nil {
+			t.Fatalf("%s = %q: %v", name, value, err)
+		}
+	}
+	if top["check_state"] != "running" || top["check_step"] != "matching" {
+		t.Fatalf("server check state = %v/%v", top["check_state"], top["check_step"])
 	}
 }
 
@@ -156,6 +210,17 @@ func TestCaseMedia(t *testing.T) {
 
 // stubEvidenceClient mengembalikan berkas bukti pura-pura dengan ukuran (Content-Length) tertentu;
 // Size -1 berarti marketplace tidak memberi Content-Length.
+type countingReadSeeker struct {
+	io.ReadSeeker
+	read *int64
+}
+
+func (r countingReadSeeker) Read(p []byte) (int, error) {
+	n, err := r.ReadSeeker.Read(p)
+	*r.read += int64(n)
+	return n, err
+}
+
 type stubEvidenceClient struct {
 	returns.Client
 	body io.ReadCloser
@@ -195,6 +260,53 @@ func (b boomReader) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 func (boomReader) Close() error { return nil }
+
+func TestCaseMediaRangeForwardsHeaderAndStreamsOnlyRange(t *testing.T) {
+	data := bytes.Repeat([]byte{0xa5}, 20<<20)
+	var gotRange string
+	var bytesRead int64
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotRange = r.Header.Get("Range")
+		w.Header().Set("Content-Type", "text/html")
+		http.ServeContent(w, r, "besar.mp4", time.Time{}, countingReadSeeker{ReadSeeker: bytes.NewReader(data), read: &bytesRead})
+	}))
+	defer fake.Close()
+
+	pool := testdb.New(t)
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool, WebAPIMode: "http", SessionSecret: "x",
+		ReturnsFor: func(string) returns.Client {
+			return returns.NewMockClient(fake.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key}, nil)
+		},
+		MarketplaceBaseURL: fake.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool}
+	cookies := e.login(t)
+	shopID := e.shopID(t, cookies)
+	testdb.SeedCase(t, pool, shopID, "R-01", "1")
+	if _, err := pool.Exec(context.Background(), `UPDATE cases SET evidence = '[{"name":"besar.mp4","type":"video"}]' WHERE shop_id = $1 AND id = 'R-01'`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/cases/R-01/media/besar.mp4", nil)
+	req.Header.Set("Range", "bytes=0-1023")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusPartialContent || rec.Header().Get("Content-Length") != "1024" || rec.Header().Get("Content-Range") != "bytes 0-1023/20971520" || rec.Header().Get("Accept-Ranges") != "bytes" {
+		t.Fatalf("range proxy: status=%d length=%q range=%q accept=%q", rec.Code, rec.Header().Get("Content-Length"), rec.Header().Get("Content-Range"), rec.Header().Get("Accept-Ranges"))
+	}
+	if rec.Header().Get("Content-Type") != "video/mp4" || rec.Body.Len() != 1024 {
+		t.Fatalf("range body/type: type=%q bytes=%d", rec.Header().Get("Content-Type"), rec.Body.Len())
+	}
+	if gotRange != "bytes=0-1023" || bytesRead != 1024 {
+		t.Fatalf("marketplace read: range=%q bytes=%d, want range and 1024 bytes", gotRange, bytesRead)
+	}
+}
 
 func TestCaseMediaSizeLimitFromContentLength(t *testing.T) {
 	e, cookies := mediaEnv(t, stubEvidenceClient{body: boomReader{t: t}, size: 100<<20 + 1})

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -76,13 +77,50 @@ func framePrefix(d *caseData, name string) string {
 }
 
 var timestampRE = regexp.MustCompile(`\b(?:detik\s+)?(\d{1,2}:\d{2})\b`)
+var findingTimestampRE = regexp.MustCompile(`(?i)(?:\s+(?:di|pada))?\s*(?:detik\s+)?\d{1,2}:\d{2}`)
 
 func timestampFromText(text string) string {
 	match := timestampRE.FindStringSubmatch(text)
 	if len(match) != 2 {
 		return ""
 	}
-	return match[1]
+	parts := strings.Split(match[1], ":")
+	if len(parts) != 2 {
+		return ""
+	}
+	minutes, errM := strconv.Atoi(parts[0])
+	seconds, errS := strconv.Atoi(parts[1])
+	if errM != nil || errS != nil || minutes < 0 || seconds < 0 || seconds > 59 {
+		return ""
+	}
+	return fmt.Sprintf("%02d:%02d", minutes, seconds)
+}
+
+func timestampSeconds(at string) (float64, bool) {
+	parts := strings.Split(at, ":")
+	if len(parts) != 2 {
+		return 0, false
+	}
+	minutes, errM := strconv.Atoi(parts[0])
+	seconds, errS := strconv.Atoi(parts[1])
+	if errM != nil || errS != nil || minutes < 0 || seconds < 0 || seconds > 59 {
+		return 0, false
+	}
+	return float64(minutes*60 + seconds), true
+}
+
+func probeVideoDuration(ctx context.Context, video []byte) (float64, error) {
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", "pipe:0")
+	cmd.Stdin = bytes.NewReader(video)
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, err
+	}
+	duration, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+	if err != nil || duration <= 0 {
+		return 0, fmt.Errorf("durasi video tidak valid")
+	}
+	return duration, nil
 }
 
 func videoSourceFromText(text string) string {

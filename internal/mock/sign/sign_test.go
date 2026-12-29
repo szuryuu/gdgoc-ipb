@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/mock/sign"
+	"clockwork/internal/mock/sign"
 )
 
 // TestShopIDIncludedInSigningString membuktikan bahwa shop_id memengaruhi nilai HMAC.

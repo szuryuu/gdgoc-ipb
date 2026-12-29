@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -95,6 +96,13 @@ type offeredReturn struct {
 	at             int64
 }
 
+// askedReturn adalah satu pertanyaan G4 per retur.
+type askedReturn struct {
+	idempotencyKey string
+	question       string
+	at             int64
+}
+
 // disputedReturn adalah catatan banding (idempotency per return_sn).
 type disputedReturn struct {
 	idempotencyKey string
@@ -125,6 +133,7 @@ type Store struct {
 	evidence          map[string][]Evidence
 	confirmed         map[string]confirmedReturn // return_sn → record
 	offered           map[string]offeredReturn   // return_sn → record
+	asked             map[string]askedReturn     // return_sn → record
 	disputed          map[string]disputedReturn  // return_sn → record
 	proofs            map[string]proofRecord     // return_sn → record
 	now               func() time.Time
@@ -168,6 +177,7 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		evidence:  map[string][]Evidence{},
 		confirmed: map[string]confirmedReturn{},
 		offered:   map[string]offeredReturn{},
+		asked:     map[string]askedReturn{},
 		disputed:  map[string]disputedReturn{},
 		proofs:    map[string]proofRecord{},
 	}
@@ -190,7 +200,7 @@ func Load(data []byte, now time.Time) (*Store, error) {
 		}
 		// Nama bukti dipakai sebagai nama berkas pada get_evidence_file: tidak boleh memuat jalur.
 		for _, e := range c.Evidence {
-			if e.Name == "" || e.Type == "" || strings.ContainsAny(e.Name, "/\\") || strings.Contains(e.Name, "..") {
+			if e.Name == "" || e.Type == "" || strings.ContainsAny(e.Name, "/\\") || strings.HasPrefix(e.Name, ".") || strings.Contains(e.Name, "..") {
 				return nil, fmt.Errorf("seed: bukti %q pada retur %s tidak sah", e.Name, c.ReturnSN)
 			}
 		}
@@ -286,6 +296,30 @@ func (s *Store) OfferTx(sn string, amount int64, idempotencyKey string, commit f
 // Offer adalah OfferTx tanpa persistensi. Dipakai langsung di tes.
 func (s *Store) Offer(sn string, amount int64, idempotencyKey string) (bool, error) {
 	return s.OfferTx(sn, amount, idempotencyKey, nil)
+}
+
+// AskBuyerTx mencatat pertanyaan G4 sekali per retur.
+func (s *Store) AskBuyerTx(sn, question, idempotencyKey string, commit func() error) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a, ok := s.asked[sn]; ok {
+		if a.idempotencyKey == idempotencyKey && a.question == question {
+			return false, nil
+		}
+		return false, ErrAlreadyDone
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return false, err
+		}
+	}
+	s.asked[sn] = askedReturn{idempotencyKey: idempotencyKey, question: question, at: s.nowUnix()}
+	return true, nil
+}
+
+// AskBuyer adalah AskBuyerTx tanpa persistensi. Dipakai langsung di tes.
+func (s *Store) AskBuyer(sn, question, idempotencyKey string) (bool, error) {
+	return s.AskBuyerTx(sn, question, idempotencyKey, nil)
 }
 
 // DisputeTx mencatat banding dengan urutan: commit → memori (lihat ConfirmTx untuk semantik commit).
@@ -467,6 +501,36 @@ func (s *Store) Returns(page, size int) (list []Return, more bool) {
 	return append([]Return(nil), s.returns[start:end]...), end < len(s.returns)
 }
 
+// Orders mengembalikan satu halaman pesanan terkirim terbaru.
+func (s *Store) Orders(page, size int) (list []Order, more bool) {
+	if s == nil || size <= 0 || page < 0 {
+		return []Order{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := make([]Order, 0, len(s.orders))
+	for _, o := range s.orders {
+		if o.ShipTime > 0 {
+			all = append(all, o)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].ShipTime != all[j].ShipTime {
+			return all[i].ShipTime > all[j].ShipTime
+		}
+		return all[i].OrderSN < all[j].OrderSN
+	})
+	start := page * size
+	if start >= len(all) {
+		return []Order{}, false
+	}
+	end := start + size
+	if end > len(all) {
+		end = len(all)
+	}
+	return append([]Order(nil), all[start:end]...), end < len(all)
+}
+
 func (s *Store) Order(sn string) (Order, bool) {
 	if s == nil {
 		return Order{}, false
@@ -510,12 +574,12 @@ func (s *Store) HasEvidence(sn, name string) bool {
 
 // RegisterDemo menambahkan satu retur dan pesanan yang dibuat lewat endpoint demo bertanda tangan.
 // Berkasnya ditulis handler API; Store hanya menyimpan metadata yang boleh diambil marketplace.
-func (s *Store) RegisterDemo(r Return, order Order, evidence []Evidence) error {
+func (s *Store) RegisterDemoTx(r Return, order Order, evidence []Evidence, commit func() error) error {
 	if s == nil || r.ReturnSN == "" || r.OrderSN == "" || len(r.Item) != 1 || r.Item[0].Name == "" || r.Item[0].ItemPrice < 1 {
 		return fmt.Errorf("retur demo tidak lengkap")
 	}
 	for _, e := range evidence {
-		if e.Name == "" || (e.Type != "video" && e.Type != "image") || strings.ContainsAny(e.Name, "/\\") || strings.Contains(e.Name, "..") {
+		if e.Name == "" || (e.Type != "video" && e.Type != "image") || strings.ContainsAny(e.Name, "/\\") || strings.HasPrefix(e.Name, ".") || strings.Contains(e.Name, "..") {
 			return fmt.Errorf("bukti demo %q tidak sah", e.Name)
 		}
 	}
@@ -526,8 +590,18 @@ func (s *Store) RegisterDemo(r Return, order Order, evidence []Evidence) error {
 			return fmt.Errorf("nomor retur atau pesanan sudah ada")
 		}
 	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			return err
+		}
+	}
 	s.returns = append(s.returns, r)
 	s.orders[order.OrderSN] = order
 	s.evidence[r.ReturnSN] = append([]Evidence(nil), evidence...)
 	return nil
+}
+
+// RegisterDemo menambahkan data demo tanpa persistensi; dipakai oleh tes memory-only.
+func (s *Store) RegisterDemo(r Return, order Order, evidence []Evidence) error {
+	return s.RegisterDemoTx(r, order, evidence, nil)
 }

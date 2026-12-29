@@ -31,8 +31,12 @@ func assertDecision(t *testing.T, name string, d Decision, wantOption, wantConf 
 			rec++
 		}
 	}
-	if rec != 1 {
-		t.Errorf("%s: %d pilihan direkomendasikan, mau tepat 1", name, rec)
+	wantRecommended := 1
+	if wantConf == "low" {
+		wantRecommended = 0
+	}
+	if rec != wantRecommended {
+		t.Errorf("%s: %d pilihan direkomendasikan, mau %d", name, rec, wantRecommended)
 	}
 }
 
@@ -47,6 +51,23 @@ func TestNoFindingsFails(t *testing.T) {
 	d := Evaluate(obs(0.9), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 100, Qty: 1})
 	if !d.Failed {
 		t.Fatal("temuan kosong harus gagal")
+	}
+}
+
+func TestMetadataDoesNotStrengthenEvidence(t *testing.T) {
+	d := Evaluate(obs(0.9, Finding{Side: "buyer", Text: "retur diterima", Source: "return_detail", Clarity: "high"}),
+		Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1})
+	if d.Confidence != "low" || d.Facts[0].Value != "Tidak ada" {
+		t.Fatalf("metadata menjadi bukti: confidence=%q facts=%+v", d.Confidence, d.Facts)
+	}
+}
+
+func TestLowConfidenceHasNoRecommendation(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("buyer", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1})
+	for _, option := range d.Options {
+		if option.Recommended {
+			t.Fatalf("pilihan keyakinan rendah masih disarankan: %+v", option)
+		}
 	}
 }
 

@@ -1,5 +1,5 @@
 import { $, esc, I, brand, timeLeft, modal, toast } from './ui.js';
-import { store, needsDecision, urgentCases, setSession } from './store.js';
+import { store, needsDecision, needsAttention, urgentCases, setSession } from './store.js';
 import { api } from './api.js';
 import { install } from './install.js';
 import { startOnboarding } from './onboarding.js';
@@ -28,6 +28,7 @@ export function mountHeader() {
         <div class="pop" id="pop" role="menu" hidden>
           <div class="who"><b id="popName"></b><small id="popMail"></small></div>
           <a href="#/hubungkan" role="menuitem">${I('store')}Toko terhubung<span class="sub" id="popShop"></span></a>
+          <a href="#/harga" role="menuitem">${I('tag')}Lihat harga</a>
           <a href="#/telegram" id="popTgItem" role="menuitem">${I('send')}Notifikasi Telegram<span class="sub" id="popTg"></span></a>
           <a href="#/uji-kasus" id="popTestCase" role="menuitem" hidden>${I('upload')}Buat kasus uji</a>
           <button type="button" id="popGuide" role="menuitem">${I('eye')}Lihat panduan</button>
@@ -71,7 +72,16 @@ export function mountHeader() {
 function drawBell() {
   const cases = store.cases || [];
   const need = needsDecision(cases).sort((a, b) => Date.parse(a.deadline_at) - Date.parse(b.deadline_at));
-  const checking = cases.filter(c => c.status === 'checking').length;
+  const checking = cases.filter(c => c.status === 'checking' && !c.quota_blocked).length;
+  const quota = cases.filter(c => c.status === 'checking' && c.quota_blocked).length;
+  const unchecked = cases.filter(c => c.status === 'not_checked').length;
+  const failed = cases.filter(c => c.status === 'check_failed').length;
+  const waiting = [
+    checking && `${checking} retur sedang dicek.`,
+    quota && `${quota} retur menunggu kuota.`,
+    unchecked && `${unchecked} retur belum dicek.`,
+    failed && `${failed} pemeriksaan gagal.`
+  ].filter(Boolean).join(' ');
   const rows = need.slice(0, 5).map(c => {
     const t = timeLeft(c.deadline_at);
     return `<a class="bpRow" href="#/kasus/${esc(c.id)}" role="menuitem">
@@ -80,17 +90,21 @@ function drawBell() {
       <span class="bpTime${t && t.level === 'kritis' ? ' kritis' : ''}">sisa ${t ? t.short : '—'}</span>
     </a>`;
   }).join('');
-  $('#bpList').innerHTML = rows || `<div class="bpEmpty">Belum ada yang perlu kamu putuskan.${checking ? ` ${checking} retur sedang dicek.` : ''}</div>`;
+  $('#bpList').innerHTML = rows || `<div class="bpEmpty">Belum ada yang perlu kamu putuskan.${waiting ? ` ${waiting}` : ''}</div>`;
 }
+
+// updateHeader jalan tiap 30 detik dan tiap store berubah: tulis ke DOM hanya kalau isinya berubah.
+const setText = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
+const setHtml = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
 
 export function updateHeader(path = '') {
   const s = store.session;
   if (!s) return;
-  $('#meBtn').textContent = s.user.initials;
+  setText($('#meBtn'), s.user.initials);
   $('#meBtn').setAttribute('aria-label', `Akun ${s.user.name}`);
-  $('#popName').textContent = s.user.name;
-  $('#popMail').textContent = s.user.email;
-  $('#popShop').textContent = s.shop.connected ? 'Shopee' : 'Belum';
+  setText($('#popName'), s.user.name);
+  setText($('#popMail'), s.user.email);
+  setText($('#popShop'), s.shop.connected ? 'Shopee' : 'Belum');
   const tg = $('#hTg');
   const tgDis = (store.caps || {}).telegram === false;
   if (tgDis) {
@@ -99,13 +113,13 @@ export function updateHeader(path = '') {
     tg.removeAttribute('href');
     tg.setAttribute('aria-disabled', 'true');
     tg.className = 'tg off';
-    tg.innerHTML = `${I('send')}<span class="tg__label">Hubungkan Telegram</span><span class="soon">Segera</span>`;
+    setHtml(tg, `${I('send')}<span class="tg__label">Hubungkan Telegram</span><span class="soon">Segera</span>`);
   } else {
     tg.hidden = false;
     tg.setAttribute('href', '#/telegram');
     tg.removeAttribute('aria-disabled');
     tg.className = 'tg' + (s.telegram.connected ? '' : ' off');
-    tg.innerHTML = s.telegram.connected ? '<span class="dot"></span><span class="tg__label">Notifikasi Telegram aktif</span>' : `${I('send')}<span class="tg__label">Hubungkan Telegram</span>`;
+    setHtml(tg, s.telegram.connected ? '<span class="dot"></span><span class="tg__label">Notifikasi Telegram aktif</span>' : `${I('send')}<span class="tg__label">Hubungkan Telegram</span>`);
   }
 
   // Telegram menu item
@@ -113,10 +127,10 @@ export function updateHeader(path = '') {
   if (tgItem) {
     if (tgDis) {
       tgItem.setAttribute('aria-disabled', 'true');
-      $('#popTg').textContent = 'Segera';
+      setText($('#popTg'), 'Segera');
     } else {
       tgItem.removeAttribute('aria-disabled');
-      $('#popTg').textContent = s.telegram.connected ? 'Aktif' : 'Belum';
+      setText($('#popTg'), s.telegram.connected ? 'Aktif' : 'Belum');
     }
   }
 
@@ -146,16 +160,16 @@ export function updateHeader(path = '') {
 
   const cases = store.cases;
   const need = needsDecision(cases);
-  const n = need.length;
+  const n = needsAttention(cases).length;
   const cnt = $('#navCnt');
   cnt.hidden = !n;
-  cnt.textContent = n;
-  cnt.setAttribute('aria-label', `${n} menunggu keputusan`);
+  setText(cnt, n);
+  cnt.setAttribute('aria-label', `${n} kasus perlu perhatian`);
 
   const urg = urgentCases(cases).length;
   const bc = $('#bellCnt');
   bc.hidden = !n;
-  bc.textContent = n;
+  setText(bc, n);
   bc.className = 'bellCnt ' + (urg ? 'b-red' : 'b-blue');
   $('#bellBtn').setAttribute('aria-label', n ? `Notifikasi, ${n} perlu keputusan${urg ? `, ${urg} mendesak` : ''}` : 'Notifikasi');
   if (!$('#bellPop').hidden) drawBell();   // ticker 30 dtk ikut menyegarkan sisa waktu di panel

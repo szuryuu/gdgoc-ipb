@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/store"
 )
 
 const (
@@ -34,18 +34,23 @@ const (
 var ErrNoSession = errors.New("belum masuk")
 
 // ErrRateLimited dikembalikan oleh LoginDemo bila IP melampaui batas pembuatan toko demo per jam.
+// RetryAfter: sisa waktu sampai jendela jam berikutnya.
 type ErrRateLimited struct {
-	Message string
-	Limit   int
+	Limit      int
+	RetryAfter time.Duration
 }
 
-func (e *ErrRateLimited) Error() string { return e.Message }
+func (e *ErrRateLimited) Error() string { return "batas toko contoh per IP per jam tercapai" }
 
 // ErrShopsAtCapacity dikembalikan bila DEMO_MAX_SHOPS tercapai dan tidak ada toko idle
-// yang bisa dihapus (semua toko aktif dalam 2 jam terakhir).
-type ErrShopsAtCapacity struct{ Message string }
+// yang bisa dihapus (semua toko aktif dalam 2 jam terakhir atau masih punya sesi).
+// RetryAfter: perkiraan sampai ada toko yang bisa dihapus.
+type ErrShopsAtCapacity struct {
+	Limit      int
+	RetryAfter time.Duration
+}
 
-func (e *ErrShopsAtCapacity) Error() string { return e.Message }
+func (e *ErrShopsAtCapacity) Error() string { return "batas total toko contoh tercapai" }
 
 type User struct{ Name, Email, Initials string }
 
@@ -154,8 +159,8 @@ func (m *Manager) LoginDemo(ctx context.Context, w http.ResponseWriter, r *http.
 		}
 		if count > maxPerHour {
 			return Session{}, &ErrRateLimited{
-				Message: "Terlalu banyak percobaan. Coba lagi dalam satu jam.",
-				Limit:   maxPerHour,
+				Limit:      maxPerHour,
+				RetryAfter: now.UTC().Truncate(time.Hour).Add(time.Hour).Sub(now),
 			}
 		}
 		// Bersihkan window lama (best-effort, gagal tidak apa-apa).
@@ -175,9 +180,15 @@ func (m *Manager) LoginDemo(ctx context.Context, w http.ResponseWriter, r *http.
 			}
 			if deleted == "" {
 				// Tidak ada toko idle yang bisa dihapus (semua aktif dalam 2 jam terakhir).
-				return Session{}, &ErrShopsAtCapacity{
-					Message: "Semua slot demo sedang dipakai. Coba lagi dalam beberapa jam.",
+				freeAt, err := q.NextDemoShopFreeAt(ctx)
+				if err != nil {
+					return Session{}, fmt.Errorf("cari slot toko: %w", err)
 				}
+				retry := freeAt.Sub(now)
+				if freeAt.IsZero() || retry < time.Minute {
+					retry = time.Minute // slot baru terbuka saat pembersihan berikutnya
+				}
+				return Session{}, &ErrShopsAtCapacity{Limit: maxShops, RetryAfter: retry}
 			}
 			count--
 		}
@@ -255,15 +266,4 @@ func (m *Manager) Logout(ctx context.Context, w http.ResponseWriter, r *http.Req
 		Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: m.Secure,
 	})
 	return nil
-}
-
-type ctxKey struct{}
-
-func WithSession(ctx context.Context, s Session) context.Context {
-	return context.WithValue(ctx, ctxKey{}, s)
-}
-
-func FromContext(ctx context.Context) (Session, bool) {
-	s, ok := ctx.Value(ctxKey{}).(Session)
-	return s, ok
 }

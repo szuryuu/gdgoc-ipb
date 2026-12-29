@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/store"
 )
 
 // SeedCase membuat toko dan satu kasus (status needs_decision) untuk tes yang butuh baris induk.

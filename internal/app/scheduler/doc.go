@@ -16,7 +16,9 @@ type AnalysisRecoverer interface {
 // RunAnalysisRecovery menjalankan pemulihan pekerjaan 'running' yang macet setiap interval.
 // Dipanggil dalam goroutine terpisah; berhenti saat ctx dibatalkan.
 func RunAnalysisRecovery(ctx context.Context, q AnalysisRecoverer, log *slog.Logger, interval time.Duration) {
-	const stuckAge = 5 * time.Minute
+	// Two 180s observe_video calls plus one 120s upload can run actively;
+	// 10 minutes leaves room for the short in-run retry without treating work as stuck.
+	const stuckAge = 10 * time.Minute
 	recover := func() {
 		n, err := q.RecoverStuck(ctx, stuckAge)
 		if err != nil {

@@ -46,11 +46,12 @@ function stepDetailHTML(s, detailOpen) {
 function stageHTML(st, isOpen) {
   const tone = TONE[st.status] || 'neutral';
   const sum = [st.summary].filter(Boolean).join('');
+  const joiner = st.status === 'failed' ? ' ' : ' · ';
   return `<li class="stage st-${tone}${st.status === 'pending' ? ' pend' : ''}" id="st-${st.key}" data-stage="${st.key}">
     <button type="button" class="st-btn" aria-expanded="${isOpen}" aria-controls="stb-${st.key}" data-k="${st.key}">
       <span class="step__dot" aria-hidden="true"></span>
       <span class="st-t"><span class="st-title">${st.no}. ${esc(st.label)}</span>
-        <span class="st-sum"><b class="w-${tone}">${esc(st.word)}</b>${sum ? ` · ${esc(sum)}` : ''}${st.lowConfidence ? ' <span class="tag-yel">Keyakinan rendah</span>' : ''}</span></span>
+        <span class="st-sum"><b class="w-${tone}">${esc(st.word)}</b>${sum ? `${joiner}${esc(sum)}` : ''}${st.lowConfidence ? ' <span class="tag-yel">Keyakinan rendah</span>' : ''}</span></span>
       ${I('down', 'chev')}
     </button>
   </li>`;
@@ -60,7 +61,7 @@ function stageHTML(st, isOpen) {
 function stageBody(st, isOpen, detail) {
   const body = st.steps.length
     ? `<ul class="steps">${st.steps.map(s => stepHTML(s, !!detail[stepKey(s)])).join('')}</ul>`
-    : '<p class="st-empty">Belum ada langkah.</p>';
+    : '';
   return `<div class="st-body" id="stb-${st.key}" ${isOpen ? '' : 'hidden'}>${body}</div>`;
 }
 

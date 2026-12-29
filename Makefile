@@ -69,5 +69,5 @@ demo-warm: env ## isi cache analisis lewat satu toko demo untuk demo atau review
 # analysis_cache TIDAK dihapus; Gemini hanya dipanggil bila cache belum hangat.
 demo-reset: env ## hapus semua toko demo lalu panaskan cache
 	docker compose restart mock
-	docker compose exec -T postgres psql -U returjaga returjaga < scripts/demo-reset.sql
+	docker compose exec -T postgres psql -U clockwork clockwork < scripts/demo-reset.sql
 	$(MAKE) demo-warm

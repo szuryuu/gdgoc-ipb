@@ -9,7 +9,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib" // mendaftarkan driver "pgx" untuk goose
 	"github.com/pressly/goose/v3"
 
-	"returjaga/db"
+	"clockwork/db"
 )
 
 // Migrate menjalankan migrasi yang tertanam di db/migrations sampai versi terbaru.

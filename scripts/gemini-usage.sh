@@ -10,7 +10,7 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-row=$(docker compose exec -T postgres psql -U returjaga -d returjaga -t -A -F'|' -c \
+row=$(docker compose exec -T postgres psql -U clockwork -d clockwork -t -A -F'|' -c \
   "SELECT COALESCE(COUNT(*),0), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM model_calls WHERE at >= date_trunc('day', now());")
 calls=$(printf '%s' "$row" | cut -d'|' -f1)
 in=$(printf '%s' "$row" | cut -d'|' -f2)

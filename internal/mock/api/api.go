@@ -5,6 +5,8 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,20 +21,22 @@ import (
 	"strings"
 	"time"
 
-	"returjaga/internal/mock/sign"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/platform"
+	"clockwork/internal/mock/sign"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/platform"
 )
 
 type Config struct {
-	PartnerID  string
-	PartnerKey string
-	Now        func() time.Time // default time.Now
-	Store      *state.Store     // nil = marketplace kosong; dipakai bila Registry nil (tes)
-	Registry   *state.Registry  // per-toko; diutamakan atas Store; ambil shopID dari query
-	Media      fs.FS            // berisi <nama>.svg, disajikan di /media/; nil = tidak disajikan
-	MediaDir   string           // akar media lokal bersama app untuk unggahan demo mock
-	DemoMode   bool             // mengaktifkan endpoint pendaftaran retur demo bertanda tangan
+	PartnerID            string
+	PartnerKey           string
+	Now                  func() time.Time // default time.Now
+	Store                *state.Store     // nil = marketplace kosong; dipakai bila Registry nil (tes)
+	Registry             *state.Registry  // per-toko; diutamakan atas Store; ambil shopID dari query
+	Media                fs.FS            // berisi <nama>.svg, disajikan di /media/; nil = tidak disajikan
+	MediaDir             string           // akar media lokal bersama app untuk unggahan demo mock
+	DemoMode             bool             // mengaktifkan endpoint pendaftaran retur demo bertanda tangan
+	AppInternalURL       string
+	InternalIngressToken string
 }
 
 // storeFor mengembalikan store untuk shopID. Bila Registry ada, delegasi ke sana;
@@ -50,6 +54,48 @@ func (c Config) confirm(shopID, returnSN, idempotencyKey string) (bool, error) {
 		return c.Registry.Confirm(shopID, returnSN, idempotencyKey)
 	}
 	return c.Store.Confirm(returnSN, idempotencyKey)
+}
+
+// askBuyer mencatat pertanyaan G4: pakai Registry (dengan persistensi) atau Store global.
+func (c Config) askBuyer(shopID, returnSN, question, idempotencyKey string) (bool, error) {
+	if c.Registry != nil {
+		return c.Registry.AskBuyer(shopID, returnSN, question, idempotencyKey)
+	}
+	return c.Store.AskBuyer(returnSN, question, idempotencyKey)
+}
+
+func (c Config) sendBuyerReply(shopID, returnSN, idempotencyKey string) {
+	if c.AppInternalURL == "" || c.InternalIngressToken == "" || shopID == "" {
+		return
+	}
+	go func() {
+		time.Sleep(time.Second)
+		payload, _ := json.Marshal(map[string]string{
+			"shop_id": shopID, "return_sn": returnSN,
+			"body":   "Kerusakan ada di sudut kiri bawah dan terlihat setelah paket dibuka.",
+			"source": "mock", "external_id": "mock-reply-" + idempotencyKey,
+			"at": c.now().UTC().Format(time.RFC3339),
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.AppInternalURL, "/")+"/internal/buyer-reply", bytes.NewReader(payload))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+c.InternalIngressToken)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+}
+
+func (c Config) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
 }
 
 // offer mencatat tawaran: pakai Registry (dengan persistensi) atau Store global.
@@ -74,6 +120,13 @@ func (c Config) uploadProof(shopID, returnSN, idempotencyKey string, files []sta
 		return c.Registry.UploadProof(shopID, returnSN, idempotencyKey, files)
 	}
 	return c.Store.UploadProof(returnSN, idempotencyKey, files)
+}
+
+func (c Config) registerDemo(shopID string, ret state.Return, order state.Order, evidence []state.Evidence) error {
+	if c.Registry != nil {
+		return c.Registry.RegisterDemo(shopID, ret, order, evidence)
+	}
+	return c.Store.RegisterDemo(ret, order, evidence)
 }
 
 // setDisputeResult menetapkan hasil banding: pakai Registry (dengan persistensi) atau Store global.
@@ -196,6 +249,26 @@ func New(c Config) http.Handler {
 		ok(w, map[string]any{"order_list": orders})
 	}))
 
+	mux.Handle("GET /api/v2/order/get_order_list", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		q2 := r.URL.Query()
+		page, size := 0, 100
+		var err error
+		if v := q2.Get("page_no"); v != "" {
+			if page, err = strconv.Atoi(v); err != nil || page < 0 {
+				fail(w, http.StatusBadRequest, "error_param", "page_no harus bilangan bulat >= 0")
+				return
+			}
+		}
+		if v := q2.Get("page_size"); v != "" {
+			if size, err = strconv.Atoi(v); err != nil || size < 1 || size > 100 {
+				fail(w, http.StatusBadRequest, "error_param", "page_size harus 1 sampai 100")
+				return
+			}
+		}
+		list, more := c.storeFor(q2.Get("shop_id")).Orders(page, size)
+		ok(w, map[string]any{"more": more, "order_list": list})
+	}))
+
 	// Detail retur: sama dengan entri daftar, ditambah daftar bukti foto/video pembeli.
 	mux.Handle("GET /api/v2/returns/get_return_detail", signed(c, func(w http.ResponseWriter, r *http.Request) {
 		q3 := r.URL.Query()
@@ -230,7 +303,7 @@ func New(c Config) http.Handler {
 			fail(w, http.StatusBadRequest, "error_param", "return_sn dan name wajib ada")
 			return
 		}
-		if !c.storeFor(shopID).HasEvidence(sn, name) {
+		if !safeEvidencePathPart(sn) || !safeEvidenceName(name) || !c.storeFor(shopID).HasEvidence(sn, name) {
 			fail(w, http.StatusNotFound, "error_not_found", "berkas bukti tidak ada")
 			return
 		}
@@ -245,6 +318,14 @@ func New(c Config) http.Handler {
 		}
 		if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
 			w.Header().Set("Content-Type", ct)
+		}
+		if rs, ok := f.(io.ReadSeeker); ok {
+			modTime := time.Time{}
+			if info, statErr := f.Stat(); statErr == nil {
+				modTime = info.ModTime()
+			}
+			http.ServeContent(w, r, name, modTime, rs)
+			return
 		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.Copy(w, f)
@@ -309,6 +390,42 @@ func New(c Config) http.Handler {
 		if errors.Is(err, state.ErrAlreadyDone) {
 			fail(w, http.StatusConflict, "already_done", "retur sudah diproses dengan aksi berbeda")
 			return
+		}
+		ok(w, map[string]string{"result": "SUCCESS"})
+	}))
+
+	// Tanya pembeli satu ronde: menunggu balasan tanpa mengubah keputusan marketplace.
+	mux.Handle("POST /api/v2/returns/ask", signed(c, func(w http.ResponseWriter, r *http.Request) {
+		shopID := r.URL.Query().Get("shop_id")
+		var body struct {
+			ShopID         string `json:"shop_id"`
+			ReturnSN       string `json:"return_sn"`
+			Question       string `json:"question"`
+			IdempotencyKey string `json:"idempotency_key"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ReturnSN == "" || body.Question == "" || body.IdempotencyKey == "" {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn, question, dan idempotency_key wajib ada")
+			return
+		}
+		if len([]rune(body.Question)) > 500 {
+			fail(w, http.StatusBadRequest, "error_param", "question maksimal 500 karakter")
+			return
+		}
+		if _, found := c.storeFor(shopID).Detail(body.ReturnSN); !found {
+			fail(w, http.StatusBadRequest, "error_param", "return_sn tidak dikenal")
+			return
+		}
+		created, err := c.askBuyer(shopID, body.ReturnSN, body.Question, body.IdempotencyKey)
+		if errors.Is(err, state.ErrAlreadyDone) {
+			fail(w, http.StatusConflict, "already_done", "pertanyaan pembeli sudah dikirim")
+			return
+		}
+		if err != nil {
+			fail(w, http.StatusInternalServerError, "error_server", "pertanyaan tidak bisa dicatat")
+			return
+		}
+		if created {
+			c.sendBuyerReply(body.ShopID, body.ReturnSN, body.IdempotencyKey)
 		}
 		ok(w, map[string]string{"result": "SUCCESS"})
 	}))

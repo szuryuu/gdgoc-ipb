@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
+	"clockwork/internal/app/store"
+	"clockwork/internal/testdb"
 )
 
 func TestInsertVideoModelCall(t *testing.T) {

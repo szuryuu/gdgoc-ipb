@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"returjaga/internal/app/auth"
+	"clockwork/internal/app/auth"
 )
 
 func cidr(s string) *net.IPNet {

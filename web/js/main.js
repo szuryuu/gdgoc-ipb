@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { $, $$, I, timeLeft, modal, toast, closeModal, loadError, stateBlock } from './ui.js';
+import { $, $$, timeLeft, modal, toast, closeModal, loadError, stateBlock } from './ui.js';
 import { store, setSession, setCaps, subscribe } from './store.js';
 import { mountHeader, updateHeader } from './header.js';
 import * as queueView from './views/queue.js';
@@ -11,9 +11,12 @@ import * as loginView from './views/login.js';
 import * as connectView from './views/connect.js';
 import * as telegramView from './views/telegram.js';
 import * as notFoundView from './views/notfound.js';
-import * as conditionsView from './views/conditions.js';
+import * as pricingView from './views/pricing.js';
 import { PRODUCT_NAME } from './brand.js';
 import { autoStartIfNeeded } from './onboarding.js';
+
+// Daftar kondisi uji hanya ada di mode fixture; produksi tidak mengunduhnya.
+const conditionsView = api.mode === 'fixture' ? await import('./views/conditions.js') : null;
 
 // layout: app = header + footer, focus = tanpa header (onboarding), auth = halaman masuk
 // capability: nama fitur di store.caps; kalau false, tampilkan halaman "Segera hadir".
@@ -24,6 +27,7 @@ const ROUTES = [
   { re: /^\/uji-kasus$/, view: testCaseView, layout: 'app', title: 'Buat kasus uji', capability: 'test_cases' },
   { re: /^\/riwayat$/, view: historyView, layout: 'app', title: 'Riwayat keputusan', capability: 'history' },
   { re: /^\/masuk$/, view: loginView, layout: 'auth', title: 'Masuk', public: true },
+  { re: /^\/harga$/, view: pricingView, layout: 'app', title: 'Harga', public: true },
   { re: /^\/hubungkan$/, view: connectView, layout: 'focus', title: 'Hubungkan toko', allowUnconnected: true },
   { re: /^\/telegram$/, view: telegramView, layout: 'focus', title: 'Notifikasi Telegram', capability: 'telegram' },
   { re: /^\/kondisi$/, view: conditionsView, layout: 'app', title: 'Daftar kondisi antarmuka', public: true, fixtureOnly: true }
@@ -35,14 +39,19 @@ let sessionError = null;
 let sessionModalOpen = false;
 
 export function parseHash(hash = location.hash) {
-  let h = (hash || '').replace(/^#/, '');
-  // alamat lama dari prototipe: #antrean, #kasus-r-01, #unggah
+  const source = hash || (location.pathname !== '/' ? location.pathname + location.search : '');
+  let h = source.replace(/^#/, '');
+  // alamat hash lama: #antrean, #kasus-r-01, #unggah
   if (h && !h.startsWith('/')) {
     const m = h.match(/^kasus-(.+)$/i);
     h = m ? `/kasus/${m[1].toUpperCase()}` : `/${h}`;
   }
   const [path, qs = ''] = h.split('?');
   return { path: path || '', query: Object.fromEntries(new URLSearchParams(qs)) };
+}
+
+function currentNavPath() {
+  return !location.hash && location.pathname !== '/' ? '' : parseHash().path;
 }
 
 export const go = (path, replace = false) => {
@@ -99,12 +108,15 @@ export async function route() {
   const seq = ++renderSeq;
   const appDiv = $('#app');
   if (cleanup) { try { cleanup(); } catch (e) { /* abaikan */ } cleanup = null; }
+  appDiv.classList.remove('not-found-host');
   closeModal();
 
   const { path, query } = parseHash();
   if (!path || path === '/') return go('/antrean', true);
 
-  let r = ROUTES.find(x => x.re.test(path));
+  // Client routes live in the hash; a direct server path is the not-found address even if it resembles a client route.
+  const directPath = !location.hash && location.pathname !== '/';
+  let r = directPath ? null : ROUTES.find(x => x.re.test(path));
   if (r && r.fixtureOnly && api.mode !== 'fixture') r = null;
   const params = r ? (path.match(r.re) || []).slice(1) : [];
 
@@ -136,9 +148,10 @@ export async function route() {
   }
 
   const view = r ? r.view : notFoundView;
+  appDiv.classList.toggle('not-found-host', !r);
   setLayout(r ? r.layout : (store.session ? 'app' : 'focus'));
   document.title = `${r ? r.title : 'Halaman tidak ditemukan'} · ${PRODUCT_NAME}`;
-  updateHeader(path);
+  updateHeader(r ? path : '');
 
   const ctx = {
     path, query, params, api, store, go, handleError, netOk: () => showNet(false),
@@ -179,12 +192,12 @@ function tick() {
     el.classList.remove('lv-kritis', 'lv-dekat', 'lv-normal');
     el.classList.add('lv-' + t.level);
   });
-  updateHeader(parseHash().path);
+  updateHeader(currentNavPath());
 }
 
 async function boot() {
   mountHeader();
-  subscribe(() => updateHeader(parseHash().path));
+  subscribe(() => updateHeader(currentNavPath()));
   // Pemisah header muncul hanya saat halaman sudah digulir (sentinel, tanpa listener scroll).
   const tw = $('#topwatch');
   if (tw && 'IntersectionObserver' in window) {
@@ -207,11 +220,12 @@ async function boot() {
 
   await Promise.all([loadSession(), loadCaps()]);
   addEventListener('hashchange', route);
+  addEventListener('popstate', route);
   await route();
   setInterval(tick, 30000);
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && api.mode !== 'fixture') {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* pemasangan tetap opsional */ });
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* pemasangan tetap opsional */ });
   }
 }
 

@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"returjaga/internal/app/marketplace"
+	"clockwork/internal/app/marketplace"
 )
 
 func TestWriteDemoDisputeResultClientErrorPreservesMarketplace4xx(t *testing.T) {

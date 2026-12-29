@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/marketplace"
+	"clockwork/internal/app/marketplace"
 )
 
 func TestSignedURL(t *testing.T) {
@@ -29,6 +29,19 @@ func TestSignedURL(t *testing.T) {
 	q2, _ := url.Parse(marketplace.SignedURL("http://x", "/p", marketplace.Credentials{PartnerID: "10", PartnerKey: "k"}, now, nil))
 	if q2.Query().Has("shop_id") || q2.Query().Has("access_token") || q2.Query().Get("sign") != marketplace.Sign("k", "10", "/p", "1800000000", "", "") {
 		t.Fatalf("URL tanpa shop salah: %s", q2)
+	}
+}
+
+func TestGetFileRangePreserves416Headers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Range", "bytes */12")
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+	}))
+	defer srv.Close()
+	_, err := marketplace.NewClient(srv.URL, marketplace.Credentials{}).GetFileRange(context.Background(), "/media", nil, "bytes=99-100")
+	var me *marketplace.Error
+	if !errors.As(err, &me) || me.Status != http.StatusRequestedRangeNotSatisfiable || me.Header.Get("Content-Range") != "bytes */12" {
+		t.Fatalf("err = %#v, want 416 with Content-Range", err)
 	}
 }
 

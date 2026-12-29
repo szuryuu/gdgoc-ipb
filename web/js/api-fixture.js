@@ -5,9 +5,24 @@ import { makeFixtures, STANDARD_STEPS } from './fixtures.js';
 import { PRODUCT_NAME } from './brand.js';
 import { analysisSteps, remainingPlan, decisionStep, writeSteps, GATE_OF } from './fixtures-trace.js';
 import { OPTION_NAME } from './plain.js';
+import { rp } from './ui.js';
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
-const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+const PRICING_PLANS = [
+  { id: 'gratis', name: 'Gratis', price: 0, checks_per_month: 10, stores: 1, history_days: 30, features: [
+    { label: '1 toko' }, { label: 'Cek foto dan video bukti, lengkap dengan detiknya' },
+    { label: 'Tiga pilihan dengan rugi dalam rupiah' }, { label: 'Tidak ada yang dikirim sebelum kamu setuju' },
+    { label: 'Riwayat keputusan 30 hari' }
+  ] },
+  { id: 'toko', name: 'Toko', price: 49000, checks_per_month: 50, stores: 1, history_months: 12, features: [
+    { label: 'Semua yang ada di Gratis' }, { label: 'Paket bukti PDF untuk banding' },
+    { label: 'Riwayat keputusan 12 bulan' }, { label: 'Pengingat tenggat lewat Telegram', capability: 'telegram' }
+  ] },
+  { id: 'tumbuh', name: 'Tumbuh', price: 149000, checks_per_month: 250, stores: 3, history_months: 12, features: [
+    { label: 'Semua yang ada di Toko' }, { label: 'Sampai 3 toko', capability: 'multi_store' },
+    { label: 'Rekam video packing dari HP', capability: 'mobile_recording' }
+  ] }
+];
 
 // Kondisi uji. Yang sekali-pakai otomatis mati setelah terpicu, supaya tombol "Coba lagi" bisa berhasil.
 export const FLAGS = {
@@ -20,18 +35,24 @@ export const FLAGS = {
   'beres': 'Semua retur sudah dijawab (tidak ada yang menunggu keputusan atau sedang dicek)',
   'dicek': 'Tidak ada retur yang menunggu keputusan, sebagian masih dicek',
   'tenang': 'Tidak ada retur yang mendesak (badge lonceng biru, tenggat semua > 2 jam)',
+  'cek-belum': 'Pemeriksaan belum dimulai (panel lakban abu-abu)',
+  'cek-tertunda': 'Pemeriksaan tertunda (dicoba lagi otomatis)',
   'cek-gagal': 'Pemeriksaan kasus gagal di tengah jalan',
   'kirim-gagal': 'Aksi berikutnya ditolak marketplace (sekali)',
   'kedaluwarsa': 'Persetujuan berikutnya kedaluwarsa (sekali)',
   'berubah': 'Kasus berubah sebelum persetujuan dikirim (sekali)',
   'unggah-gagal': 'Unggahan berikutnya terputus di 60% (sekali)',
   'login-gagal': 'Masuk gagal (Google dan toko contoh)',
+  'login-dibatasi': 'Toko contoh ditolak: batas pembuatan per jam untuk jaringan ini tercapai',
   'toko-ditolak': 'Izin toko ditolak di halaman marketplace',
   'telegram-kedaluwarsa': 'Kode Telegram kedaluwarsa setelah 8 detik',
+  'kuota-habis': 'Pemeriksaan bulan ini sudah habis',
+  'demo-upload-limit': 'Batas unggah demo hari ini sudah tercapai (kasus uji dan video packing)',
   'riwayat-kosong': 'Riwayat keputusan masih kosong',
   'belum-terhubung': 'Akun sudah masuk, tapi toko belum terhubung',
   'belum-tersedia': 'Server menjawab 501: rute kasus, persetujuan, dan riwayat belum dibuat'
 };
+const DEMO_UPLOAD_LIMIT = 'Toko contoh ini sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam 5 jam 12 menit (sekitar pukul 00.00 WIB). Kasus contoh di toko ini tetap bisa dibuka.';
 const ONE_SHOT = new Set(['kirim-gagal', 'kedaluwarsa', 'berubah', 'unggah-gagal']);
 
 let db = makeFixtures();
@@ -105,13 +126,22 @@ function traceSent(ap, c) {
   else if (ap.option === 'dispute') w('Menunggu keputusan banding', 'running', 'Perkiraan keputusan keluar dalam 5–7 hari kerja.');
   else w('Retur selesai di marketplace', 'done', ap.option === 'accept' ? `Dana ${rp(c.item.price)} dikembalikan penuh ke pembeli.` : `${rp(ap.amount)} dikirim ke pembeli. Kasus selesai.`);
 }
+function fixtureState(c) {
+  if (c.id !== 'R-02') return c;
+  if (on('cek-belum')) return { ...c, status: 'not_checked', check_state: null, check_step: null, check_error: null, check_retry_at: null };
+  if (on('cek-tertunda')) return { ...c, status: 'checking', check_state: 'waiting_model', check_step: 'matching', check_error: 'Pemeriksaan tertunda.', check_retry_at: new Date(Date.now() + 15 * 60000).toISOString() };
+  return c;
+}
 function summary(c) {
-  const { id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome } = c;
-  return clone({ id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome });
+  const view = fixtureState(c);
+  const { id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome } = view;
+  return clone({ id, return_sn, order_sn, title, reason, item, thumb, status, deadline_at, suggestion, outcome,
+    quota_blocked: on('kuota-habis') && c.id === 'R-02' });
 }
 function detail(c) {
-  const d = clone(c);
+  const d = clone(fixtureState(c));
   delete d._after;
+  if (on('kuota-habis') && c.id === 'R-02') d.quota_blocked = true;
   return d;
 }
 // payload_hash = SHA-256 penuh (64 hex), seperti docs/API.md. WebCrypto hanya ada di konteks aman
@@ -205,7 +235,8 @@ export const fixtureApi = {
   mode: 'fixture',
 
   // Di mode fixture semua fitur aktif, kecuali google_login (OAuth Google belum ada; sama dengan backend http).
-  capabilities: async () => ({ google_login: false, connect: true, telegram: true, approvals: true, history: true, upload: true, test_cases: false }),
+  capabilities: async () => ({ google_login: false, connect: true, telegram: true, approvals: true, history: true, upload: true, test_cases: true, multi_store: false, mobile_recording: false }),
+  plans: async () => { const used = on('kuota-habis') ? 10 : 0; return { plans: clone(PRICING_PLANS), capabilities: { google_login: false, connect: true, telegram: false, approvals: true, history: true, upload: true, test_cases: true, multi_store: false, mobile_recording: false }, current: { id: 'gratis', used, limit: 10, remaining: 10 - used, month: new Date().toISOString().slice(0, 10) } }; },
 
   async session() {
     await latency();
@@ -216,6 +247,7 @@ export const fixtureApi = {
   async demoLogin() {
     await guard({ auth: false });
     if (on('login-gagal')) throw new ApiError('server_error', 'Toko contoh belum bisa dibuka.', { status: 500, retryable: true });
+    if (on('login-dibatasi')) throw new ApiError('rate_limited', 'Terlalu banyak toko contoh dibuka dari jaringan ini (maksimal 30 per jam). Coba lagi dalam 23 menit (sekitar pukul 15.00 WIB).', { status: 429 });
     loggedIn = true; flags.delete('belum-masuk'); flags.delete('sesi-habis'); emitDev();
     db.session.shop.demo = true; db.session.shop.connected = true;
     return sessionObj();
@@ -254,18 +286,61 @@ export const fixtureApi = {
       ? { ...c, deadline_at: new Date(Date.now() + 3 * 3600e3).toISOString() } : c);
     return list.map(summary);
   },
+  async listOrders(q = '', limit = 20) {
+    await guard({ load: true });
+    const needle = String(q).trim().toLowerCase();
+    let list = db.cases.map((c, i) => ({
+      order_sn: c.order_sn,
+      item_name: c.item.name,
+      ship_time: new Date(Date.now() - (i + 1) * 3600e3).toISOString(),
+      has_packing: !!c.evidence.seller,
+      case_id: c.status === 'done' ? null : c.id,
+      decision_sent: c.status === 'done'
+    }));
+    if (needle) list = list.filter(o => o.order_sn.toLowerCase().includes(needle) || o.item_name.toLowerCase().includes(needle));
+    list.sort((a, b) => Number(a.has_packing) - Number(b.has_packing) || Date.parse(b.ship_time) - Date.parse(a.ship_time));
+    return list.slice(0, limit);
+  },
   async getCase(id) {
     await guard({ load: true });
     const c = findCase(id);
     if (!c || on('kosong')) throw new ApiError('not_found', `Kasus ${id} tidak ditemukan.`, { status: 404 });
     return detail(c);
   },
+  async askBuyer(id, question) {
+    await guard();
+    const c = findCase(id);
+    if (!c) throw new ApiError('not_found', 'Kasus tidak ditemukan.', { status: 404 });
+    const text = String(question ?? '').trim();
+    if (!text) throw new ApiError('invalid_argument', 'Pertanyaan wajib diisi.', { status: 400 });
+    if ([...text].length > 500) throw new ApiError('invalid_argument', 'Pertanyaan maksimal 500 karakter.', { status: 400 });
+    if (c.status !== 'needs_decision' || c.buyer_reply_status !== 'none' || !c.ask)
+      throw new ApiError('buyer_question_unavailable', 'Pertanyaan pembeli tidak tersedia pada tahap ini.', { status: 409 });
+    c.buyer_thread.push({ direction: 'to_buyer', body: text, at: nowIso() });
+    c.buyer_reply_status = 'waiting';
+    c.status = 'awaiting_buyer';
+    c.ask = null;
+    c.revision += 1;
+    return detail(c);
+  },
+  async createTestCase() {
+    await guard();
+    if (on('demo-upload-limit')) throw new ApiError('demo_upload_limit', DEMO_UPLOAD_LIMIT, { status: 429 });
+    return { case_id: 'R-02' };
+  },
+
   async recheck(id) {
     await guard();
     const c = findCase(id);
     if (!c) throw new ApiError('not_found', 'Kasus tidak ditemukan.', { status: 404 });
+    flags.delete('cek-belum');
+    flags.delete('cek-tertunda');
     c.status = 'checking';
+    c.check_state = 'running';
+    c.check_step = 'received';
+    c.check_started_at = nowIso();
     delete c.check_error;
+    delete c.check_retry_at;
     c.steps = STANDARD_STEPS.map(([label, tool]) => ({ label, tool, status: 'queued', ms: null }));
     db.trace[c.id] = analysisSteps(c, Date.now(), -60000, 'running');
     return null;
@@ -275,13 +350,19 @@ export const fixtureApi = {
     await guard({ load: true });
     const c = findCase(id);
     if (!c || on('kosong')) throw new ApiError('not_found', `Kasus ${id} tidak ditemukan.`, { status: 404 });
-    return { case_id: c.id, steps: clone(trace(c)) };
+    const out = clone(trace(c));
+    if (on('cek-belum') && c.id === 'R-02') return { case_id: c.id, steps: [] };
+    if (on('cek-tertunda') && c.id === 'R-02') {
+      const active = out.find(s => s.status === 'running');
+      if (active) Object.assign(active, { status: 'queued', started_at: null, finished_at: null });
+    }
+    return { case_id: c.id, steps: out };
   },
 
   watchCase(id, cb) {
     const c = findCase(id);
     const timers = [];
-    if (!c || c.status !== 'checking') return () => {};
+    if (!c || c.status !== 'checking' || on('cek-tertunda')) return () => {};
     const plan = remainingPlan(c);
     const emit = st => cb.trace && cb.trace(clone(st));
     const upsert = (p, patch) => {
@@ -412,6 +493,7 @@ export const fixtureApi = {
 
   upload({ order_sn }, onProgress) {
     return new Promise((resolve, reject) => {
+      if (on('demo-upload-limit')) return reject(new ApiError('demo_upload_limit', DEMO_UPLOAD_LIMIT, { status: 429 }));
       let p = 0;
       const failing = consume('unggah-gagal');
       const offline = on('offline');
@@ -436,6 +518,18 @@ export const fixtureApi = {
     FLAGS,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     set(flag, value) { value ? flags.add(flag) : flags.delete(flag); emitDev(); },
+    buyerReply(id, body, options = null) {
+      const c = findCase(id);
+      if (!c || c.status !== 'awaiting_buyer' || c.buyer_reply_status !== 'waiting') return false;
+      if (Array.isArray(options)) c.options = clone(options);
+      const at = nowIso();
+      c.buyer_thread.push({ direction: 'from_buyer', body: String(body || '').trim(), at });
+      c.buyer_reply_status = 'answered';
+      c.status = 'needs_decision';
+      c.revision += 1;
+      ensureWaiting(c);
+      return true;
+    },
     buyerCounter(id) {
       const c = findCase(id);
       if (!c || !c.offer) return false;

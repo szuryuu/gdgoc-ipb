@@ -38,9 +38,15 @@ func (q *Queries) InsertAuditEntry(ctx context.Context, arg InsertAuditEntryPara
 
 // ListAuditEntries mengembalikan semua entri audit toko, terbaru duluan.
 func (q *Queries) ListAuditEntries(ctx context.Context, shopID string) ([]AuditEntry, error) {
+	return q.ListAuditEntriesSince(ctx, shopID, time.Time{})
+}
+
+// ListAuditEntriesSince menerapkan masa simpan riwayat paket tanpa menghapus audit dari database.
+func (q *Queries) ListAuditEntriesSince(ctx context.Context, shopID string, since time.Time) ([]AuditEntry, error) {
 	const sql = `SELECT id, shop_id, at, case_id, item, action, endpoints, amount, approved_by, result, payload_hash, approval_id
-		FROM audit_entries WHERE shop_id = $1 ORDER BY at DESC`
-	rows, err := q.db.Query(ctx, sql, shopID)
+		FROM audit_entries WHERE shop_id = $1 AND ($2::timestamptz = '0001-01-01'::timestamptz OR at >= $2)
+		ORDER BY at DESC`
+	rows, err := q.db.Query(ctx, sql, shopID, since)
 	if err != nil {
 		return nil, err
 	}

@@ -32,6 +32,7 @@ export const httpApi = {
   mode: 'http',
 
   capabilities: () => req('GET', '/api/capabilities'),
+  plans: () => req('GET', '/api/plans'),
   session: () => req('GET', '/api/session'),
   demoLogin: () => req('POST', '/api/session/demo'),
   googleLoginUrl: () => '/auth/google/start',
@@ -44,7 +45,13 @@ export const httpApi = {
   telegramStatus: () => req('GET', '/api/telegram/status'),
 
   listCases: () => req('GET', '/api/cases').then(d => d.cases),
+  listOrders: (q = '', limit = 20) => {
+    const p = new URLSearchParams({ limit: String(limit) });
+    if (q) p.set('q', q);
+    return req('GET', `/api/orders?${p}`).then(d => d.orders);
+  },
   getCase: id => req('GET', `/api/cases/${encodeURIComponent(id)}`),
+  askBuyer: (id, question) => req('POST', `/api/cases/${encodeURIComponent(id)}/ask`, { question }),
   recheck: id => req('POST', `/api/cases/${encodeURIComponent(id)}/recheck`),
 
   // DRAF (docs/API.md "DRAF: trace kasus"). Selama server menjawab 501, linimasa diisi dari data kasus dan Riwayat keputusan
@@ -68,7 +75,11 @@ export const httpApi = {
     es.addEventListener('trace', parse(on.trace || (() => {})));      // DRAF: satu catatan trace per kejadian
     es.addEventListener('done', parse(d => { es.close(); (on.done || (() => {}))(d); }));
     es.addEventListener('failed', parse(d => { es.close(); (on.failed || (() => {}))(d); }));
-    es.onerror = () => { if (es.readyState === EventSource.CLOSED && on.error) on.error(); };
+    es.onopen = () => { if (on.open) on.open(); };
+    es.onerror = () => {
+      if (on.drop) on.drop();   // putus sementara: browser menyambung ulang sendiri, onopen menyusul
+      if (es.readyState === EventSource.CLOSED && on.error) on.error();
+    };
     return () => es.close();
   },
 

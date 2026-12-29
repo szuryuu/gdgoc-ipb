@@ -64,7 +64,7 @@ export async function render(ctx, app) {
         if (st.connected) {
           clearInterval(poll); clearInterval(ttl);
           setSession(await ctx.api.session());
-          app.innerHTML = frame(connectedCard());
+          if (ctx.isCurrent()) app.innerHTML = frame(connectedCard());   // jangan menimpa halaman lain kalau sudah pindah
           toast('Telegram terhubung.');
         }
       } catch (e) { if (ctx.handleError(e)) { clearInterval(poll); clearInterval(ttl); } }

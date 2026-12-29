@@ -14,7 +14,7 @@ import (
 )
 
 const getCase = `-- name: GetCase :one
-SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence FROM cases WHERE shop_id = $1 AND id = $2
+SELECT shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price, thumb_url, status, marketplace_status, deadline_at, suggestion, outcome, revision, buyer_masked, analysis, history, offer, appeal, check_error, created_at, synced_at, evidence, quota_blocked, quota_blocked_month, demo_upload_day, demo_upload_reserved, demo_upload_gemini_started, marketplace_update_time, buyer_thread, buyer_reply_status, pending_question, buyer_question_sent_at FROM cases WHERE shop_id = $1 AND id = $2
 `
 
 type GetCaseParams struct {
@@ -52,6 +52,16 @@ func (q *Queries) GetCase(ctx context.Context, arg GetCaseParams) (Case, error) 
 		&i.CreatedAt,
 		&i.SyncedAt,
 		&i.Evidence,
+		&i.QuotaBlocked,
+		&i.QuotaBlockedMonth,
+		&i.DemoUploadDay,
+		&i.DemoUploadReserved,
+		&i.DemoUploadGeminiStarted,
+		&i.MarketplaceUpdateTime,
+		&i.BuyerThread,
+		&i.BuyerReplyStatus,
+		&i.PendingQuestion,
+		&i.BuyerQuestionSentAt,
 	)
 	return i, err
 }
@@ -116,7 +126,7 @@ func (q *Queries) GetCaseThumbURL(ctx context.Context, arg GetCaseThumbURLParams
 }
 
 const getShop = `-- name: GetShop :one
-SELECT id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at FROM shops WHERE id = $1
+SELECT id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id FROM shops WHERE id = $1
 `
 
 func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
@@ -132,6 +142,7 @@ func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
 		&i.Demo,
 		&i.CaseSeq,
 		&i.CreatedAt,
+		&i.PlanID,
 	)
 	return i, err
 }
@@ -139,34 +150,35 @@ func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
 const insertCase = `-- name: InsertCase :exec
 INSERT INTO cases (shop_id, id, seq, return_sn, order_sn, title, reason, reason_code, item_name, item_price,
                    thumb_url, status, marketplace_status, deadline_at, outcome, buyer_masked, history, evidence,
-                   created_at, synced_at)
+                   created_at, synced_at, marketplace_update_time)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11,
         $12, $13, $14, $15::jsonb,
-        $16, $17, $18, $19, $20)
+        $16, $17, $18, $19, $20, $21)
 `
 
 type InsertCaseParams struct {
-	ShopID            string
-	ID                string
-	Seq               int32
-	ReturnSn          string
-	OrderSn           string
-	Title             string
-	Reason            string
-	ReasonCode        string
-	ItemName          string
-	ItemPrice         int64
-	ThumbUrl          pgtype.Text
-	Status            string
-	MarketplaceStatus string
-	DeadlineAt        *time.Time
-	Outcome           json.RawMessage
-	BuyerMasked       string
-	History           json.RawMessage
-	Evidence          json.RawMessage
-	CreatedAt         time.Time
-	SyncedAt          time.Time
+	ShopID                string
+	ID                    string
+	Seq                   int32
+	ReturnSn              string
+	OrderSn               string
+	Title                 string
+	Reason                string
+	ReasonCode            string
+	ItemName              string
+	ItemPrice             int64
+	ThumbUrl              pgtype.Text
+	Status                string
+	MarketplaceStatus     string
+	DeadlineAt            *time.Time
+	Outcome               json.RawMessage
+	BuyerMasked           string
+	History               json.RawMessage
+	Evidence              json.RawMessage
+	CreatedAt             time.Time
+	SyncedAt              time.Time
+	MarketplaceUpdateTime int64
 }
 
 func (q *Queries) InsertCase(ctx context.Context, arg InsertCaseParams) error {
@@ -191,30 +203,76 @@ func (q *Queries) InsertCase(ctx context.Context, arg InsertCaseParams) error {
 		arg.Evidence,
 		arg.CreatedAt,
 		arg.SyncedAt,
+		arg.MarketplaceUpdateTime,
 	)
 	return err
 }
 
+const listCaseSyncState = `-- name: ListCaseSyncState :many
+SELECT return_sn, marketplace_status, marketplace_update_time FROM cases WHERE shop_id = $1
+`
+
+type ListCaseSyncStateRow struct {
+	ReturnSn              string
+	MarketplaceStatus     string
+	MarketplaceUpdateTime int64
+}
+
+// Status marketplace terakhir yang tersinkron per retur; sinkron melewati detail retur yang tidak berubah.
+func (q *Queries) ListCaseSyncState(ctx context.Context, shopID string) ([]ListCaseSyncStateRow, error) {
+	rows, err := q.db.Query(ctx, listCaseSyncState, shopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCaseSyncStateRow
+	for rows.Next() {
+		var i ListCaseSyncStateRow
+		if err := rows.Scan(&i.ReturnSn, &i.MarketplaceStatus, &i.MarketplaceUpdateTime); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCases = `-- name: ListCases :many
-SELECT id, return_sn, order_sn, title, reason, item_name, item_price, thumb_url, status, deadline_at, suggestion, outcome
-FROM cases
-WHERE shop_id = $1
-ORDER BY seq
+SELECT c.id, c.return_sn, c.order_sn, c.title, c.reason, c.item_name, c.item_price, c.thumb_url, c.status, c.deadline_at,
+       (CASE WHEN c.status = 'needs_decision'
+                  AND jsonb_typeof(c.analysis) = 'object'
+                  AND c.analysis ? 'verdict' AND c.analysis ? 'options'
+                  AND COALESCE(c.analysis->'verdict'->>'confidence', '') <> 'low'
+             THEN c.suggestion ELSE NULL::jsonb END) AS suggestion,
+       c.outcome, c.quota_blocked, COALESCE(r.check_state, '') AS check_state, r.next_at AS check_retry_at,
+       COALESCE(ac.rules_version, '') AS rules_version, COALESCE(ac.prompt_version, '') AS prompt_version
+FROM cases c
+LEFT JOIN agent_runs r ON r.shop_id = c.shop_id AND r.case_id = c.id
+LEFT JOIN analysis_cache ac ON ac.content_hash = r.input_hash
+WHERE c.shop_id = $1
+ORDER BY c.seq
 `
 
 type ListCasesRow struct {
-	ID         string
-	ReturnSn   string
-	OrderSn    string
-	Title      string
-	Reason     string
-	ItemName   string
-	ItemPrice  int64
-	ThumbUrl   pgtype.Text
-	Status     string
-	DeadlineAt *time.Time
-	Suggestion json.RawMessage
-	Outcome    json.RawMessage
+	ID            string
+	ReturnSn      string
+	OrderSn       string
+	Title         string
+	Reason        string
+	ItemName      string
+	ItemPrice     int64
+	ThumbUrl      pgtype.Text
+	Status        string
+	DeadlineAt    *time.Time
+	Suggestion    json.RawMessage
+	Outcome       json.RawMessage
+	QuotaBlocked  bool
+	CheckState    string
+	CheckRetryAt  *time.Time
+	RulesVersion  string
+	PromptVersion string
 }
 
 func (q *Queries) ListCases(ctx context.Context, shopID string) ([]ListCasesRow, error) {
@@ -239,6 +297,11 @@ func (q *Queries) ListCases(ctx context.Context, shopID string) ([]ListCasesRow,
 			&i.DeadlineAt,
 			&i.Suggestion,
 			&i.Outcome,
+			&i.QuotaBlocked,
+			&i.CheckState,
+			&i.CheckRetryAt,
+			&i.RulesVersion,
+			&i.PromptVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -287,27 +350,29 @@ UPDATE cases SET
     status             = CASE WHEN $10 = 'REQUESTED' THEN status ELSE $11 END,
     outcome            = CASE WHEN $10 = 'REQUESTED' THEN outcome ELSE $12::jsonb END,
     evidence           = $13,
-    synced_at          = $14
-WHERE shop_id = $15 AND return_sn = $16
+    marketplace_update_time = $14,
+    synced_at          = $15
+WHERE shop_id = $16 AND return_sn = $17
 `
 
 type UpdateCaseFromSyncParams struct {
-	OrderSn           string
-	Title             string
-	Reason            string
-	ReasonCode        string
-	ItemName          string
-	ItemPrice         int64
-	ThumbUrl          pgtype.Text
-	BuyerMasked       string
-	DeadlineAt        *time.Time
-	MarketplaceStatus string
-	Status            string
-	Outcome           json.RawMessage
-	Evidence          json.RawMessage
-	SyncedAt          time.Time
-	ShopID            string
-	ReturnSn          string
+	OrderSn               string
+	Title                 string
+	Reason                string
+	ReasonCode            string
+	ItemName              string
+	ItemPrice             int64
+	ThumbUrl              pgtype.Text
+	BuyerMasked           string
+	DeadlineAt            *time.Time
+	MarketplaceStatus     string
+	Status                string
+	Outcome               json.RawMessage
+	Evidence              json.RawMessage
+	MarketplaceUpdateTime int64
+	SyncedAt              time.Time
+	ShopID                string
+	ReturnSn              string
 }
 
 // Status dari marketplace REQUESTED tidak menimpa status/outcome hasil pemeriksaan aplikasi.
@@ -326,6 +391,7 @@ func (q *Queries) UpdateCaseFromSync(ctx context.Context, arg UpdateCaseFromSync
 		arg.Status,
 		arg.Outcome,
 		arg.Evidence,
+		arg.MarketplaceUpdateTime,
 		arg.SyncedAt,
 		arg.ShopID,
 		arg.ReturnSn,

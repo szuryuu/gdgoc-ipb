@@ -34,9 +34,14 @@ func (h *Hub) Subscribe(key string) (<-chan Event, func()) {
 			chs := h.subs[key]
 			for i, c := range chs {
 				if c == ch {
-					h.subs[key] = append(chs[:i], chs[i+1:]...)
+					chs = append(chs[:i], chs[i+1:]...)
 					break
 				}
+			}
+			if len(chs) == 0 {
+				delete(h.subs, key) // kunci kasus selesai tidak menumpuk di map selama proses hidup
+			} else {
+				h.subs[key] = chs
 			}
 			h.mu.Unlock()
 			close(ch)

@@ -114,7 +114,7 @@ ON CONFLICT (id) DO UPDATE SET
     marketplace_shop_id = EXCLUDED.marketplace_shop_id,
     connected = EXCLUDED.connected,
     demo = EXCLUDED.demo
-RETURNING id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at
+RETURNING id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id
 `
 
 type UpsertShopParams struct {
@@ -148,6 +148,7 @@ func (q *Queries) UpsertShop(ctx context.Context, arg UpsertShopParams) (Shop, e
 		&i.Demo,
 		&i.CaseSeq,
 		&i.CreatedAt,
+		&i.PlanID,
 	)
 	return i, err
 }

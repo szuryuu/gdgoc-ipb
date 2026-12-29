@@ -29,10 +29,10 @@ export function timeLeft(iso, now = Date.now()) {
   return { short: `${m} m`, long: `${m} menit`, level };
 }
 
+export const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
 export function countdown(iso, now = Date.now()) {
-  const ms = Math.max(0, Date.parse(iso) - now);
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return mmss(Math.floor(Math.max(0, Date.parse(iso) - now) / 1000));
 }
 
 const ICONS = {
@@ -52,6 +52,7 @@ const ICONS = {
   refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
   wifiOff: '<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><path d="m2 2 20 20"/>',
   store: '<path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/>',
+  tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.828 8.828a2 2 0 0 0 2.828 0l7.172-7.172a2 2 0 0 0 0-2.828V4a2 2 0 0 0-2-2z"/><path d="M7 7h.01"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   send: '<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/>',
@@ -69,17 +70,25 @@ export const I = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" ari
 
 // Logo jam (wordmark), sama persis dengan web/icon.svg dan example/antrean-example.html.
 export const CLOCK = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1C1B18"/><circle cx="16" cy="16" r="9" fill="none" stroke="#FFFFFF" stroke-width="2.2"/><path d="M16 10v6l4 2.5" fill="none" stroke="#FBBC04" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const TAPE_TAGLINE = 'cek dulu, baru jawab retur';
+export const brandTape = (className, repeats = 5, animated = false) => {
+  const pair = `<span class="brand-tape__brand">${PRODUCT_NAME}</span><span class="brand-tape__line">${TAPE_TAGLINE}</span>`;
+  const text = animated ? pair.repeat(repeats) + pair.repeat(repeats) : pair.repeat(repeats);
+  return `<div class="brand-tape ${className}" aria-hidden="true"><div class="brand-tape__run">${text}</div></div>`;
+};
 export const brand = (href = '#/antrean') => `<a class="brand" href="${href}" aria-label="${PRODUCT_NAME}, ke antrean retur">${CLOCK}<b>${PRODUCT_NAME}</b></a>`;
 
 // Maskot dekoratif (web/assets/mascot/). name: "left" | "right"; size = lebar & tinggi tampil dalam px.
 export const mascot = (name, size, eager = false) =>
-  `<img class="mascot" src="assets/mascot/mascot-${name}.webp" srcset="assets/mascot/mascot-${name}-320.webp 320w, assets/mascot/mascot-${name}.webp 640w" sizes="${size}px" width="${size}" height="${size}" alt=""${eager ? '' : ' loading="lazy"'}>`;
+  `<img class="mascot" src="/assets/mascot/mascot-${name}.webp" srcset="/assets/mascot/mascot-${name}-320.webp 320w, /assets/mascot/mascot-${name}.webp 640w" sizes="${size}px" width="${size}" height="${size}" alt=""${eager ? '' : ' loading="lazy"'}>`;
 
 export const STATUS = {
+  not_checked: ['Belum dicek', 'b-yel'],
   checking: ['Sedang dicek', 'b-blue'],
   check_failed: ['Pemeriksaan gagal', 'b-red'],
   needs_decision: ['Perlu keputusanmu', 'b-yel'],
   waiting_buyer: ['Menunggu balasan pembeli', 'b-yel'],
+  awaiting_buyer: ['Menunggu balasan pembeli', 'b-yel'],
   appeal_in_progress: ['Banding diproses', 'b-blue'],
   done: ['Selesai', 'b-grn']
 };
@@ -107,7 +116,7 @@ export function errorText(err) {
     return { title: 'Halaman ini belum bisa dimuat.', text: 'Coba muat ulang.' };
   }
   if (err.code === 'network') return { title: 'Koneksi terputus', text: `${PRODUCT_NAME} tidak bisa tersambung. Periksa internetmu, lalu coba lagi.` };
-  if (err.code === 'rate_limited') return { title: 'Terlalu sering dicoba', text: 'Tunggu sebentar, lalu coba lagi.' };
+  if (err.code === 'rate_limited') return { title: 'Terlalu sering dicoba', text: err.message || 'Tunggu sebentar, lalu coba lagi.' };
   if (err.status === 501 || err.code === 'not_implemented') return { title: 'Bagian ini belum tersedia.', text: '' };
   if (err.status >= 500) return { title: 'Layanan sedang sibuk', text: 'Datamu tetap aman. Coba lagi dalam beberapa detik.' };
   return { title: 'Belum bisa dimuat', text: err.message || 'Coba lagi sebentar lagi.' };

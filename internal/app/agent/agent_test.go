@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -22,31 +23,35 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
-	"returjaga/internal/app/tools"
-	"returjaga/internal/testdb"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/orders"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/app/rules"
+	"clockwork/internal/app/store"
+	"clockwork/internal/app/tools"
+	"clockwork/internal/testdb"
 )
 
 // --- klien palsu ---
 
 type fakeModel struct {
-	mu      sync.Mutex
-	n       int
-	script  func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error)
-	configs []*genai.GenerateContentConfig // config panggilan terakhir (pemeriksaan tool)
-	models  []string
+	mu       sync.Mutex
+	n        int
+	script   func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error)
+	configs  []*genai.GenerateContentConfig // config panggilan terakhir (pemeriksaan tool)
+	models   []string
+	timeouts []time.Duration
 }
 
-func (f *fakeModel) Generate(_ context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
+func (f *fakeModel) Generate(ctx context.Context, model string, contents []*genai.Content, config *genai.GenerateContentConfig) (*genai.GenerateContentResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.n++
 	f.models = append(f.models, model)
 	f.configs = append(f.configs, config)
+	if deadline, ok := ctx.Deadline(); ok {
+		f.timeouts = append(f.timeouts, time.Until(deadline))
+	}
 	if f.script == nil {
 		return nil, errors.New("script belum diset")
 	}
@@ -72,14 +77,18 @@ type fakeVideo struct {
 	names   []string
 	deleted []string
 	name    string
+	err     error
 }
 
-func (f *fakeVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, neutralName string) (string, string, error) {
+func (f *fakeVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, neutralName string) (VideoUploadResult, error) {
+	if f.err != nil {
+		return VideoUploadResult{}, f.err
+	}
 	f.names = append(f.names, neutralName)
 	if f.name == "" {
 		f.name = "files/evidence-uji"
 	}
-	return f.name, "https://files.example/evidence", nil
+	return VideoUploadResult{Name: f.name, URI: "https://files.example/evidence"}, nil
 }
 func (f *fakeVideo) DeleteVideo(_ context.Context, name string) error {
 	f.deleted = append(f.deleted, name)
@@ -91,12 +100,12 @@ type retryVideo struct {
 	deleted []string
 }
 
-func (f *retryVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, _ string) (string, string, error) {
+func (f *retryVideo) UploadVideo(_ context.Context, _ io.Reader, _ string, _ string) (VideoUploadResult, error) {
 	f.calls++
 	if f.calls == 1 {
-		return "files/transient", "", &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
+		return VideoUploadResult{Name: "files/transient"}, &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
 	}
-	return "files/active", "https://files.example/active", nil
+	return VideoUploadResult{Name: "files/active", URI: "https://files.example/active"}, nil
 }
 func (f *retryVideo) DeleteVideo(_ context.Context, name string) error {
 	f.deleted = append(f.deleted, name)
@@ -166,6 +175,9 @@ func (f *fakeReturns) AcceptOffer(context.Context, string, approval.Grant) error
 type fakeOrders struct{ o orders.Order }
 
 func (f *fakeOrders) GetOrderDetail(context.Context, string) (orders.Order, error) { return f.o, nil }
+func (f *fakeOrders) ListOrders(context.Context) ([]orders.Order, error) {
+	return []orders.Order{f.o}, nil
+}
 
 // --- harness ---
 
@@ -263,8 +275,80 @@ func (h *harness) trace(caseID string) []store.CaseTrace {
 // --- JSON pengamatan dan penjelasan ---
 
 func obsJSON(conf float64, findings ...rules.Finding) string {
-	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf})
+	b, _ := json.Marshal(map[string]any{"findings": findings, "confidence": conf, "claim_status": "supported"})
 	return string(b)
+}
+
+func TestBuyerQuestionRequiresUnverifiableClaimAndUnusedRound(t *testing.T) {
+	c := store.Case{Title: "Pembeli bilang barang retak"}
+	obs := rules.Observation{Confidence: 0.1, ClaimStatus: "supported", MissingEvidence: "foto detail", SuggestedQuestion: "Boleh kirim foto detail?"}
+	if got := buyerQuestion(c, obs); got != nil {
+		t.Fatalf("confidence rendah saja tidak boleh membuka ask: %#v", got)
+	}
+	obs.ClaimStatus = "unverifiable_from_video"
+	if got := buyerQuestion(c, obs); got == nil {
+		t.Fatal("ask harus muncul saat seluruh syarat terpenuhi")
+	}
+	obs.SuggestedQuestion = " "
+	if got := buyerQuestion(c, obs); got != nil {
+		t.Fatalf("pertanyaan kosong tidak boleh membuka ask: %#v", got)
+	}
+	obs.SuggestedQuestion = strings.Repeat("x", 510)
+	obs.MissingEvidence = "foto detail"
+	if got := buyerQuestion(c, obs); got == nil || len([]rune(got["draft_question"].(string))) != 500 {
+		t.Fatalf("pertanyaan harus dipangkas ke 500 karakter: %#v", got)
+	}
+	obs.SuggestedQuestion = "Boleh kirim foto detail?"
+	c.BuyerReplyStatus = "answered"
+	if got := buyerQuestion(c, obs); got != nil {
+		t.Fatalf("ronde terpakai tidak boleh membuka ask: %#v", got)
+	}
+}
+
+func TestReplyReevaluationReusesCachedObservationAndOnlyMakesTextCall(t *testing.T) {
+	prompt := ""
+	model := &fakeModel{script: func(_ int, contents []*genai.Content) (*genai.GenerateContentResponse, error) {
+		prompt = contents[0].Parts[0].Text
+		return genText(`{"summary":"Pembeli menyebut retak terlihat setelah paket dibuka."}`), nil
+	}}
+	h := newHarness(t, model)
+	h.seedCase("G4-1", "ITEM_DAMAGED", 1000, "barang retak", nil)
+	analysis := `{"comparison":{"label":"Belum jelas","tone":"unclear"},"evidence":{"seller":{"label":"Video packing"},"buyer":null},"verdict":{"option":"partial","title":"Tawarkan refund sebagian","text":"Bukti belum cukup.","confidence":"low","facts":[]},"options":[{"key":"accept","title":"Terima retur","loss":1000}],"findings":[{"side":"buyer","text":"Retak terlihat di foto.","source":"foto pembeli","clarity":"high"}],"ask":{"reason":"kurang foto","draft_question":"Kirim foto?"},"model_observation":{"findings":[{"side":"buyer","text":"Retak terlihat di foto.","source":"foto pembeli","clarity":"high"}],"confidence":0.8,"claim_status":"unverifiable_from_video","missing_evidence":"foto detail","suggested_question":"Kirim foto?","video":{"checklist":[{"id":"packing_barang_terlihat","jawaban":"ya","detik":2}]}},"rule_context":{"reason_code":"ITEM_DAMAGED","item_price":1000,"qty":1,"video_available":true,"buyer_video_available":false}}`
+	thread := `[{"direction":"to_buyer","body":"Kirim foto?","at":"2026-01-01T00:00:00Z"},{"direction":"from_buyer","body":"Ada retak setelah dibuka.","at":"2026-01-01T00:01:00Z"}]`
+	ctx := context.Background()
+	if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision', buyer_reply_status = 'answered', buyer_thread = $2::jsonb, analysis = $3 WHERE shop_id = $1 AND id = 'G4-1'`, h.shop, thread, analysis); err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `INSERT INTO agent_runs (shop_id, case_id, kind, status, check_state, check_step) VALUES ($1, 'G4-1', 'reeval_after_reply', 'running', 'reevaluating', 'reply')`, h.shop); err != nil {
+		h.t.Fatal(err)
+	}
+	video := &fakeVideo{}
+	h.a.Video = video
+	h.a.RunCase(ctx, h.shop, "G4-1")
+	if model.calls() != 1 || len(video.names) != 0 {
+		h.t.Fatalf("re-evaluasi harus hanya satu panggilan teks dan tanpa upload video; calls=%d uploads=%v", model.calls(), video.names)
+	}
+	if !strings.Contains(prompt, `"video"`) || !strings.Contains(prompt, "Balasan pembeli") {
+		h.t.Fatalf("panggilan teks tidak menerima hasil video cache dan balasan: %s", prompt)
+	}
+	c, err := store.New(h.pool).GetCase(ctx, store.GetCaseParams{ShopID: h.shop, ID: "G4-1"})
+	if err != nil || c.Status != "needs_decision" || c.BuyerReplyStatus != "answered" {
+		h.t.Fatalf("status setelah re-evaluasi: err=%v case=%+v", err, c)
+	}
+	var result struct {
+		Ask         json.RawMessage   `json:"ask"`
+		Options     []rules.Option    `json:"options"`
+		Observation rules.Observation `json:"model_observation"`
+	}
+	if err := json.Unmarshal(c.Analysis, &result); err != nil {
+		h.t.Fatal(err)
+	}
+	if len(result.Ask) != 0 || result.Observation.Video == nil || len(result.Observation.Findings) != 2 || len(result.Options) == 0 {
+		h.t.Fatalf("hasil re-evaluasi kehilangan state: %+v", result)
+	}
+	if result.Observation.Findings[1].Source != "balasan pembeli" || result.Observation.Findings[1].Clarity != "low" {
+		h.t.Fatalf("balasan tidak diperlakukan sebagai klaim lemah: %+v", result.Observation.Findings[1])
+	}
 }
 
 func explJSON(option, text string) string {
@@ -277,6 +361,37 @@ var evidenceImg = []returns.EvidenceFile{{Name: "foto.svg", Type: "image"}}
 // --- test ---
 
 // Tool untuk model hanya baca: tidak ada confirm/offer/dispute/upload/accept_offer.
+func TestBuyerEvidenceToolAcceptsListFormattedLabelsAndRejectsUnknown(t *testing.T) {
+	const label = "foto pembeli 1"
+	var open tools.Tool
+	for _, tool := range tools.ForCase(tools.CaseData{
+		BuyerEvidence: []returns.EvidenceFile{{Name: label, Type: "image"}},
+		Evidence:      map[string][]byte{label: []byte("gambar")},
+	}) {
+		if tool.Name == "evidence.open_buyer_evidence" {
+			open = tool
+		}
+	}
+	if !strings.Contains(open.Description, label) {
+		t.Fatalf("instruksi tool tidak memuat label netral persis: %q", open.Description)
+	}
+	for _, input := range []string{
+		label,
+		"  FOTO PEMBELI 1  ",
+		"- foto pembeli 1 (image)",
+		"* 1. Foto Pembeli 1 (IMAGE)",
+		"• 1) foto pembeli 1 (image)",
+	} {
+		result, err := open.Call(context.Background(), map[string]any{"name": input})
+		if err != nil || !result.Observed || result.EvidenceLabel != label {
+			t.Errorf("format label %q ditolak: result=%+v err=%v", input, result, err)
+		}
+	}
+	if _, err := open.Call(context.Background(), map[string]any{"name": "- foto pembeli palsu (image)"}); err == nil {
+		t.Fatal("label bukti palsu harus ditolak")
+	}
+}
+
 func TestToolsReadOnly(t *testing.T) {
 	ts := tools.ForCase(tools.CaseData{})
 	names := map[string]bool{}
@@ -292,6 +407,40 @@ func TestToolsReadOnly(t *testing.T) {
 		if names[banned] {
 			t.Errorf("tool tulis %s TIDAK boleh diberikan ke model", banned)
 		}
+	}
+}
+
+func TestFetchDataPrefersAppPackingVideo(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-APP", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{
+		{Name: "buyer.mp4", Type: "video"}, {Name: "packing.mp4", Type: "video"},
+	})
+	dir := t.TempDir()
+	h.a.MediaDir = dir
+	storagePath := filepath.Join("packing", h.shop, "OS-R-APP", "packing.mov")
+	fullPath := filepath.Join(dir, storagePath)
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fullPath, []byte("app-packing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.New(h.pool).UpsertPackingVideo(context.Background(), store.PackingVideo{
+		ShopID: h.shop, OrderSn: "OS-R-APP", Filename: "packing.mp4", SizeBytes: 11, DurationS: 1,
+		StoragePath: filepath.ToSlash(storagePath), CreatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := h.getCase("R-APP")
+	d, err := h.a.fetchData(h.a.newRunner(context.Background(), h.shop, c.ID, 1), marketplaceShop{marketplaceShopID: "999"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.packingVideo != "packing.mp4" || string(d.evidence["packing.mp4"]) != "app-packing" {
+		t.Fatalf("packing aplikasi tidak diprioritaskan: name=%q bytes=%q", d.packingVideo, d.evidence["packing.mp4"])
+	}
+	if len(d.detail.Evidence) != 2 || d.detail.Evidence[1].Name != "packing.mp4" {
+		t.Fatalf("daftar evidence setelah override salah: %+v", d.detail.Evidence)
 	}
 }
 
@@ -321,6 +470,381 @@ func TestLocalDemoKeepsBuyerAndPackingVideoOwnership(t *testing.T) {
 	}
 	if d.packingVideo != "packing.mp4" || !d.videoReady() || !d.buyerVideoReady || len(d.buyerEvidence) != 1 || d.buyerEvidence[0].Name != "buyer.mp4" {
 		t.Fatalf("pemilik video demo salah: packing=%q buyer=%#v", d.packingVideo, d.buyerEvidence)
+	}
+}
+
+func runPackingScenario(t *testing.T, video *fakeVideo, script func(int) *genai.GenerateContentResponse) (store.Case, *fakeModel) {
+	t.Helper()
+	fm := &fakeModel{script: func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return script(n), nil
+	}}
+	h := newHarness(t, fm)
+	h.a.Video = video
+	h.seedCase("R-01", "MISSING_ITEM", 89000, "barang kurang", []returns.EvidenceFile{
+		{Name: "buyer.svg", Type: "image"}, {Name: "packing.mp4", Type: "video"},
+	})
+	h.run()
+	c := h.getCase("R-01")
+	if c.Status != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", c.Status)
+	}
+	return c, fm
+}
+
+func analysisOption(t *testing.T, c store.Case) string {
+	t.Helper()
+	var analysis struct {
+		Verdict struct {
+			Option string `json:"option"`
+		} `json:"verdict"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	return analysis.Verdict.Option
+}
+
+func packingDecision(t *testing.T, c store.Case) (string, string, string, bool) {
+	t.Helper()
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+		Evidence struct {
+			Seller struct {
+				Sub string `json:"sub"`
+			} `json:"seller"`
+		} `json:"evidence"`
+		Verdict struct {
+			Option string `json:"option"`
+		} `json:"verdict"`
+		Options []struct {
+			Key string `json:"key"`
+		} `json:"options"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	side := ""
+	for _, finding := range analysis.Findings {
+		if strings.Contains(strings.ToLower(finding.Source), "packing") {
+			side = finding.Side
+			break
+		}
+	}
+	hasDispute := false
+	for _, option := range analysis.Options {
+		if option.Key == "dispute" {
+			hasDispute = true
+			break
+		}
+	}
+	return side, analysis.Verdict.Option, analysis.Evidence.Seller.Sub, hasDispute
+}
+
+func TestMissingRequiredEvidenceIncludesEveryBuyerVideoAndPacking(t *testing.T) {
+	d := &caseData{
+		buyerEvidence:    []returns.EvidenceFile{{Name: "buyer-1.mp4", Type: "video"}, {Name: "buyer-2.mp4", Type: "video"}},
+		packingVideo:     "packing.mp4",
+		observedEvidence: map[string]bool{"buyer-1.mp4": true},
+		evidenceLabels:   map[string]string{"buyer-1.mp4": "video unboxing pembeli 1", "buyer-2.mp4": "video unboxing pembeli 2", "packing.mp4": "video packing"},
+	}
+	missing := missingRequiredEvidence(d)
+	if len(missing) != 2 || missing[0].label != "video unboxing pembeli 2" || missing[1].label != "video packing" {
+		t.Fatalf("bukti wajib yang kurang = %#v", missing)
+	}
+}
+
+func TestLowConfidenceDoesNotPersistSuggestion(t *testing.T) {
+	if got := string(suggestionFromDecision(rules.Decision{Option: "partial", Confidence: "low"}, "Bukti belum pasti.")); got != "null" {
+		t.Fatalf("saran keyakinan rendah = %s, mau null", got)
+	}
+	if got := string(suggestionFromDecision(rules.Decision{Option: "partial", Confidence: "medium", Title: "Tawarkan refund sebagian"}, "Bukti cukup.")); got == "null" {
+		t.Fatal("saran keyakinan sedang tidak boleh null")
+	}
+}
+
+func TestMissingObservedFindingsIncludesEachOpenedVideo(t *testing.T) {
+	d := &caseData{
+		buyerEvidence:    []returns.EvidenceFile{{Name: "buyer-1.mp4", Type: "video"}, {Name: "buyer-2.mp4", Type: "video"}},
+		packingVideo:     "packing.mp4",
+		observedEvidence: map[string]bool{"buyer-1.mp4": true, "buyer-2.mp4": true, "packing.mp4": true},
+		evidenceLabels:   map[string]string{"buyer-1.mp4": "video unboxing pembeli", "buyer-2.mp4": "video unboxing pembeli 2", "packing.mp4": "video packing"},
+	}
+	findings := []rules.Finding{{Source: "video unboxing pembeli, detik 0:03"}}
+	missing := missingObservedFindings(d, findings)
+	if len(missing) != 2 || missing[0].label != "video unboxing pembeli 2" || missing[1].label != "video packing" {
+		t.Fatalf("temuan bukti wajib yang kurang = %#v", missing)
+	}
+}
+
+func TestObservedPackingWithoutFindingGetsOneFollowUpThenNeutralFinding(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2, 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		default:
+			return genText(explJSON("partial", "Video packing berhasil dibuka, tetapi tidak menghasilkan temuan spesifik. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, finding := range analysis.Findings {
+		if finding.Source == "video packing" {
+			found = finding.Side == "neutral" && finding.Text == "Video packing belum cukup terlihat untuk menarik kesimpulan."
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("temuan netral video packing tidak ditemukan: %#v", analysis.Findings)
+	}
+	if fm.calls() != 4 {
+		t.Fatalf("jumlah panggilan model = %d, mau 4 (buka, JSON, lanjutan, penjelasan)", fm.calls())
+	}
+}
+
+func TestObservedPackingUnavailableClaimGetsFollowUpAndNeutralFallback(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2, 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Video packing tidak tersedia untuk diperiksa.", Source: "video packing", Clarity: "low"}))
+		default:
+			return genText(explJSON("partial", "Video packing sudah diperiksa, tapi tidak ada temuan yang jelas. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, finding := range analysis.Findings {
+		if finding.Source == "video packing" {
+			if finding.Text == "Video packing tidak tersedia untuk diperiksa." {
+				t.Fatal("klaim video packing tidak tersedia lolos setelah dibuka")
+			}
+			found = finding.Side == "neutral" && finding.Text == "Video packing belum cukup terlihat untuk menarik kesimpulan."
+		}
+	}
+	if !found {
+		t.Fatalf("fallback netral video packing tidak ditemukan: %#v", analysis.Findings)
+	}
+	if fm.calls() != 4 {
+		t.Fatalf("jumlah panggilan model = %d, mau 4 (buka, JSON, lanjutan, penjelasan)", fm.calls())
+	}
+}
+
+func TestFailedPackingRejectsContentFinding(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{err: errors.New("video rusak")}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Isi barang terlihat jelas di video packing.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("partial", "Bukti belum cukup kuat. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range analysis.Findings {
+		if finding.Source == "video packing" && finding.Text != "Video packing tidak berhasil diperiksa." {
+			t.Fatalf("temuan isi dari video gagal lolos: %+v", finding)
+		}
+	}
+	if !strings.Contains(string(c.Analysis), "Video packing tidak berhasil diperiksa.") {
+		t.Fatal("temuan netral kegagalan packing tidak tercatat")
+	}
+	if fm.calls() != 3 {
+		t.Fatalf("jumlah panggilan model = %d, mau 3 (buka gagal, JSON, penjelasan)", fm.calls())
+	}
+}
+
+func TestPackingModelFollowUpOpensRequiredVideo(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		case 2:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 3:
+			return genText(packingObservationJSON(0.9, completePacking(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		default:
+			return genText(explJSON("dispute", "Video packing memperlihatkan barang utuh dan lengkap sebelum paket ditutup. Banding layak diajukan."))
+		}
+	})
+	side, option, sub, hasDispute := packingDecision(t, c)
+	if side != "seller" || option != "dispute" || sub != "Dipakai sebagai bukti" || !hasDispute || fm.calls() != 4 {
+		t.Fatalf("packing setelah follow-up: side=%q option=%q sub=%q hasDispute=%t calls=%d", side, option, sub, hasDispute, fm.calls())
+	}
+}
+
+func TestPackingDeterministicFallbackOpensAfterModelRefuses(t *testing.T) {
+	video := &fakeVideo{}
+	c, fm := runPackingScenario(t, video, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1, 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		case 3:
+			return genText(packingObservationJSON(0.9, completePacking(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		default:
+			return genText(explJSON("dispute", "Video packing memperlihatkan barang lengkap sebelum paket ditutup. Banding layak diajukan."))
+		}
+	})
+	side, option, sub, hasDispute := packingDecision(t, c)
+	if len(video.names) != 1 || side != "seller" || option != "dispute" || sub != "Dipakai sebagai bukti" || !hasDispute || fm.calls() != 4 {
+		t.Fatalf("packing fallback: uploads=%d side=%q option=%q sub=%q hasDispute=%t calls=%d", len(video.names), side, option, sub, hasDispute, fm.calls())
+	}
+}
+
+func TestPackingContentDamageSupportsBuyer(t *testing.T) {
+	c, _ := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			p := completePacking(rules.VideoAnswerYes)
+			p.KondisiUtuh = checklistAnswer(rules.VideoAnswerNo, "00:02", "Barang sudah sobek sebelum dikirim.")
+			return genText(packingObservationJSON(0.9, p, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		default:
+			return genText(explJSON("partial", "Video packing memperlihatkan barang sudah sobek sebelum dikirim. Menawarkan refund sebagian lebih sesuai."))
+		}
+	})
+	side, option, _, hasDispute := packingDecision(t, c)
+	if side != "buyer" || option == "dispute" || hasDispute {
+		t.Fatalf("packing rusak sebelum kirim: side=%q option=%q hasDispute=%t", side, option, hasDispute)
+	}
+}
+
+func TestPartialChecklistKeepsFreeFindingInFakeRun(t *testing.T) {
+	freeText := "Barang dan cutter terlihat jelas pada video packing."
+	checks := []rules.VideoChecklistAnswer{
+		checklist(packingVisibleID, rules.VideoAnswerYes, ptrFloat(1)),
+		checklist(packingIntactID, "jawaban-rusak", ptrFloat(2)),
+	}
+	c, _ := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			return genText(checklistObservationJSON(0.9, checks, rules.Finding{Side: "seller", Text: freeText, Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("dispute", "Video packing memperlihatkan bukti yang perlu diperiksa."))
+		}
+	})
+	if !strings.Contains(string(c.Analysis), freeText) {
+		t.Fatalf("temuan bebas hilang dari analisis: %s", c.Analysis)
+	}
+}
+
+func TestFindingsOnlyObservationStaysUsableInFakeRun(t *testing.T) {
+	freeText := "Barang terlihat utuh sebelum kardus ditutup."
+	c, _ := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: freeText, Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("dispute", "Video packing memperlihatkan barang utuh sebelum paket ditutup."))
+		}
+	})
+	if !strings.Contains(string(c.Analysis), freeText) {
+		t.Fatalf("findings-only hilang dari analisis: %s", c.Analysis)
+	}
+}
+
+func TestFullyInvalidObservationFallsBackNeutralInFakeRun(t *testing.T) {
+	c, fm := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2, 3:
+			return genText(`{"findings":[],"confidence":0.9,"video":{"checklist":[{"id":"unknown","jawaban":"ya","detik":1}]}}`)
+		default:
+			return genText(explJSON("partial", "Bukti video belum cukup; refund sebagian lebih terukur."))
+		}
+	})
+	if fm.calls() != 4 {
+		t.Fatalf("jumlah panggilan model = %d, mau 4 dengan satu follow-up", fm.calls())
+	}
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
+	}
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	if len(analysis.Findings) == 0 || analysis.Findings[0].Side != "neutral" {
+		t.Fatalf("fallback bukan temuan netral: %#v", analysis.Findings)
+	}
+}
+
+func ptrFloat(v float64) *float64 { return &v }
+
+func TestPackingContentWithoutVisibleContentsStaysNeutral(t *testing.T) {
+	c, _ := runPackingScenario(t, &fakeVideo{}, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_packing_video", nil)
+		case 2:
+			return genText(packingObservationJSON(0.9, completePacking(rules.VideoAnswerNotVisible), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		default:
+			return genText(explJSON("partial", "Video packing tidak memperlihatkan isi barang. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	side, option, _, hasDispute := packingDecision(t, c)
+	if side != "neutral" || option == "dispute" || hasDispute {
+		t.Fatalf("packing tanpa isi terlihat: side=%q option=%q hasDispute=%t", side, option, hasDispute)
+	}
+}
+
+func TestFindingTextTruncatesAtWordBoundary(t *testing.T) {
+	long := strings.Repeat("barang terlihat utuh sebelum paket ditutup ", 12)
+	obs, err := parseObservation(obsJSON(0.9, rules.Finding{Side: "seller", Text: long, Source: "video packing", Clarity: "high"}), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := obs.Findings[0].Text
+	cut := strings.LastIndex(long[:maxFindingTextRunes-1], " ")
+	want := strings.TrimSpace(long[:cut]) + "…"
+	if got != want {
+		t.Fatalf("teks temuan = %q, mau pemotongan kata = %q", got, want)
+	}
+	if len([]rune(got)) > maxFindingTextRunes {
+		t.Fatalf("teks temuan terlalu panjang: %d", len([]rune(got)))
+	}
+}
+
+func TestPackingFailureContinuesWithoutSellerEvidence(t *testing.T) {
+	video := &fakeVideo{err: errors.New("video rusak")}
+	c, _ := runPackingScenario(t, video, func(n int) *genai.GenerateContentResponse {
+		switch n {
+		case 1, 2:
+			return genText(obsJSON(0.9, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"}))
+		case 3:
+			return genText(obsJSON(0.9, rules.Finding{Side: "seller", Text: "Barang terlihat lengkap sebelum paket ditutup.", Source: "video packing", Clarity: "high"}))
+		default:
+			return genText(explJSON("partial", "Video packing tidak berhasil diperiksa. Menawarkan refund sebagian lebih terukur."))
+		}
+	})
+	side, option, sub, hasDispute := packingDecision(t, c)
+	if side != "neutral" || option == "dispute" || sub != "Tidak berhasil diperiksa" || hasDispute {
+		t.Fatalf("packing gagal: side=%q option=%q sub=%q hasDispute=%t", side, option, sub, hasDispute)
+	}
+	if !strings.Contains(string(c.Analysis), "Video packing tidak berhasil diperiksa.") {
+		t.Fatal("temuan netral kegagalan packing tidak tercatat")
 	}
 }
 
@@ -407,6 +931,67 @@ func TestSchemaInvalidRetryOnce(t *testing.T) {
 }
 
 // Jawaban selalu tidak sah: pemeriksaan gagal dengan pesan jelas, tidak ada saran yang dikarang.
+func TestBuyerVideoObservationFailureStopsAndRefundsQuota(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.a.Video = &fakeVideo{err: errors.New("video pembeli rusak")}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "buyer.mp4", Type: "video"}})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video pembeli yang tidak ada"}), nil
+		default:
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+		}
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status %s, mau check_failed", got)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("kuota sesudah bukti gagal = %d, err=%v", usage.Used, err)
+	}
+	found := false
+	for _, step := range h.trace("R-01") {
+		if step.ResultRingkas.Valid && strings.Contains(step.ResultRingkas.String, "Bukti pembeli tidak berhasil diamati") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("alasan bukti pembeli gagal tidak tercatat di trace")
+	}
+}
+
+func TestPrivacyGuardRetryDoesNotEchoEvidenceFilename(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "foto-rahasia.jpg", Type: "image"}})
+	fm.script = func(n int, contents []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n == 1 {
+			return genText(`{"findings":[{"side":"buyer","text":"retak","source":"foto-rahasia.jpg","clarity":"high"}],"confidence":0.9}`), nil
+		}
+		for _, content := range contents {
+			for _, part := range content.Parts {
+				if strings.Contains(part.Text, "foto-rahasia.jpg") {
+					t.Fatalf("nama berkas disalin ke prompt retry: %q", part.Text)
+				}
+			}
+		}
+		if n == 2 {
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
+		}
+		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+	}
+	h.run()
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", got)
+	}
+	if fm.calls() != 3 {
+		t.Fatalf("panggilan model %d, mau 3", fm.calls())
+	}
+}
+
 func TestSchemaInvalidFails(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
@@ -416,24 +1001,155 @@ func TestSchemaInvalidFails(t *testing.T) {
 	}
 	h.run()
 	c := h.getCase("R-01")
-	if c.Status != "check_failed" {
-		t.Fatalf("status %s, mau check_failed", c.Status)
+	if c.Status != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", c.Status)
 	}
-	if !c.CheckError.Valid || c.CheckError.String == "" {
-		t.Error("check_error kosong")
+	if c.CheckError.Valid {
+		t.Error("fallback netral tidak boleh menyimpan check_error")
 	}
-	failed := false
-	for _, s := range h.trace("R-01") {
-		if s.Status == "failed" {
-			failed = true
-		}
+	var analysis struct {
+		Findings []rules.Finding `json:"findings"`
 	}
-	if !failed {
-		t.Error("tidak ada langkah failed di trace")
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil || len(analysis.Findings) == 0 || analysis.Findings[0].Side != "neutral" {
+		t.Fatalf("fallback netral tidak tersimpan: %s", c.Analysis)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 1 {
+		t.Fatalf("fallback netral harus memakai satu kuota: %d, err=%v", usage.Used, err)
+	}
+}
+
+func TestWorkerRecoversPanicAndMarksCaseFailed(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		panic("panic uji tanpa bukti")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if !h.q.claimAndRun(context.Background()) {
+		t.Fatal("job tidak diklaim")
+	}
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status sesudah panic %s, mau check_failed", got)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("panic memakai kuota bulanan: %d, err=%v", usage.Used, err)
+	}
+}
+
+func TestOrdinaryModelErrorFailsAndRefundsQuota(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return nil, errors.New("model rusak biasa")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.run()
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status sesudah error biasa %s, mau check_failed", got)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("error biasa memakai kuota: %d, err=%v", usage.Used, err)
+	}
+}
+
+func TestTemporary429SchedulesMinuteRetry(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return nil, errors.New("Error 429 per minute")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if !h.q.claimAndRun(context.Background()) {
+		t.Fatal("job tidak diklaim")
+	}
+	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.CheckState != "waiting_model" || run.Status != "delayed" || run.NextAt == nil {
+		t.Fatalf("state retry menit = status=%s state=%s next=%v err=%v", run.Status, run.CheckState, run.NextAt, err)
+	}
+}
+
+func TestDaily429SchedulesJakartaThreePM(t *testing.T) {
+	fm := &fakeModel{script: func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		return nil, errors.New("Error 429 quota per day")
+	}}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if !h.q.claimAndRun(context.Background()) {
+		t.Fatal("job tidak diklaim")
+	}
+	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.CheckState != "waiting_quota_daily" || run.NextAt == nil {
+		t.Fatalf("state retry harian = state=%s next=%v err=%v", run.CheckState, run.NextAt, err)
+	}
+	loc, _ := time.LoadLocation("Asia/Jakarta")
+	if got := run.NextAt.In(loc).Hour(); got != 15 {
+		t.Fatalf("retry harian jam %d WIB, mau 15", got)
+	}
+}
+
+func TestWatchdogFailsAfterFiveMinutes(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if _, err := store.New(h.pool).ClaimRun(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.q.RecoverStuck(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("status sesudah watchdog %s, mau check_failed", got)
+	}
+	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.RecoveryAttempts != 1 || run.Status != "failed" {
+		t.Fatalf("run sesudah watchdog = status=%s attempts=%d err=%v", run.Status, run.RecoveryAttempts, err)
 	}
 }
 
 // Batas 8 putaran tool: model yang terus memanggil tool dihentikan dengan langkah gagal.
+func TestStartupMarksInterruptedRunFailed(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	h.q.Enqueue(context.Background(), h.shop)
+	if _, err := store.New(h.pool).ClaimRun(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.q.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.getCase("R-01").Status == "check_failed" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("kasus sesudah startup = %s, mau check_failed", h.getCase("R-01").Status)
+}
+
+func TestWatchdogReleasesMonthlyCheck(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	ctx := context.Background()
+	if _, err := store.New(h.pool).ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{ShopID: h.shop, CaseID: "R-01", MaxChecks: 10}); err != nil {
+		t.Fatal(err)
+	}
+	h.q.Enqueue(ctx, h.shop)
+	if _, err := store.New(h.pool).ClaimRun(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.q.RecoverStuck(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	usage, err := store.New(h.pool).CountMonthlyChecks(ctx, h.shop)
+	if err != nil || usage.Used != 0 {
+		t.Fatalf("watchdog meninggalkan kuota: used=%d err=%v", usage.Used, err)
+	}
+}
+
 func TestToolRoundLimit(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
@@ -479,10 +1195,8 @@ func TestInjectionIgnored(t *testing.T) {
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s, mau needs_decision", c.Status)
 	}
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "partial" {
-		t.Errorf("saran %q, mau partial (aturan, bukan teks pembeli)", sugg["option"])
+	if got := analysisOption(t, c); got != "partial" {
+		t.Errorf("pilihan aturan %q, mau partial (aturan, bukan teks pembeli)", got)
 	}
 	var analysis map[string]any
 	_ = json.Unmarshal(c.Analysis, &analysis)
@@ -575,7 +1289,7 @@ func TestCacheSharedAcrossShops(t *testing.T) {
 	}
 }
 
-// ANALYZE_ONLY: kasus di luar daftar tetap checking dengan langkah netral "Belum dijadwalkan".
+// ANALYZE_ONLY: kasus di luar daftar menjadi belum dicek dengan langkah netral "Belum dijadwalkan".
 func TestAnalyzeOnly(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
@@ -598,18 +1312,229 @@ func TestAnalyzeOnly(t *testing.T) {
 	for _, s := range h.trace("R-02") {
 		if s.Label == "Belum dijadwalkan" && s.Status == "skipped" {
 			skip = true
+			if !s.Catatan.Valid || s.Catatan.String != "Pengecekan otomatis dimatikan untuk kasus ini." {
+				t.Errorf("alasan kasus yang dilewati tidak jelas: %q", s.Catatan.String)
+			}
 		}
 	}
 	if !skip {
 		t.Error("R-02 harus punya langkah netral 'Belum dijadwalkan'")
 	}
-	if got := h.getCase("R-02").Status; got != "checking" {
-		t.Errorf("status R-02 %s, mau tetap checking", got)
+	if got := h.getCase("R-02").Status; got != "not_checked" {
+		t.Errorf("status R-02 %s, mau not_checked", got)
 	}
 }
 
-// 429/RESOURCE_EXHAUSTED: percobaan ulang dengan backoff (maksimal 3), lalu kasus tetap checking,
-// langkah netral, dan dijadwalkan ulang; percobaan berikutnya boleh berhasil.
+func TestAnalyzeOnlyAlwaysQueuesMarketplaceTestCase(t *testing.T) {
+	h := newHarness(t, &fakeModel{})
+	ctx := context.Background()
+	h.a.AnalyzeOnly = map[string]bool{"R-99": true}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'not_checked', return_sn = 'DEMO-MOCK-R-01' WHERE shop_id = $1 AND id = $2`, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.q.EnqueueCase(ctx, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `DELETE FROM agent_runs WHERE shop_id = $1 AND case_id = $2`, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	h.q.Enqueue(ctx, h.shop)
+	if got := h.getCase("R-01").Status; got != "checking" {
+		t.Fatalf("kasus uji %s, mau checking", got)
+	}
+	run, err := store.New(h.pool).GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
+	if err != nil || run.Status != "queued" {
+		t.Fatalf("kasus uji tidak diantrekan lagi: status=%q err=%v", run.Status, err)
+	}
+}
+
+func TestDemoUploadPreGeminiFailureRefundsReservation(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	ctx := context.Background()
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "buyer.mp4", Type: "video"}})
+	if _, err := h.pool.Exec(ctx, `UPDATE cases SET return_sn = 'DEMO-R-01' WHERE shop_id = $1 AND id = $2`, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	day, denied, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10, 2)
+	if err != nil || denied != store.DemoUploadOK {
+		t.Fatalf("reservasi: day=%s denied=%v err=%v", day, denied, err)
+	}
+	if err := store.AttachDemoUpload(ctx, h.pool, h.shop, "R-01", day); err != nil {
+		t.Fatal(err)
+	}
+	h.run()
+	c := h.getCase("R-01")
+	if c.DemoUploadReserved {
+		t.Fatal("reservasi gagal dibaca sebelum Gemini tidak dikembalikan")
+	}
+	var sessionCount, globalCount int
+	if err := h.pool.QueryRow(ctx, `SELECT count FROM demo_upload_usage WHERE shop_id = $1 AND day = $2::date`, h.shop, day).Scan(&sessionCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.pool.QueryRow(ctx, `SELECT count FROM demo_upload_global_usage WHERE day = $1::date`, day).Scan(&globalCount); err != nil {
+		t.Fatal(err)
+	}
+	if sessionCount != 0 || globalCount != 0 {
+		t.Fatalf("slot tidak kembali: session=%d global=%d", sessionCount, globalCount)
+	}
+	if fm.calls() != 0 {
+		t.Fatalf("model dipanggil saat file demo belum terbaca: %d", fm.calls())
+	}
+}
+
+func TestDemoUploadAfterGeminiStartsIsNotRefunded(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	ctx := context.Background()
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	day, denied, err := store.TryClaimDemoUpload(ctx, h.pool, h.shop, time.Now(), 10, 2)
+	if err != nil || denied != store.DemoUploadOK {
+		t.Fatalf("reservasi: day=%s denied=%v err=%v", day, denied, err)
+	}
+	if err := store.AttachDemoUpload(ctx, h.pool, h.shop, "R-01", day); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkDemoUploadGeminiStarted(ctx, h.pool, h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	refunded, err := store.ReleaseDemoUploadForCase(ctx, h.pool, h.shop, "R-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refunded {
+		t.Fatal("reservasi setelah file terkirim ke Gemini dikembalikan")
+	}
+	var count int
+	if err := h.pool.QueryRow(ctx, `SELECT count FROM demo_upload_usage WHERE shop_id = $1 AND day = $2::date`, h.shop, day).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("slot setelah Gemini = %d, mau 1", count)
+	}
+}
+
+func TestMonthlyQuotaFirstRunAndRecheckKeepsOneCount(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		if n%2 == 1 {
+			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
+		}
+		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas.")), nil
+	}
+	h.run()
+	usage, err := store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 1 {
+		t.Fatalf("pemakaian pertama = %d, err=%v; mau 1", usage.Used, err)
+	}
+	calls := fm.calls()
+	if err := h.q.RequeueCase(context.Background(), h.shop, "R-01"); err != nil {
+		t.Fatal(err)
+	}
+	h.q.Enqueue(context.Background(), h.shop)
+	h.q.claimAndRun(context.Background())
+	usage, err = store.New(h.pool).CountMonthlyChecks(context.Background(), h.shop)
+	if err != nil || usage.Used != 1 {
+		t.Fatalf("pemakaian setelah cache = %d, err=%v; tetap mau 1", usage.Used, err)
+	}
+	if fm.calls() <= calls {
+		t.Fatalf("cek ulang tidak memanggil pemeriksa lagi: sebelum=%d sesudah=%d", calls, fm.calls())
+	}
+}
+
+func TestEleventhFreePlanCaseIsBlockedBeforeModel(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	ctx := context.Background()
+	q := store.New(h.pool)
+	for i := 1; i <= 10; i++ {
+		id := fmt.Sprintf("R-%02d", i)
+		h.seedCase(id, "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+		if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision' WHERE shop_id = $1 AND id = $2`, h.shop, id); err != nil {
+			t.Fatal(err)
+		}
+		allowed, err := q.ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{ShopID: h.shop, CaseID: id, MaxChecks: 10})
+		if err != nil || !allowed.Valid || !allowed.Bool {
+			t.Fatalf("claim %s: allowed=%v err=%v", id, allowed, err)
+		}
+	}
+	h.seedCase("R-11", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+	fm.script = func(int, []*genai.Content) (*genai.GenerateContentResponse, error) {
+		t.Fatal("model tidak boleh dipanggil saat kuota paket habis")
+		return nil, nil
+	}
+	h.q.Enqueue(ctx, h.shop)
+	if !h.q.claimAndRun(ctx) {
+		t.Fatal("kasus ke-11 tidak diproses untuk memeriksa batas kuota")
+	}
+	c := h.getCase("R-11")
+	if !c.QuotaBlocked || c.Status != "checking" {
+		t.Fatalf("kasus ke-11: quota_blocked=%v status=%s", c.QuotaBlocked, c.Status)
+	}
+	run, err := q.GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-11"})
+	if err != nil || run.Status != "delayed" {
+		t.Fatalf("run ke-11 = %s, err=%v; mau delayed", run.Status, err)
+	}
+	usage, err := q.CountMonthlyChecks(ctx, h.shop)
+	if err != nil || usage.Used != 10 {
+		t.Fatalf("pemakaian ke-11 = %d, err=%v; mau tetap 10", usage.Used, err)
+	}
+}
+
+// Toko demo (harness ini) memakai DEMO_CHECKS_PER_MONTH sebagai kuota, bukan 10 dari paket Gratis.
+func TestDemoChecksPerMonthReplacesPlanQuotaForDemoShop(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		limit   int // Analyzer.DemoChecksPerMonth
+		claimed int
+		blocked bool
+	}{
+		{"lebih kecil dari paket: kasus ke-4 tertahan", 3, 3, true},
+		{"lebih besar dari paket: kasus ke-11 jalan", 12, 10, false},
+		{"0 = ikut paket: kasus ke-11 tertahan", 0, 10, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fm := &fakeModel{}
+			h := newHarness(t, fm)
+			h.a.DemoChecksPerMonth = tc.limit
+			ctx := context.Background()
+			q := store.New(h.pool)
+			for i := 1; i <= tc.claimed; i++ {
+				id := fmt.Sprintf("R-%02d", i)
+				h.seedCase(id, "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+				if _, err := h.pool.Exec(ctx, `UPDATE cases SET status = 'needs_decision' WHERE shop_id = $1 AND id = $2`, h.shop, id); err != nil {
+					t.Fatal(err)
+				}
+				if allowed, err := q.ClaimMonthlyCheck(ctx, store.ClaimMonthlyCheckParams{ShopID: h.shop, CaseID: id, MaxChecks: 100}); err != nil || !allowed.Bool {
+					t.Fatalf("claim %s: %v %v", id, allowed, err)
+				}
+			}
+			next := fmt.Sprintf("R-%02d", tc.claimed+1)
+			h.seedCase(next, "ITEM_DAMAGED", 89000, "retak", evidenceImg)
+			fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+				if tc.blocked {
+					t.Fatal("model tidak boleh dipanggil saat kuota toko demo habis")
+				}
+				if n%2 == 1 {
+					return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
+				}
+				return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas.")), nil
+			}
+			h.q.Enqueue(ctx, h.shop)
+			if !h.q.claimAndRun(ctx) {
+				t.Fatal("kasus tidak diproses")
+			}
+			if c := h.getCase(next); c.QuotaBlocked != tc.blocked {
+				t.Errorf("%s: quota_blocked=%v, want %v (status=%s)", next, c.QuotaBlocked, tc.blocked, c.Status)
+			}
+		})
+	}
+}
+
+// 429/RESOURCE_EXHAUSTED: satu retry cepat lalu job dijadwalkan ulang; percobaan berikutnya boleh berhasil.
 func TestQuotaBackoffThenRetry(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
@@ -619,17 +1544,17 @@ func TestQuotaBackoffThenRetry(t *testing.T) {
 	}
 	h.run()
 
-	// 1 percobaan + 3 ulangan, lalu ErrQuotaExhausted.
-	if fm.calls() != MaxQuotaRetries+1 {
-		t.Fatalf("panggilan %d, mau %d", fm.calls(), MaxQuotaRetries+1)
+	// Satu percobaan awal + satu retry cepat; retry berikutnya dilakukan oleh queue.
+	if fm.calls() != 2 {
+		t.Fatalf("panggilan %d, mau 2", fm.calls())
 	}
 	c := h.getCase("R-01")
 	if c.Status != "checking" {
 		t.Fatalf("status %s, mau tetap checking (bukan merah)", c.Status)
 	}
 	run, _ := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if run.Status != "queued" || run.NextAt == nil || run.Attempt != 1 {
-		t.Fatalf("run %s next_at=%v attempt=%d, mau queued dengan jadwal ulang (next_at terisi, percobaan naik)", run.Status, run.NextAt, run.Attempt)
+	if run.Status != "delayed" || run.NextAt == nil || run.Attempt != 2 {
+		t.Fatalf("run %s next_at=%v attempt=%d, mau delayed dengan dua percobaan retry tercatat", run.Status, run.NextAt, run.Attempt)
 	}
 	delayed := false
 	for _, s := range h.trace("R-01") {
@@ -651,7 +1576,10 @@ func TestQuotaBackoffThenRetry(t *testing.T) {
 		}
 		return genText(explJSON("accept", "Foto pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
 	}
-	time.Sleep(10 * time.Millisecond) // lewati next_at (backoff test = 1 ms)
+	if _, err := h.pool.Exec(context.Background(), `UPDATE agent_runs SET next_at = now() WHERE shop_id = 'shop_uji' AND case_id = 'R-01'`); err != nil {
+		t.Fatal(err)
+	}
+	h.q.Enqueue(context.Background(), h.shop)
 	h.q.claimAndRun(context.Background())
 	if got := h.getCase("R-01").Status; got != "needs_decision" {
 		t.Fatalf("setelah jadwal ulang status %s, mau needs_decision", got)
@@ -702,11 +1630,9 @@ func TestUnknownToolNameRejected(t *testing.T) {
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s (tool tidak dikenal harusnya hanya jadi error ke model)", c.Status)
 	}
-	// Saran tetap dari aturan, bukan dari "panggilan" palsu itu.
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "accept" {
-		t.Errorf("saran %q, mau accept (aturan)", sugg["option"])
+	// Pilihan tetap dari aturan, bukan dari "panggilan" palsu itu.
+	if got := analysisOption(t, c); got != "accept" {
+		t.Errorf("pilihan %q, mau accept (aturan)", got)
 	}
 }
 
@@ -772,8 +1698,7 @@ func TestClaimRunOneAtATime(t *testing.T) {
 	}
 }
 
-// RecoverStuck mengembalikan pekerjaan 'running' yang lebih tua dari cutoff ke 'queued',
-// sehingga pemeriksaan yang macet setelah crash bisa dijalankan ulang.
+// RecoverStuck menggagalkan pekerjaan 'running' yang lebih tua dari cutoff.
 func TestRecoverStuckRuns(t *testing.T) {
 	fm := &fakeModel{script: func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
 		return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
@@ -796,19 +1721,16 @@ func TestRecoverStuckRuns(t *testing.T) {
 		t.Errorf("RecoverStuck terlalu agresif: %d dikembalikan, mau 0", n)
 	}
 
-	// RecoverStuck dengan usia 0 (semua yang sudah mulai dianggap macet) memulihkan pekerjaan.
+	// RecoverStuck dengan usia 0 (semua yang sudah mulai dianggap macet) menggagalkan pekerjaan.
 	n, err = h.q.RecoverStuck(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n != 1 {
-		t.Errorf("RecoverStuck: %d dipulihkan, mau 1", n)
+		t.Errorf("RecoverStuck: %d digagalkan, mau 1", n)
 	}
-
-	// Setelah dipulihkan, pekerjaan bisa diklaim dan dijalankan ulang.
-	h.q.claimAndRun(context.Background())
-	if got := h.getCase("R-01").Status; got != "needs_decision" {
-		t.Fatalf("setelah pemulihan status %s, mau needs_decision", got)
+	if got := h.getCase("R-01").Status; got != "check_failed" {
+		t.Fatalf("setelah watchdog status %s, mau check_failed", got)
 	}
 }
 
@@ -826,9 +1748,9 @@ func TestVideoFilesUseNeutralNamesAndAreDeleted(t *testing.T) {
 		case 1:
 			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
 		case 2:
-			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+			return genText(unboxingObservationJSON(0.9, completeUnboxing(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"})), nil
 		default:
-			return genText(explJSON("accept", "Video pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+			return genText(explJSON("accept", "Video unboxing memperlihatkan kerusakan pada barang. Menerima retur lebih sesuai.")), nil
 		}
 	}
 	h.run()
@@ -862,11 +1784,11 @@ func TestVideo503RetriesAndCleansUp(t *testing.T) {
 		case 2:
 			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
 		case 3:
-			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "video unboxing pembeli", Clarity: "high"})), nil
+			return genText(unboxingObservationJSON(0.9, completeUnboxing(rules.VideoAnswerYes), rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"})), nil
 		case 4:
 			return nil, &genai.APIError{Code: 503, Status: "UNAVAILABLE", Message: "sementara tidak tersedia"}
 		default:
-			return genText(explJSON("accept", "Video pembeli memperlihatkan retak yang jelas. Menerima retur ini paling cepat selesai.")), nil
+			return genText(explJSON("accept", "Video unboxing memperlihatkan kerusakan pada barang. Menerima retur lebih sesuai.")), nil
 		}
 	}
 	h.run()
@@ -896,8 +1818,8 @@ func TestVideo503ExhaustionStaysCheckingAndRequeues(t *testing.T) {
 		t.Fatalf("status %s, mau tetap checking", got)
 	}
 	run, err := store.New(h.pool).GetRun(context.Background(), store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if err != nil || run.Status != "queued" || run.NextAt == nil {
-		t.Fatalf("run = %#v, err=%v; mau queued dengan jadwal ulang", run, err)
+	if err != nil || run.Status != "delayed" || run.NextAt == nil {
+		t.Fatalf("run = %#v, err=%v; mau delayed dengan jadwal ulang", run, err)
 	}
 	found := false
 	for _, s := range h.trace("R-01") {
@@ -909,12 +1831,12 @@ func TestVideo503ExhaustionStaysCheckingAndRequeues(t *testing.T) {
 }
 
 func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
-	at, label := "0:01", "LABEL-LAIN"
+	at, label := "00:01", "LABEL-LAIN"
 	obs := rules.Observation{Findings: []rules.Finding{{Side: "buyer", Text: "retak", Source: "Video unboxing pembeli, detik 0:01", Clarity: "high"}}, Video: &rules.VideoObservation{}}
 	obs.Video.SegelAwal.MulaiTertutup, obs.Video.SegelAwal.Detik = "tidak", &at
 	obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik = &label, &at
 	d := &caseData{frames: []videoFrame{{Name: "frame-a.jpg", At: at, Source: "buyer"}}}
-	analysis := (&Analyzer{}).composeAnalysis(store.Case{ID: "R-01", OrderSn: "PESAN-01"}, d, obs, rules.Decision{}, "")
+	analysis := (&Analyzer{}).composeAnalysis(store.Case{ID: "R-01", OrderSn: "PESAN-01"}, d, obs, rules.Decision{}, "", rules.Case{Qty: 1})
 	var out map[string]any
 	if err := json.Unmarshal(analysis, &out); err != nil {
 		t.Fatal(err)
@@ -935,7 +1857,7 @@ func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
 }
 
 func TestSealAndPartialLabelStayNeutral(t *testing.T) {
-	at, partial := "0:02", "PESAN"
+	at, partial := "00:02", "PESAN"
 	obs := rules.Observation{Video: &rules.VideoObservation{}}
 	obs.Video.SegelAwal.MulaiTertutup, obs.Video.SegelAwal.Detik = "tidak", &at
 	obs.Video.NomorLabel.Teks, obs.Video.NomorLabel.Detik = &partial, &at
@@ -951,7 +1873,7 @@ func TestSealAndPartialLabelStayNeutral(t *testing.T) {
 			t.Fatalf("kondisi segel tidak boleh jadi kesimpulan: %q", finding.Text)
 		}
 	}
-	if findings[0].Text != "Periksa kondisi paket di detik 0:02." {
+	if findings[0].Text != "Periksa kondisi paket di detik 00:02." {
 		t.Fatalf("teks segel %q", findings[0].Text)
 	}
 	if findings[1].Text != "Nomor label hanya terlihat sebagian; periksa frame ini." {
@@ -959,10 +1881,38 @@ func TestSealAndPartialLabelStayNeutral(t *testing.T) {
 	}
 }
 
+func TestFindingTimestampValidation(t *testing.T) {
+	if got := timestampFromText("video packing, detik 0:03"); got != "00:03" {
+		t.Fatalf("timestamp = %q, want 00:03", got)
+	}
+	if got := timestampFromText("video packing, detik 1:60"); got != "" {
+		t.Fatalf("timestamp invalid second = %q", got)
+	}
+	d := &caseData{
+		packingVideo:     "packing.mp4",
+		observedEvidence: map[string]bool{"packing.mp4": true},
+		videoDurations:   map[string]float64{"packing.mp4": 4},
+	}
+	if !validObservedVideoTimestamp(d, "video packing", "00:03") {
+		t.Error("timestamp yang diamati dan masih dalam durasi harus valid")
+	}
+	obs := rules.Observation{Findings: []rules.Finding{{Source: "video packing, detik 1:60", Text: "paket"}}}
+	sanitizeObservationTimestamps(&obs, d)
+	if len(obs.Findings) != 0 {
+		t.Fatalf("timestamp rusak harus dibuang: %#v", obs.Findings)
+	}
+	if validObservedVideoTimestamp(d, "video packing", "00:04") {
+		t.Error("timestamp tepat setelah durasi harus ditolak")
+	}
+	if validObservedVideoTimestamp(d, "foto pembeli", "00:03") {
+		t.Error("timestamp dari sumber non-video harus ditolak")
+	}
+}
+
 func TestObservationSchemaMakesVideoOptional(t *testing.T) {
 	schema := observationSchema()
-	if len(schema.Required) != 2 || schema.Required[0] != "findings" || schema.Required[1] != "confidence" {
-		t.Fatalf("field wajib schema %v, mau findings dan confidence", schema.Required)
+	if len(schema.Required) != 3 || schema.Required[0] != "findings" || schema.Required[1] != "confidence" || schema.Required[2] != "claim_status" {
+		t.Fatalf("field wajib schema %v, mau findings, confidence, dan claim_status", schema.Required)
 	}
 }
 
@@ -979,8 +1929,8 @@ func TestVideoFileDeletedWhenObservationFails(t *testing.T) {
 		return genText(`{"findings":[],"confidence":2}`), nil // schema invalid twice
 	}
 	h.run()
-	if got := h.getCase("R-01").Status; got != "check_failed" {
-		t.Fatalf("status %s, mau check_failed", got)
+	if got := h.getCase("R-01").Status; got != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", got)
 	}
 	if len(video.deleted) != 1 || video.deleted[0] != video.name {
 		t.Fatalf("file Gemini harus dihapus saat gagal: %#v", video.deleted)
@@ -1014,10 +1964,8 @@ func TestMissingVideoNotSellerEvidence(t *testing.T) {
 		}
 	}
 	h.run()
-	var sugg map[string]string
-	_ = json.Unmarshal(h.getCase("R-01").Suggestion, &sugg)
-	if sugg["option"] != "partial" {
-		t.Errorf("saran %q, mau partial (video hilang bukan bukti seller)", sugg["option"])
+	if got := analysisOption(t, h.getCase("R-01")); got != "partial" {
+		t.Errorf("pilihan %q, mau partial (video hilang bukan bukti seller)", got)
 	}
 }
 
@@ -1128,6 +2076,26 @@ func TestExplanationRejectsEvidenceFilename(t *testing.T) {
 	}
 }
 
+func TestExplanationRejectsUnavailableEvidenceClaim(t *testing.T) {
+	req := explainRequest{Option: "partial", Price: 89000, Amount: 26700,
+		EvidenceTypes: map[string]bool{"video_unboxing": true},
+		Findings:      []rules.Finding{{Side: "buyer", Source: "video unboxing pembeli", Clarity: "high", Text: "retak terlihat"}},
+	}
+	if err := validateExplanation(explainResponse{Option: "partial", Text: "Foto pembeli menunjukkan retak. Refund Rp26.700."}, "partial", req); err == nil {
+		t.Fatal("klaim foto yang tidak tersedia harus ditolak")
+	}
+}
+
+func TestExplanationRequiresEvidenceFinding(t *testing.T) {
+	req := explainRequest{Option: "dispute", Price: 89000,
+		EvidenceTypes: map[string]bool{"video_packing": true},
+		Findings:      []rules.Finding{{Side: "buyer", Source: "video unboxing pembeli", Clarity: "high", Text: "retak terlihat"}},
+	}
+	if err := validateExplanation(explainResponse{Option: "dispute", Text: "Video packing mendukung banding. Bukti ini cukup jelas."}, "dispute", req); err == nil {
+		t.Fatal("klaim video packing tanpa temuan harus ditolak")
+	}
+}
+
 func TestExplanationFallbackIsDeterministic(t *testing.T) {
 	d := &caseData{buyerEvidence: []returns.EvidenceFile{{Name: "foto-asli.jpg"}}, packingVideo: "packing.mp4", evidenceLabels: map[string]string{"foto-asli.jpg": "foto pembeli 1"}}
 	got := fallbackObservation(d)
@@ -1138,6 +2106,40 @@ func TestExplanationFallbackIsDeterministic(t *testing.T) {
 
 // Nominal di penjelasan wajib sama dengan hitungan aturan; angka lain (mis. nilai barang penuh saat
 // aturan menghitung refund sebagian) membuat penjelasan dibuang dan diganti template.
+func TestExplanationInvalidEvidenceRetriesThenUsesTemplate(t *testing.T) {
+	fm := &fakeModel{}
+	h := newHarness(t, fm)
+	h.a.Video = &fakeVideo{}
+	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}})
+	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
+		switch n {
+		case 1:
+			return genToolCall("evidence.open_buyer_evidence", map[string]any{"name": "video unboxing pembeli"}), nil
+		case 2:
+			u := completeUnboxing(rules.VideoAnswerYes)
+			u.KardusTersegelAwal = checklistAnswer(rules.VideoAnswerNo, "00:01", "Kardus sudah rusak sejak awal.")
+			return genText(unboxingObservationJSON(0.9, u, rules.Finding{Side: "neutral", Text: "Data retur tersedia.", Source: "data retur", Clarity: "low"})), nil
+		default:
+			return genText(explJSON("accept", "Foto pembeli menunjukkan retak. Menerima retur ini paling cepat selesai.")), nil
+		}
+	}
+	h.run()
+	c := h.getCase("R-01")
+	if c.Status != "needs_decision" {
+		t.Fatalf("status %s, mau needs_decision", c.Status)
+	}
+	var analysis map[string]any
+	if err := json.Unmarshal(c.Analysis, &analysis); err != nil {
+		t.Fatal(err)
+	}
+	if got := analysis["verdict"].(map[string]any)["text"]; got != templateExplanation("accept", 89000) {
+		t.Fatalf("penjelasan %q, mau template", got)
+	}
+	if fm.calls() != 4 {
+		t.Fatalf("panggilan model %d, mau 4 (observasi + penjelasan + retry)", fm.calls())
+	}
+}
+
 func TestExplanationWrongAmountDiscarded(t *testing.T) {
 	req := explainRequest{Option: "partial", Price: 89000, Amount: 26700}
 	if err := validateExplanation(explainResponse{Option: "partial",
@@ -1159,9 +2161,8 @@ func TestExplanationWrongAmountDiscarded(t *testing.T) {
 	}
 }
 
-// TestRestartMidAnalysis: kasus checking tanpa run (seperti setelah demo-reset + restart app)
-// diambil oleh Enqueue dan diproses sampai selesai; tidak perlu menunggu ticker 30 detik.
-func TestRestartMidAnalysis(t *testing.T) {
+// Kasus belum dicek tidak otomatis masuk antrean; tombol Cek sekarang memakai jalur eksplisit.
+func TestNotCheckedNeedsExplicitEnqueue(t *testing.T) {
 	fm := &fakeModel{}
 	h := newHarness(t, fm)
 	h.seedCase("R-01", "ITEM_DAMAGED", 89000, "retak", evidenceImg)
@@ -1174,18 +2175,21 @@ func TestRestartMidAnalysis(t *testing.T) {
 		t.Fatal("run tidak boleh ada sebelum Enqueue")
 	}
 
-	// Enqueue (setara startup enqueueAll): membuat run baru untuk kasus checking tanpa run.
-	h.q.Enqueue(ctx, h.shop)
-
+	if _, err := store.New(h.pool).SetCaseNotChecked(ctx, store.SetCaseNotCheckedParams{ShopID: h.shop, ID: "R-01"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.getCase("R-01").Status; got != "not_checked" {
+		t.Fatalf("status %s, mau not_checked", got)
+	}
+	if err := h.q.EnqueueCase(ctx, h.shop, "R-01"); err != nil {
+		t.Fatalf("enqueue eksplisit: %v", err)
+	}
 	run, err := store.New(h.pool).GetRun(ctx, store.GetRunParams{ShopID: h.shop, CaseID: "R-01"})
-	if err != nil {
-		t.Fatalf("run harus dibuat setelah Enqueue: %v", err)
-	}
-	if run.Status != "queued" {
-		t.Fatalf("run.Status %s, mau queued", run.Status)
+	if err != nil || run.Status != "queued" {
+		t.Fatalf("run sesudah Cek sekarang = %s, err=%v; mau queued", run.Status, err)
 	}
 
-	// Setelah Enqueue, kasus bisa diproses normal.
+	// Setelah Cek sekarang, kasus bisa diproses normal.
 	fm.script = func(n int, _ []*genai.Content) (*genai.GenerateContentResponse, error) {
 		if n == 1 {
 			return genText(obsJSON(0.9, rules.Finding{Side: "buyer", Text: "retak terlihat", Source: "foto pembeli 1", Clarity: "high"})), nil
@@ -1281,11 +2285,9 @@ func TestUnknownEvidenceDropped(t *testing.T) {
 			t.Error("bukti-palsu.jpg tidak pernah dikembalikan tool; temuan harus dibuang")
 		}
 	}
-	// Saran hanya dari temuan yang valid: foto.svg (buyer, high) → R1 → accept.
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "accept" {
-		t.Errorf("saran %q, mau accept (hanya temuan valid yang dihitung)", sugg["option"])
+	// Pilihan hanya dari temuan yang valid: foto.svg (buyer, high) → R1 → accept.
+	if got := analysisOption(t, c); got != "accept" {
+		t.Errorf("pilihan %q, mau accept (hanya temuan valid yang dihitung)", got)
 	}
 }
 
@@ -1315,11 +2317,9 @@ func TestBuyerEvidenceOwnershipEnforced(t *testing.T) {
 	if c.Status != "needs_decision" {
 		t.Fatalf("status %s, mau needs_decision", c.Status)
 	}
-	// Saran harus accept (foto.svg diperlakukan sebagai bukti pembeli, bukan seller).
-	var sugg map[string]string
-	_ = json.Unmarshal(c.Suggestion, &sugg)
-	if sugg["option"] != "accept" {
-		t.Errorf("saran %q, mau accept (foto pembeli diperlakukan sebagai bukti pembeli setelah enforcement)", sugg["option"])
+	// Pilihan harus accept (foto.svg diperlakukan sebagai bukti pembeli, bukan seller).
+	if got := analysisOption(t, c); got != "accept" {
+		t.Errorf("pilihan %q, mau accept (foto pembeli diperlakukan sebagai bukti pembeli setelah enforcement)", got)
 	}
 	// Findings di analysis harus menyimpan sisi yang sudah dikoreksi.
 	var analysis map[string]any

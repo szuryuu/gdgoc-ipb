@@ -3,14 +3,14 @@
 # Jalankan setelah `git add` dan sebelum `git commit`: make secrets
 #
 # Exit 1 bila pemeriksaan 1-4 menemukan sesuatu. Pemeriksaan 5 hanya daftar untuk ditinjau manusia.
-# Berkas biner (gambar, font, .figcraft) tidak dipindai.
+# Berkas biner (gambar dan font) tidak dipindai.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 2
 mkdir -p var
 tmp=$(mktemp -d var/.secret-scan.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 found=0
-excl=(':!var' ':!design/assets' ':!design/references')
+excl=(':!var')
 
 echo "berkas di-stage: $(git diff --cached --name-only | wc -l); berkas di index: $(git ls-files | wc -l)"
 

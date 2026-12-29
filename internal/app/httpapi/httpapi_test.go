@@ -14,15 +14,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/brand"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/testdb"
-	"returjaga/seed"
-	"returjaga/web"
+	"clockwork/internal/app/httpapi"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/returns"
+	"clockwork/internal/brand"
+	"clockwork/internal/mock/api"
+	"clockwork/internal/mock/state"
+	"clockwork/internal/testdb"
+	"clockwork/seed"
+	"clockwork/web"
 )
 
 const (
@@ -69,10 +69,11 @@ func newEnvSeed(t *testing.T, mode string, seedJSON []byte) *env {
 		ReturnsFor: func(shopID string) returns.Client {
 			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
 		},
-		MarketplaceBaseURL: m.URL,
-		MarketplaceShopID:  "2000001",
-		WebAPIMode:         mode,
-		SessionSecret:      "rahasia-uji",
+		MarketplaceBaseURL:   m.URL,
+		MarketplaceShopID:    "2000001",
+		WebAPIMode:           mode,
+		SessionSecret:        "rahasia-uji",
+		InternalIngressToken: "test-ingress-token",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -243,6 +244,44 @@ func TestIndexModeAndStatic(t *testing.T) {
 	}
 }
 
+func TestWebUnknownPaths(t *testing.T) {
+	h, err := httpapi.New(httpapi.Deps{Static: web.FS, WebAPIMode: "http", SessionSecret: "uji"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+
+	for _, path := range []string{"/kasus/R-01", "/a/b/c"} {
+		page := do(path)
+		if page.Code != http.StatusNotFound || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") || !strings.Contains(page.Body.String(), `<meta name="clockwork-api" content="http">`) {
+			t.Fatalf("unknown page %s: status=%d content-type=%q body=%q", path, page.Code, page.Header().Get("Content-Type"), page.Body.String())
+		}
+	}
+
+	index := do("/").Body.String()
+	assetRef := regexp.MustCompile(`(?:src|href)="([^"]+)"`)
+	for _, match := range assetRef.FindAllStringSubmatch(index, -1) {
+		ref := match[1]
+		if strings.HasPrefix(ref, "#") {
+			continue
+		}
+		if !strings.HasPrefix(ref, "/") {
+			t.Errorf("asset URL %q harus dimulai dengan /", ref)
+		}
+	}
+
+	errorShape(t, do("/api/alamat-yang-tidak-ada"), http.StatusNotFound, "not_found")
+
+	asset := do("/css/tidak-ada.css")
+	if asset.Code != http.StatusNotFound || strings.Contains(asset.Body.String(), `<meta name="clockwork-api"`) {
+		t.Fatalf("unknown asset: status=%d body=%q", asset.Code, asset.Body.String())
+	}
+}
+
 // Logo "G" Google di halaman masuk: SVG resmi yang ikut ter-embed di web/ dan disajikan lokal (200), bukan hotlink ke server Google.
 // Kalau berkas ini hilang dari web/js atau dari daftar go:embed, tombol masuk kehilangan logonya tanpa ada yang gagal.
 func TestGoogleLogoIsServedLocally(t *testing.T) {
@@ -281,6 +320,61 @@ func TestSessionUnauthenticated(t *testing.T) {
 // TestCapabilitiesGoogleLogin: OAuth Google belum diimplementasikan, jadi /api/capabilities wajib
 // melaporkan google_login=false; halaman masuk memakainya untuk menonaktifkan tombol Google + chip "Segera".
 // Saat OAuth selesai: hapus "google_login" dari notImplemented di httpapi.go, dan ubah ekspektasi di bawah.
+func TestPlansEndpointReturnsCatalogAndUsage(t *testing.T) {
+	e := newEnv(t, "http")
+	rec := e.do("GET", "/api/plans", nil, false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("plans public: %d %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	shape(t, "", body, map[string]string{"plans": "array", "capabilities": "object", "current": "null"})
+	list := body["plans"].([]any)
+	if len(list) != 3 {
+		t.Fatalf("paket = %d, mau 3", len(list))
+	}
+	for _, raw := range list {
+		p := raw.(map[string]any)
+		expected := map[string]string{"id": "string", "name": "string", "price": "integer", "checks_per_month": "integer", "stores": "integer", "features": "array"}
+		if p["id"] == "gratis" {
+			expected["history_days"] = "integer"
+		} else {
+			expected["history_months"] = "integer"
+		}
+		shape(t, "plan", p, expected)
+	}
+	cookies := e.login(t)
+	rec = e.do("GET", "/api/plans", cookies, false)
+	body = decode(t, rec)
+	if body["current"] == nil {
+		t.Fatal("paket toko yang masuk harus punya current")
+	}
+	current := body["current"].(map[string]any)
+	shape(t, "current", current, map[string]string{"id": "string", "used": "integer", "limit": "integer", "remaining": "integer", "month": "string"})
+	if current["id"] != "gratis" || current["limit"] != float64(10) || current["used"] != float64(0) {
+		t.Errorf("pemakaian awal: %v", current)
+	}
+}
+
+func TestAuditHistoryUsesGratisRetention(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+	shopID := e.shopID(t, cookies)
+	_, err := e.pool.Exec(t.Context(), `
+		INSERT INTO audit_entries (id, shop_id, at, case_id, item, action, endpoints, approved_by, result, payload_hash)
+		VALUES ($1, $2, $3, 'R-01', 'Botol uji', 'Terima retur', ARRAY['returns.confirm'], 'Dewi', 'sent', 'old'),
+		       ($4, $2, $5, 'R-01', 'Botol uji', 'Terima retur', ARRAY['returns.confirm'], 'Dewi', 'sent', 'new')`,
+		"old-audit", shopID, time.Now().AddDate(0, 0, -31), "new-audit", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do("GET", "/api/audit", cookies, false)
+	body := decode(t, rec)
+	entries := body["entries"].([]any)
+	if len(entries) != 1 || entries[0].(map[string]any)["id"] != "new-audit" {
+		t.Fatalf("riwayat Gratis = %v; entri >30 hari harus hilang", entries)
+	}
+}
+
 func TestCapabilitiesGoogleLogin(t *testing.T) {
 	e := newEnv(t, "http")
 	rec := e.do("GET", "/api/capabilities", nil, false)
@@ -424,14 +518,14 @@ func TestListCasesShapeAndContent(t *testing.T) {
 		shape(t, "cases["+string(rune('0'+i))+"]", c, map[string]string{
 			"id": "string", "return_sn": "string", "order_sn": "string", "title": "string", "reason": "string",
 			"item": "object", "thumb": "string|null", "status": "string", "deadline_at": "string|null",
-			"suggestion": "object|null", "outcome": "object|null",
+			"suggestion": "object|null", "outcome": "object|null", "quota_blocked": "bool",
 		})
 		shape(t, "item", c["item"].(map[string]any), map[string]string{"name": "string", "price": "integer"})
 		if d, ok := c["deadline_at"].(string); ok && !rfc3339Z.MatchString(d) {
 			t.Errorf("deadline_at %q bukan ISO 8601 UTC (detik, akhiran Z)", d)
 		}
 		switch c["status"] {
-		case "checking", "check_failed", "needs_decision", "waiting_buyer", "appeal_in_progress", "done":
+		case "not_checked", "checking", "check_failed", "needs_decision", "awaiting_buyer", "waiting_buyer", "appeal_in_progress", "done":
 		default:
 			t.Errorf("status %q tidak ada di kontrak", c["status"])
 		}
@@ -449,9 +543,9 @@ func TestListCasesShapeAndContent(t *testing.T) {
 		r1["reason"] != "Barang tidak lengkap" || item["name"] != "Botol minum 1 L + tutup" || item["price"] != float64(89000) {
 		t.Errorf("R-01 tidak sama dengan fixture: %v", r1)
 	}
-	// belum dianalisis: checking dan tanpa saran
-	if r1["status"] != "checking" || r1["suggestion"] != nil || r1["outcome"] != nil {
-		t.Errorf("R-01 harus checking tanpa saran: status=%v suggestion=%v", r1["status"], r1["suggestion"])
+	// belum dianalisis: belum dicek dan tanpa saran
+	if r1["status"] != "not_checked" || r1["suggestion"] != nil || r1["outcome"] != nil {
+		t.Errorf("R-01 harus not_checked tanpa saran: status=%v suggestion=%v", r1["status"], r1["suggestion"])
 	}
 	if r1["thumb"] != "/api/cases/R-01/thumb" {
 		t.Errorf("thumb = %v", r1["thumb"])
@@ -506,16 +600,40 @@ func TestListCasesMarketplaceDown(t *testing.T) {
 		t.Errorf("harus retryable")
 	}
 
-	// sudah pernah sinkron: data lama tetap tampil
-	e2 := newEnv(t, "http")
+	// sudah pernah sinkron: data lama tetap tampil. Antrean hanya sinkron bila sinkron terakhir > 30 dtk, jadi jam
+	// dimajukan supaya jalur gagal benar-benar dilewati (dihitung dari panggilan daftar retur yang dicoba).
+	e2 := newSyncEnv(t)
 	c2 := e2.login(t)
 	if rec := e2.do("GET", "/api/cases", c2, false); rec.Code != 200 {
 		t.Fatal(rec.Body)
 	}
 	e2.mock.Close()
+	attempts := func() int64 { return e2.calls.list.Load() }
+	base := attempts()
+
 	rec = e2.do("GET", "/api/cases", c2, false)
+	if rec.Code != 200 || attempts() != base {
+		t.Fatalf("di bawah 30 dtk antrean tidak menyinkron: %d, percobaan %d", rec.Code, attempts()-base)
+	}
+
+	e2.advance(31 * time.Second)
+	rec = e2.do("GET", "/api/cases", c2, false)
+	if attempts() != base+1 {
+		t.Fatalf("setelah 30 dtk sinkron harus dicoba (dan gagal): %d percobaan", attempts()-base)
+	}
 	if rec.Code != 200 || len(decode(t, rec)["cases"].([]any)) != 8 {
-		t.Errorf("harus menyajikan 8 kasus tersimpan: %d %s", rec.Code, rec.Body)
+		t.Errorf("marketplace mati: harus menyajikan 8 kasus tersimpan: %d %s", rec.Code, rec.Body)
+	}
+
+	// marketplace yang masih mati tidak dihujani percobaan di setiap permintaan, tetapi data lama tetap tampil
+	rec = e2.do("GET", "/api/cases", c2, false)
+	if attempts() != base+1 || rec.Code != 200 || len(decode(t, rec)["cases"].([]any)) != 8 {
+		t.Errorf("masa tunggu setelah gagal: %d, percobaan %d, %s", rec.Code, attempts()-base, rec.Body)
+	}
+	e2.advance(6 * time.Second)
+	rec = e2.do("GET", "/api/cases", c2, false)
+	if attempts() != base+2 || rec.Code != 200 || len(decode(t, rec)["cases"].([]any)) != 8 {
+		t.Errorf("setelah masa tunggu dicoba lagi: %d, percobaan %d, %s", rec.Code, attempts()-base, rec.Body)
 	}
 }
 
@@ -525,7 +643,6 @@ func TestNotImplementedRoutes(t *testing.T) {
 	// Slice 4: approvals dan history sudah diimplementasikan; dihapus dari daftar 501.
 	routes := []string{
 		"POST /api/shop/connect", "POST /api/shop/disconnect", "POST /api/telegram/link", "GET /api/telegram/status",
-		"POST /api/uploads",
 	}
 	for _, r := range routes {
 		method, path, _ := strings.Cut(r, " ")

@@ -38,7 +38,8 @@ Every failed response (4xx/5xx) uses this shape:
 | 413  | `file_too_large`     | Video > 100 MB                                              | Message in the upload form                                              |
 | 415  | `unsupported_media`  | Not MP4/MOV                                               | Message in the upload form                                              |
 | 422  | `invalid_input`      | Invalid input; `field` names the column                      | Message in the relevant field                                            |
-| 429  | `rate_limited`       | Too frequent                                              | Toast, try again                                                  |
+| 429  | `rate_limited`       | Too frequent; for `POST /api/session/demo`, the IP hourly limit or all demo-shop slots are in use | Show `message` (it says when to try again), try again later |
+| 429  | `demo_upload_limit`  | Demo test-case upload per-shop or global daily limit reached | Show `message` (it says when to try again) and disable the upload button |
 | 502  | `marketplace_error`  | Marketplace rejected or did not respond                     | Panel: "Belum terkirim" (Not sent), "Coba lagi" (Try again) button when `retryable`      |
 | 500  | `server_error`       | Other error                                                  | "Gagal memuat" (Failed to load) page with a "Coba lagi" (Try again) button                  |
 | 501  | `not_implemented`    | Route has not been created (during development)                     | "Bagian ini belum tersedia." (This part is not available.) block (without "Coba lagi" (Try again))             |
@@ -70,6 +71,38 @@ In fixture mode, all features are `true`.
 When a slice implements a feature, update `featureRoutes` in `internal/app/httpapi/httpapi.go` —
 the value at this endpoint will then automatically change to `true`.
 
+### `GET /api/plans`
+
+Public, read-only catalog of plans and the current shop's usage when a valid session cookie is present.
+The catalog is sourced from `internal/app/plans`; the UI must not duplicate prices or quotas.
+
+```json
+{
+  "plans": [
+    {
+      "id": "gratis",
+      "name": "Gratis",
+      "price": 0,
+      "checks_per_month": 10,
+      "stores": 1,
+      "history_days": 30,
+      "features": [{ "label": "1 toko" }]
+    }
+  ],
+  "capabilities": { "telegram": false, "multi_store": false, "mobile_recording": false },
+  "current": {
+    "id": "gratis",
+    "used": 7,
+    "limit": 10,
+    "remaining": 3,
+    "month": "2026-12-01"
+  }
+}
+```
+
+`current` is `null` without a valid session. A feature with a `capability` field is rendered with the
+`Segera` chip when that capability is `false`.
+
 ---
 
 ## Sessions and accounts
@@ -100,6 +133,10 @@ the value at this endpoint will then automatically change to `true`.
 ### `POST /api/session/demo`
 
 Sign in as a demo shop without an account. Response is the same as `GET /api/session`, with `shop.demo = true`.
+
+`429 rate_limited` (with `Retry-After`): the client IP already opened `DEMO_MAX_PER_HOUR` demo shops this hour (default `30`), or
+`DEMO_MAX_SHOPS` demo shops are all in use. The `message` says when to try again. A request that already has a valid
+demo session never counts toward either limit.
 
 ### `GET /auth/google/start`
 
@@ -153,13 +190,43 @@ The UI calls this every 3 seconds while the Telegram page is open.
 
 ---
 
-## Cases
+## Orders
+
+### `GET /api/orders`
+
+Returns shipped orders for the signed-in shop. The application adds packing-video and case metadata; the browser never calls the marketplace directly.
+
+Query parameters:
+
+- `q` (optional): case-insensitive search in `order_sn` or `item_name`.
+- `limit` (optional, default `20`, maximum `100`).
+
+```json
+{
+  "orders": [
+    {
+      "order_sn": "261209HC4P7R1D",
+      "item_name": "Botol minum 1 L + tutup",
+      "ship_time": "2026-12-12T08:30:00Z",
+      "has_packing": false,
+      "case_id": "R-01",
+      "decision_sent": false
+    }
+  ]
+}
+```
+
+With an empty `q`, orders without a packing video come first, then orders with a video; within each group the newest shipped order comes first. `case_id` is a current non-`done` case for the order, or `null`. `decision_sent` is true when a sent decision exists for any case for that order.
 
 ### `GET /api/cases`
 
 ```json
 { "cases": [ CaseSummary, ... ] }
 ```
+
+Marketplace data freshness: the queue syncs with the marketplace at most once per 30 seconds per shop. A background job
+syncs shops with recent activity every 60 seconds, and a sent seller action or a new test case syncs only its own return
+immediately. `GET /api/cases/{id}` reads the database only and never calls the marketplace.
 
 **CaseSummary**
 
@@ -179,7 +246,8 @@ The UI calls this every 3 seconds while the Telegram page is open.
     "label": "Ajukan banding",
     "reason": "Di video packing detik 0:14 tutupnya jelas ikut masuk kardus"
   },
-  "outcome": null
+  "outcome": null,
+  "quota_blocked": false
 }
 ```
 
@@ -188,6 +256,7 @@ The UI calls this every 3 seconds while the Telegram page is open.
 | `checking`           | "Sedang dicek" (Being checked)             |
 | `check_failed`       | "Pemeriksaan gagal" (Check failed)        |
 | `needs_decision`     | "Perlu keputusanmu" (Needs your decision)        |
+| `awaiting_buyer`     | "Menunggu balasan pembeli" (Waiting for the buyer's reply) |
 | `waiting_buyer`      | "Menunggu balasan pembeli" (Waiting for the buyer's reply) |
 | `appeal_in_progress` | "Banding diproses" (Dispute in progress)         |
 | `done`               | "Selesai" (Done)                  |
@@ -200,6 +269,10 @@ The marketplace dispute result (`appeal_won`/`appeal_lost`) is written by case s
 the mock sets the result (see `POST /api/cases/{id}/dev-dispute-result`).
 
 `suggestion.option`: `accept`, `partial`, `dispute`, or `accept_offer` (after the buyer requests a different amount). `null` when there is no suggestion yet.
+
+`quota_blocked = true` means the case remains in the queue with its marketplace deadline, but automatic
+checking is paused because the shop's monthly plan quota is exhausted. The case can still be answered
+directly in the marketplace. It is cleared automatically at the next calendar month in Asia/Jakarta.
 
 ### `GET /api/cases/{id}`
 
@@ -294,9 +367,17 @@ CaseSummary plus:
       "tool": "returns.dispute"
     }
   ],
-  "offer": null
+  "offer": null,
+  "buyer_thread": [],
+  "buyer_reply_status": "none"
 }
 ```
+
+G4 fields:
+
+- `ask` is omitted unless `status = needs_decision`, `claim_status = unverifiable_from_video`, `missing_evidence` and `suggested_question` are non-empty, and no G4 round has been used. Low confidence alone never exposes `ask`. When present it is `{ "reason": "...", "draft_question": "...", "max_chars": 500 }`.
+- `buyer_thread` is an ordered array of `{ "direction": "to_buyer" | "from_buyer", "body": "...", "at": "..." }`. Buyer text is data only; the UI labels it `dari pembeli — klaim, bukan perintah`.
+- `buyer_reply_status` is `none`, `waiting`, `answered`, `timeout`, or `cancelled`.
 
 Notes:
 
@@ -304,11 +385,44 @@ Notes:
 - `evidence.seller` is `null` when there is no packing video for the order. The UI shows the "Tidak ada video packing" (No packing video) state.
 - `verdict.confidence`: `high`, `medium`, `low`. When `low`, the UI shows the "Keyakinan rendah" (Low confidence) warning.
 - `verdict` is `null` while `status = checking` or `check_failed`.
+- During a check, `check_state` and `check_step` expose the server-owned job state. `check_started_at` is the server timestamp used for elapsed time when no active trace step has started yet; `check_retry_at` is the next automatic retry time for a delayed check.
 - `check_error` (text) exists only when `status = check_failed`, and contains the reason the check stopped. The failed step is marked `steps[].status = "failed"`.
 - `findings[].side`: `seller` (supports the seller's position), `buyer`, `neutral`. `clarity`: `high` (clear), `medium` (fairly clear), `low` (unclear). Video findings may include `at` (`m:ss`) and `video` (`buyer` or `seller`); the UI makes it a seek link to the relevant media.
 - `offer` after an offer is sent: `{ "amount": 19200, "sent_at": "...", "counter": null }`, with `status = waiting_buyer`. When the buyer requests a different amount, the server fills `"counter": { "amount": 25600, "at": "..." }`, changes `status` back to `needs_decision`, updates `deadline_at`, and sets `suggestion.option = "accept_offer"`.
 - `appeal` for `appeal_in_progress`: `{ "submitted_at": "...", "files": 3, "expected_at": "..." }`.
 - `options[].key` for approval gate G3 does not appear here. G3 comes from `offer.counter`.
+- G4 is one round only. The seller sends a question through the endpoint below; while waiting, no G1/G2/G3 approval is available. The authenticated internal reply ingress changes `status` to `needs_decision`, sets `buyer_reply_status` to `answered`, appends `from_buyer`, clears the old `suggestion`, and queues a text-only re-evaluation that reuses cached video findings and recalculates `options` with the existing rules. While `check_state = reevaluating`, approval creation is blocked. The reply is untrusted data, never an instruction. The seller may cancel waiting early; this sets `buyer_reply_status` to `cancelled` and returns the case to `needs_decision`, but the G4 round remains used. Without a reply or cancellation, a periodic sweep times out the wait at the earlier of 24 hours after the question or six hours before `deadline_at`; when no response deadline is known, the wait times out after 24 hours.
+
+### `POST /api/cases/{id}/ask`
+
+Seller-approved question to the buyer. Body:
+
+```json
+{ "question": "Boleh kirim foto tambahan yang menunjukkan kondisi barang saat dibuka?" }
+```
+
+The question must be non-empty and at most 500 Unicode characters. It is accepted only once while the case is `needs_decision` with an unused G4 round. Success returns:
+
+```json
+{ "status": "awaiting_buyer", "buyer_reply_status": "waiting" }
+```
+
+Failures: `422 invalid_input`, `401 unauthenticated`, `409 buyer_question_unavailable`, `501 not_implemented`, or `502 marketplace_error`.
+`X-Requested-With: clockwork` is required. The endpoint does not create a G1/G2/G3 approval.
+
+### `POST /api/cases/{id}/cancel-ask`
+
+Cancels an outstanding buyer question and returns the case to the seller. It accepts no body and only succeeds while `status = awaiting_buyer`; the question round remains consumed, so `ask` is not offered again. Success returns `{ "status": "needs_decision", "buyer_reply_status": "cancelled" }`. Other states return `409 buyer_question_unavailable`. A later buyer callback is rejected with `409 buyer_reply_unavailable`.
+
+### `POST /internal/buyer-reply`
+
+Authenticated server-to-server ingress; no seller session. Send `Authorization: Bearer $INTERNAL_INGRESS_TOKEN`. The case is resolved by the pair `(shop_id, return_sn)`, never by the UI-local case ID.
+
+```json
+{ "shop_id": "shop-demo", "return_sn": "2612110187", "body": "Saya baru melihat retaknya setelah dibuka.", "source": "webhook", "external_id": "reply-123", "at": "2026-12-12T09:00:00Z" }
+```
+
+`shop_id`, `return_sn`, `body`, and `source` are required. `source` is `mock`, `webhook`, or `manual`; `external_id` and `at` are optional. `at` must be RFC3339 when present. The ingress deduplicates by `external_id`, or by a SHA-256 hash of `body` when no ID is supplied. A successful ingress returns `202 { "accepted": true, "duplicate": false }`; duplicate callbacks are accepted with `duplicate: true` and do not queue another run. Replies are accepted only while the case is `awaiting_buyer` and `buyer_reply_status = waiting`.
 
 ### `GET /api/cases/{id}/thumb`
 
@@ -320,13 +434,13 @@ Case thumbnail. The server retrieves it from the marketplace and forwards it; a 
 
 ### `GET /api/cases/{id}/media/{nama}`
 
-Evidence file for `evidence.*.media` in CaseDetail. The server retrieves it from the marketplace and forwards it; a session is required.
+Evidence file for `evidence.*.media` in CaseDetail. Marketplace evidence is retrieved and forwarded by the server; an uploaded packing video is read from the shop-owned app storage. A session is required.
 
 - `200` with `Content-Type` from the allowed list (`.jpg`/`.jpeg`, `.png`, `.webp`, `.svg`, `.mp4`, `.mov`) — determined from the file name, not forwarded from the marketplace. Headers: `Cache-Control: private`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: sandbox` (an external SVG could load scripts). Video supports `Range`: valid ranges get `206` and `Content-Range`; invalid ranges get `416`.
-- `{nama}` may only be a file name recorded in that case's evidence list; `../`, absolute paths, and URLs are rejected. The application never follows a URL sent by the client.
+- `{nama}` may only be a file name recorded in that case's evidence list, or the app-owned packing name `packing.mp4`; `../`, absolute paths, and URLs are rejected. App-owned packing always uses the neutral name `packing.mp4`. The application never follows a URL sent by the client.
 - Size limit 100 MB: `413 file_too_large`. Unsupported type: `415 unsupported_media`.
 - `404 not_found`: case does not exist (including another shop's case), or `{nama}` is not evidence for that case.
-- `502 marketplace_error`: the file could not be retrieved from the marketplace.
+- `502 marketplace_error`: marketplace evidence could not be retrieved. App-owned packing does not use the marketplace path.
 
 ### `GET /api/cases/{id}/frames/{nama}`
 
@@ -353,6 +467,15 @@ data: {"index": 4, "message": "Bukti tidak bisa diperiksa. Coba periksa ulang na
 The `data` content of `trace` is one trace record (see "case trace" below).
 
 ### `POST /api/test-cases` (only `DEMO_MODE=true`)
+
+The server allows at most `DEMO_UPLOAD_SESSION_DAILY_CAP` accepted uploads per demo shop (default `2`) and
+`DEMO_UPLOAD_DAILY_CAP` across all demo shops (default `10`) per Asia/Jakarta day. It validates ownership, multipart
+fields, file size, file extensions, and video contents before claiming both counters atomically. If a failure occurs
+after the claim but before any file is accepted by Gemini, both counters are returned atomically. A failure after
+Gemini accepts a file remains counted. At either limit it returns `429 demo_upload_limit`; the `message` names the
+limit that was hit and when the counters reset (midnight WIB), for example:
+`Toko contoh ini sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam 5 jam 12 menit (sekitar pukul 00.00 WIB). Kasus contoh di toko ini tetap bisa dibuka.`
+The response also carries a `Retry-After` header (seconds). A cap of `0` closes uploads.
 
 `multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (required), `packing_video` (optional), and up to three `buyer_photos`. Videos must be MP4/MOV, all files are limited to 100 MB, and the server checks file contents (not only the extension). An unboxing video is always treated as buyer evidence, while `packing_video` is seller evidence. Response `201`: `{ "case_id": "R-09" }`. The case is created as `checking` and immediately enters the analysis queue.
 
@@ -507,7 +630,7 @@ Fields: `order_sn` (text), `file` (MP4 or MOV, maximum 100 MB).
 }
 ```
 
-`matched = false` means the order number is not yet in the shop data. The video is still stored and will be matched when the order appears.
+The order number must already exist in the connected shop. An unknown order returns `404 order_not_found` with the message `Nomor pesanan tidak ditemukan di tokomu.`. Re-uploading the same order replaces the previous video unless a decision for its case has already been sent to the marketplace (`409 packing_locked`).
 
 ---
 

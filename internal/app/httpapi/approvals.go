@@ -27,12 +27,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
+	"clockwork/internal/app/approval"
+	"clockwork/internal/app/auth"
+	"clockwork/internal/app/events"
+	"clockwork/internal/app/marketplace"
+	"clockwork/internal/app/plans"
+	"clockwork/internal/app/rules"
+	"clockwork/internal/app/store"
 )
 
 // --- helper ---
@@ -94,12 +95,7 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 	}
 	req = createApprovalReq{Option: disputeReq.Option, Amount: disputeReq.Amount, Revision: disputeReq.Revision}
 
-	// G3 belum diimplementasikan di slice ini.
-	if req.Option == "accept_offer" {
-		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
-		return
-	}
-	if req.Option != "accept" && req.Option != "partial" && req.Option != "dispute" {
+	if req.Option != "accept" && req.Option != "partial" && req.Option != "dispute" && req.Option != "accept_offer" {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "option tidak valid.", false)
 		return
 	}
@@ -119,8 +115,32 @@ func (s *server) createApproval(w http.ResponseWriter, r *http.Request, sess aut
 		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.", false)
 		return
 	}
+	if stale, staleErr := s.caseAnalysisStale(ctx, sess.Shop.ID, caseID); staleErr != nil {
+		s.serverError(w, "baca versi analisis", staleErr)
+		return
+	} else if stale {
+		writeError(w, http.StatusConflict, "analysis_stale", "Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.", false)
+		return
+	}
+	if c.Status == "not_checked" || c.Status == "checking" || c.Status == "check_failed" || !validAnalysis(c) {
+		writeError(w, http.StatusConflict, "check_pending", "Tunggu hasil cek bukti.", false)
+		return
+	}
 	if c.Status != "needs_decision" {
 		writeError(w, http.StatusConflict, "case_changed", "Kasus tidak lagi membutuhkan keputusan.", false)
+		return
+	}
+	if run, runErr := q.GetRun(ctx, store.GetRunParams{ShopID: sess.Shop.ID, CaseID: caseID}); runErr == nil &&
+		run.Kind == "reeval_after_reply" && (run.Status == "queued" || run.Status == "running") {
+		writeError(w, http.StatusConflict, "check_pending", "Tunggu balasan pembeli selesai diperiksa.", true)
+		return
+	} else if runErr != nil && !errors.Is(runErr, pgx.ErrNoRows) {
+		s.serverError(w, "baca status penilaian balasan", runErr)
+		return
+	}
+	// G3 belum diimplementasikan di slice ini, tetapi tetap melewati gerbang analisis di atas.
+	if req.Option == "accept_offer" {
+		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		return
 	}
 	if c.Revision != req.Revision {
@@ -306,6 +326,13 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 		s.serverError(w, "baca kasus", err)
 		return
 	}
+	if stale, staleErr := s.caseAnalysisStale(ctx, sess.Shop.ID, apr.CaseID); staleErr != nil {
+		s.serverError(w, "baca versi analisis", staleErr)
+		return
+	} else if stale {
+		writeError(w, http.StatusConflict, "analysis_stale", "Hasil ini dibuat versi pemeriksa lama. Periksa ulang untuk hasil terbaru.", false)
+		return
+	}
 	if c.DeadlineAt != nil && !now.Before(*c.DeadlineAt) {
 		writeError(w, http.StatusConflict, "deadline_passed", "Batas waktu respons sudah lewat, jadi retur ini disetujui otomatis oleh marketplace.", false)
 		return
@@ -382,11 +409,11 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 		// Marketplace gagal: rollback Consume (agar token bisa dipakai lagi saat retry).
 		if s.ApprovalVerifier != nil {
 			for _, ep := range consumed {
-				_ = s.ApprovalVerifier.RollbackConsume(ctx, aprID, ep)
+				s.logWriteErr("batalkan konsumsi token", aprID, s.ApprovalVerifier.RollbackConsume(ctx, aprID, ep))
 			}
 		}
 		// Kembalikan status ke 'failed' (seller bisa mencoba lagi).
-		_ = q.MarkApprovalFailed(ctx, aprID)
+		s.logWriteErr("tandai approval gagal", aprID, q.MarkApprovalFailed(ctx, aprID))
 		failedStep, failedLabel := 1, "Gagal dikirim ke marketplace."
 		if row.Option == "dispute" {
 			if disputeStep == 2 {
@@ -421,7 +448,7 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 
 	// Sukses: perbarui approval, kasus, trace, audit.
 	approvedBy := sess.User.Name
-	_ = q.MarkApprovalSent(ctx, store.MarkApprovalSentParams{ID: aprID, DecidedBy: approvedBy, DecidedAt: now})
+	s.logWriteErr("tandai approval terkirim", aprID, q.MarkApprovalSent(ctx, store.MarkApprovalSentParams{ID: aprID, DecidedBy: approvedBy, DecidedAt: now}))
 
 	// Perbarui trace stage 4 (Keputusanmu) → done.
 	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
@@ -470,6 +497,10 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 	// Perbarui status kasus.
 	histEntry := buildHistoryEntry(now, row.Option, row.Amount.Int64)
 	updatedCase := s.updateCaseAfterApproval(ctx, q, c, row, now, histEntry)
+	// Marketplace baru saja berubah karena aksi ini: ambil statusnya sekarang, untuk retur ini saja.
+	if err := s.syncer.SyncReturn(ctx, sess.Shop.ID, c.ReturnSn); err != nil && !errors.Is(err, context.Canceled) {
+		s.Log.Warn("sinkron setelah aksi penjual gagal", "case", c.ID, "err", err)
+	}
 
 	s.writeAuditEntry(ctx, sess, apr, row, now, "sent")
 	s.publishTrace(sess.Shop.ID, apr.CaseID)
@@ -477,7 +508,7 @@ func (s *server) approveAction(w http.ResponseWriter, r *http.Request, sess auth
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "sent",
 		"message": sentMessageForOption(row.Option),
-		"case":    newCaseDetail(updatedCase, nil),
+		"case":    newCaseDetail(updatedCase, nil, false, nil),
 	})
 }
 
@@ -611,10 +642,10 @@ func (s *server) updateCaseAfterApproval(ctx context.Context, q *store.Queries, 
 	hist = append(hist, histEntry)
 	histJSON, _ := json.Marshal(hist)
 
-	_ = q.UpdateCaseStatus(ctx, store.UpdateCaseStatusParams{
+	s.logWriteErr("perbarui status kasus", c.ID, q.UpdateCaseStatus(ctx, store.UpdateCaseStatusParams{
 		ShopID: c.ShopID, ID: c.ID, Status: status,
 		Outcome: outcome, Offer: offer, Appeal: appeal, History: histJSON,
-	})
+	}))
 
 	// Kembalikan kasus yang sudah diperbarui untuk respons.
 	c.Status = status
@@ -661,12 +692,12 @@ func (s *server) cancelApproval(w http.ResponseWriter, r *http.Request, sess aut
 	if apr.Amount.Valid {
 		amount = pgint8(apr.Amount.Int64)
 	}
-	_ = q.InsertAuditEntry(ctx, store.InsertAuditEntryParams{
+	s.logWriteErr("catat audit pembatalan", aprID, q.InsertAuditEntry(ctx, store.InsertAuditEntryParams{
 		ID: randID("aud_"), ShopID: sess.Shop.ID, At: now,
 		CaseID: apr.CaseID, Item: "", Action: actionForOption(apr.Option),
 		Endpoints: endpoints, Amount: amount, ApprovedBy: sess.User.Name,
 		Result: "cancelled", PayloadHash: apr.PayloadHash, ApprovalID: pgtext(aprID),
-	})
+	}))
 
 	// Perbarui trace stage 4 → cancelled.
 	s.writeTraceStep(ctx, sess.Shop.ID, apr.CaseID, traceStepInput{
@@ -695,7 +726,19 @@ type auditEntryResp struct {
 }
 
 func (s *server) listAudit(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	entries, err := store.New(s.Pool).ListAuditEntries(r.Context(), sess.Shop.ID)
+	q := store.New(s.Pool)
+	shop, err := q.GetShop(r.Context(), sess.Shop.ID)
+	if err != nil {
+		s.serverError(w, "baca paket riwayat", err)
+		return
+	}
+	p := plans.Get(shop.PlanID)
+	now := s.nowUTC()
+	since := now.AddDate(0, 0, -p.HistoryDays)
+	if p.HistoryMonths > 0 {
+		since = now.AddDate(0, -p.HistoryMonths, 0)
+	}
+	entries, err := q.ListAuditEntriesSince(r.Context(), sess.Shop.ID, since)
 	if err != nil {
 		s.serverError(w, "baca audit", err)
 		return
@@ -766,7 +809,15 @@ func (s *server) writeTraceStep(ctx context.Context, shopID, caseID string, in t
 	if in.result != nil {
 		params.ResultRingkas = pgtype.Text{String: *in.result, Valid: true}
 	}
-	_ = store.New(s.Pool).UpsertTrace(ctx, params)
+	s.logWriteErr("tulis trace", caseID, store.New(s.Pool).UpsertTrace(ctx, params))
+}
+
+// logWriteErr mencatat galat dari penulisan best-effort setelah/di sekitar pengiriman ke marketplace.
+// Alur tidak berubah: yang dikirim sudah dikirim, jadi galat ini hanya boleh terlihat di log, bukan hilang.
+func (s *server) logWriteErr(what, ref string, err error) {
+	if err != nil {
+		s.Log.Error(what+" gagal", "ref", ref, "err", err)
+	}
 }
 
 // nextTraceAttempt mengembalikan nomor percobaan berikutnya untuk (round, stage, step).
@@ -812,11 +863,11 @@ func (s *server) writeAuditEntry(ctx context.Context, sess auth.Session, apr sto
 		amount = pgint8(row.Amount.Int64)
 	}
 
-	_ = store.New(s.Pool).InsertAuditEntry(ctx, store.InsertAuditEntryParams{
+	s.logWriteErr("catat audit", apr.ID, store.New(s.Pool).InsertAuditEntry(ctx, store.InsertAuditEntryParams{
 		ID: randID("aud_"), ShopID: sess.Shop.ID, At: now,
 		CaseID: apr.CaseID, Item: itemName, Action: actionForOption(row.Option),
 		Endpoints: endpoints, Amount: amount, ApprovedBy: sess.User.Name,
 		Result: result, PayloadHash: apr.PayloadHash,
 		ApprovalID: pgtext(apr.ID),
-	})
+	}))
 }
