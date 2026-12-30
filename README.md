@@ -136,6 +136,12 @@ APP_BASE_URL
 GOOGLE_CLIENT_ID
 # Google OAuth client secret.
 GOOGLE_CLIENT_SECRET
+# Google OAuth callback URL (https in production, http on localhost).
+GOOGLE_REDIRECT_URL
+# Comma-separated Google emails allowed to sign in.
+GOOGLE_ALLOWED_EMAILS
+# Google Workspace domain allowed to sign in (without @).
+GOOGLE_ALLOWED_DOMAIN
 # Telegram bot token.
 TELEGRAM_BOT_TOKEN
 # Private media directory.
@@ -159,6 +165,24 @@ WEB_API_MODE
 ```
 
 ## Deploy
+
+### Google login
+
+Google login uses OAuth 2.0 Authorization Code + PKCE (S256) with local RS256 ID-token verification against Google's JWKS, a single-use HttpOnly state cookie, and an account allowlist. It stays disabled (`google_login: false`, `501` on `/auth/google/start`) until all required variables are set.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), select or create a project and enable the **Google Identity / People API** if you want directory details (not required for `openid email profile`).
+2. **APIs & Services → OAuth consent screen:** choose **Internal** if you use a Google Workspace domain, otherwise **External**. For External in testing, add every allowed seller email under **Test users**; publish the app before allowing arbitrary accounts (still gated by the allowlist below). Do not request sensitive scopes — the app only asks for `openid email profile`.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.** Add the exact callback URI under **Authorized redirect URIs**:
+   - Local: `http://localhost:8080/auth/google/callback`
+   - Production: `https://<your-domain>/auth/google/callback` (HTTPS is required outside localhost; the app refuses plaintext HTTP redirect URLs for non-local hosts).
+   - If the app is behind a proxy, make sure `APP_BASE_URL` matches the public origin, or set `GOOGLE_REDIRECT_URL` explicitly. Session and `state` cookies are `HttpOnly; SameSite=Lax`, and get the `Secure` flag automatically when `APP_BASE_URL` starts with `https://`.
+4. Copy the **Client ID** and **Client secret** into `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Never commit `.env`; `scripts/secret-scan.sh` checks the tracked files.
+5. Restrict who can sign in — at least one of these is mandatory, otherwise Google login remains off. If both are set, both must match:
+   - `GOOGLE_ALLOWED_EMAILS=owner@example.com,admin@example.com`
+   - `GOOGLE_ALLOWED_DOMAIN=example.com` (Workspace `hd` claim must also match when present)
+6. In production serve over HTTPS with `APP_BASE_URL=https://<your-domain>` and keep `TRUSTED_PROXIES` limited to your reverse proxy CIDRs. Restart `cmd/app`; `GET /api/capabilities` should report `"google_login": true` and the Google button on the login page becomes active.
+
+Security notes: the client secret is only used server-side to exchange the authorization code; Google tokens are never stored in the database. The database stores a keyed `google_sub` and a hashed session token (`HMAC-SHA256` with `SESSION_SECRET`), and each Google identity maps to one stable non-demo shop. Rotate `GOOGLE_CLIENT_SECRET` in Google Cloud Console if it leaks, and rotate `SESSION_SECRET` to invalidate all sessions.
 
 ### Demo limits
 

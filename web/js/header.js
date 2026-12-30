@@ -12,6 +12,7 @@ export function mountHeader() {
       <a href="#/antrean" data-nav="q"><span class="long">Antrean retur</span><span class="short">Antrean</span> <span class="cnt" id="navCnt" hidden></span></a>
       <a href="#/unggah" data-nav="u"><span class="long">Unggah packing</span><span class="short">Unggah</span><span class="soon" id="navUplSoon" hidden>Segera</span></a>
       <a href="#/riwayat" data-nav="h">Riwayat<span class="soon" id="navHistSoon" hidden>Segera</span></a>
+      <button type="button" class="navInst" id="navInst" aria-label="Pasang di HP" title="Pasang di HP">${I('phone')}<span class="long">Pasang di HP</span><span class="short">Pasang</span></button>
     </nav>
     <div class="right">
       <a class="tg" id="hTg" hidden></a>
@@ -32,7 +33,6 @@ export function mountHeader() {
           <a href="#/telegram" id="popTgItem" role="menuitem">${I('send')}Notifikasi Telegram<span class="sub" id="popTg"></span></a>
           <a href="#/uji-kasus" id="popTestCase" role="menuitem" hidden>${I('upload')}Buat kasus uji</a>
           <button type="button" id="popGuide" role="menuitem">${I('eye')}Lihat panduan</button>
-          <button type="button" id="popInst" role="menuitem">${I('phone')}Pasang di HP</button>
           <button type="button" id="popOut" role="menuitem">${I('logout')}Keluar</button>
         </div>
       </div>
@@ -53,7 +53,7 @@ export function mountHeader() {
   bp.addEventListener('click', e => { if (e.target.closest('a')) closeBell(); });
 
   $('#popGuide').addEventListener('click', () => { close(); startOnboarding({ reset: true }); });
-  $('#popInst').addEventListener('click', () => { close(); install.prompt(); });
+  $('#navInst').addEventListener('click', () => install.prompt());
   $('#popOut').addEventListener('click', async () => {
     close();
     const ok = await modal({

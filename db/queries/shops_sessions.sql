@@ -28,3 +28,11 @@ DELETE FROM sessions WHERE token_hash = $1;
 
 -- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at <= sqlc.arg(now);
+
+-- name: EnsureGoogleShop :execrows
+INSERT INTO shops (id, name, initials, marketplace, connected, demo, google_sub)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(initials), sqlc.arg(marketplace), false, false, sqlc.arg(google_sub))
+ON CONFLICT (google_sub) DO NOTHING;
+
+-- name: GetShopByGoogleSub :one
+SELECT * FROM shops WHERE google_sub = sqlc.arg(google_sub);

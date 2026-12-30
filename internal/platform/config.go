@@ -36,6 +36,9 @@ type Config struct {
 	AppInternalURL       string
 	GoogleClientID       string
 	GoogleClientSecret   string
+	GoogleRedirectURL    string
+	GoogleAllowedEmails  map[string]bool
+	GoogleAllowedDomain  string
 
 	TelegramBotToken string
 	MediaDir         string
@@ -92,6 +95,14 @@ func Load() (Config, error) {
 			analyzeOnly = append(analyzeOnly, id)
 		}
 	}
+	baseURL := env("APP_BASE_URL", "http://localhost:8080")
+	redirect := env("GOOGLE_REDIRECT_URL", "")
+	if redirect == "" {
+		redirect = RedirectURLFromBase(baseURL)
+	}
+	if err := ValidateRedirectURL(redirect); err != nil {
+		return Config{}, err
+	}
 	var demo [5]int
 	for i, l := range []struct {
 		key string
@@ -128,7 +139,7 @@ func Load() (Config, error) {
 		InternalIngressToken: env("INTERNAL_INGRESS_TOKEN", ""),
 		SessionSecret:        env("SESSION_SECRET", ""),
 		ApprovalTokenTTL:     time.Duration(ttl) * time.Minute,
-		AppBaseURL:           env("APP_BASE_URL", "http://localhost:8080"),
+		AppBaseURL:           baseURL,
 		AppInternalURL:       env("APP_INTERNAL_URL", "http://localhost:8080"),
 		GoogleClientID:       env("GOOGLE_CLIENT_ID", ""),
 		GoogleClientSecret:   env("GOOGLE_CLIENT_SECRET", ""),
@@ -145,6 +156,9 @@ func Load() (Config, error) {
 		DemoMaxShops:              demo[3],
 		DemoChecksPerMonth:        demo[4],
 		TrustedProxies:            parseCIDRList(env("TRUSTED_PROXIES", "")),
+		GoogleRedirectURL:         redirect,
+		GoogleAllowedEmails:       ParseAllowedEmails(env("GOOGLE_ALLOWED_EMAILS", "")),
+		GoogleAllowedDomain:       strings.ToLower(strings.TrimPrefix(strings.TrimSpace(env("GOOGLE_ALLOWED_DOMAIN", "")), "@")),
 	}, nil
 }
 

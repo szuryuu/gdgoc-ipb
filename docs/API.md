@@ -56,6 +56,7 @@ List of features active on the server. No session required.
 
 ```json
 {
+  "google_login": false,
   "connect":   false,
   "telegram":  false,
   "approvals": false,
@@ -68,6 +69,7 @@ List of features active on the server. No session required.
 A `true` value means all routes for that feature have a real handler. `false` means they do not yet.
 The UI uses this response to disable navigation items and prevent access to routes that are not ready.
 In fixture mode, all features are `true`.
+`google_login` is `true` only when `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, a valid `GOOGLE_REDIRECT_URL`, and at least one account restriction (`GOOGLE_ALLOWED_EMAILS` or `GOOGLE_ALLOWED_DOMAIN`) are configured.
 When a slice implements a feature, update `featureRoutes` in `internal/app/httpapi/httpapi.go` —
 the value at this endpoint will then automatically change to `true`.
 
@@ -140,11 +142,15 @@ demo session never counts toward either limit.
 
 ### `GET /auth/google/start`
 
-Normal browser navigation (not fetch). After Google finishes, the server redirects to:
+Normal browser navigation (not fetch). Returns `501 not_implemented` when Google login is not configured.
+Starts OAuth 2.0 Authorization Code + PKCE (S256) with a short-lived HttpOnly state cookie and ID-token nonce;
+Google redirects back to `GET /auth/google/callback`, which verifies the ID token against Google's JWKS (RS256),
+checks `iss`, `aud`, `exp`, `nonce`, `email_verified`, and the configured allowlist, then issues the normal session cookie.
+`Cache-Control: no-store` is set on both endpoints. After Google finishes, the server redirects to:
 
 - success, shop not connected: `/#/hubungkan`
 - success, shop connected: `/#/antrean`
-- failure: `/#/masuk?error=<code>` where `code` is one of `access_denied` (cancelled by the user), `account_not_allowed`, `server_error`
+- failure: `/#/masuk?error=<code>` where `code` is one of `access_denied` (cancelled by the user), `account_not_allowed` (account not in the allowlist), `server_error` (expired/replayed state, invalid ID token, or Google unavailable)
 
 ### `POST /api/session/logout`
 

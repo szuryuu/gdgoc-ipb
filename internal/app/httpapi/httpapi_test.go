@@ -317,9 +317,8 @@ func TestSessionUnauthenticated(t *testing.T) {
 	errorShape(t, e.do("GET", "/api/session", []*http.Cookie{{Name: "rj_session", Value: "palsu"}}, false), 401, "unauthenticated")
 }
 
-// TestCapabilitiesGoogleLogin: OAuth Google belum diimplementasikan, jadi /api/capabilities wajib
+// TestCapabilitiesGoogleLogin: tanpa GOOGLE_CLIENT_ID/SECRET dan allowlist, /api/capabilities
 // melaporkan google_login=false; halaman masuk memakainya untuk menonaktifkan tombol Google + chip "Segera".
-// Saat OAuth selesai: hapus "google_login" dari notImplemented di httpapi.go, dan ubah ekspektasi di bawah.
 func TestPlansEndpointReturnsCatalogAndUsage(t *testing.T) {
 	e := newEnv(t, "http")
 	rec := e.do("GET", "/api/plans", nil, false)
@@ -700,7 +699,7 @@ func TestTraceEventsAndRecheckRoutes(t *testing.T) {
 
 func TestGoogleStartNotImplemented(t *testing.T) {
 	e := newEnv(t, "http")
-	// OAuth belum diimplementasikan: 501 kontrak, sama dengan rute belum-ada lain (google_login=false).
+	// Tanpa konfigurasi OAuth Google: 501 kontrak, sama dengan rute belum-ada lain (google_login=false).
 	errorShape(t, e.do("GET", "/auth/google/start", e.login(t), false), 501, "not_implemented")
 }
 
