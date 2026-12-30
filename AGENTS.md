@@ -48,7 +48,6 @@ Sebelum memakai ikon, cek tabel ini. Ikon baru harus ditambahkan ke kamus besert
 
 | Kunci | Makna tunggal | Tempat pakai |
 |-------|---------------|--------------|
-| `bell` | Notifikasi keputusan **di dalam aplikasi** | Header: tombol lonceng saja. Tidak boleh dipakai untuk Telegram atau notifikasi eksternal. |
 | `send` | Pesan/notifikasi ke **luar aplikasi** (Telegram, bot) | Header: menu Telegram, link hTg, tombol buka Telegram |
 | `check` | Berhasil / konfirmasi | Telegram (terhubung), connect (izin bisa), upload (berhasil), antrean (semua beres), toast ok |
 | `x` | Tidak bisa / ditolak | Connect (izin tidak bisa) |

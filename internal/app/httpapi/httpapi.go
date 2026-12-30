@@ -148,6 +148,8 @@ func New(d Deps) (http.Handler, error) {
 		mux.HandleFunc("GET /auth/google/start", s.googleStart)
 		mux.HandleFunc("GET /auth/google/callback", s.googleCallback)
 	}
+	mux.Handle("POST /api/shop/connect", s.authed(s.connectShop))
+	mux.Handle("POST /api/shop/disconnect", s.authed(s.disconnectShop))
 
 	mux.Handle("GET /api/cases", s.authed(s.listCases))
 	mux.Handle("GET /api/orders", s.authed(s.listOrders))
@@ -349,7 +351,7 @@ var featureRoutes = map[string][]string{
 // notImplemented: rute yang belum punya handler sungguhan.
 // google_login ditambahkan secara dinamis di New bila kredensial OAuth belum dikonfigurasi.
 var notImplemented = func() []string {
-	order := []string{"connect", "telegram"} // approvals, history, dan upload sudah ada
+	order := []string{"telegram"} // connect, approvals, history, dan upload sudah ada
 	seen := make(map[string]bool)
 	var routes []string
 	for _, k := range order {

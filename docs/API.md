@@ -167,6 +167,7 @@ checks `iss`, `aud`, `exp`, `nonce`, `email_verified`, and the configured allowl
 ```
 
 The UI sends the browser to `authorize_url`. When finished, the server redirects to `/#/hubungkan?status=<status>`: `ok`, `denied` (seller denied permission), or `expired` (the authorization page expired).
+During the prototype this endpoint is a mock: the shop is marked connected immediately and `authorize_url` is the in-app target `#/hubungkan?status=ok`, so the browser never leaves the app.
 
 ### `POST /api/shop/disconnect`
 

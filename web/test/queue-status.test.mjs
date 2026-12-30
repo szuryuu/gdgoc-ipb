@@ -23,6 +23,4 @@ test('badge antrean menghitung kasus yang perlu perhatian', () => {
   assert.match(store, /export function needsAttention\(cases\)/);
   assert.match(store, /'needs_decision', 'not_checked', 'check_failed'/);
   assert.match(header, /needsAttention\(cases\)\.length/);
-  assert.match(header, /c\.status === 'checking' && !c\.quota_blocked/);
-  assert.match(header, /c\.status === 'checking' && c\.quota_blocked/);
 });

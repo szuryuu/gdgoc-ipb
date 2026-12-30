@@ -639,9 +639,9 @@ func TestListCasesMarketplaceDown(t *testing.T) {
 func TestNotImplementedRoutes(t *testing.T) {
 	e := newEnv(t, "http")
 	cookies := e.login(t)
-	// Slice 4: approvals dan history sudah diimplementasikan; dihapus dari daftar 501.
+	// connect dan approvals/history sudah diimplementasikan; dihapus dari daftar 501.
 	routes := []string{
-		"POST /api/shop/connect", "POST /api/shop/disconnect", "POST /api/telegram/link", "GET /api/telegram/status",
+		"POST /api/telegram/link", "GET /api/telegram/status",
 	}
 	for _, r := range routes {
 		method, path, _ := strings.Cut(r, " ")
@@ -651,6 +651,37 @@ func TestNotImplementedRoutes(t *testing.T) {
 		})
 	}
 	errorShape(t, e.do("GET", "/api/tidak-ada", cookies, false), 404, "not_found")
+}
+
+func TestShopConnectMock(t *testing.T) {
+	e := newEnv(t, "http")
+	cookies := e.login(t)
+
+	errorShape(t, e.do("POST", "/api/shop/connect", nil, true), 401, "unauthenticated")
+
+	if rec := e.do("POST", "/api/shop/disconnect", cookies, true); rec.Code != 204 {
+		t.Fatalf("putus koneksi: %d %s", rec.Code, rec.Body)
+	}
+	connected := func() any {
+		body := decode(t, e.do("GET", "/api/session", cookies, false))
+		return body["shop"].(map[string]any)["connected"]
+	}
+	if got := connected(); got != false {
+		t.Errorf("setelah putus koneksi connected = %v, mau false", got)
+	}
+
+	rec := e.do("POST", "/api/shop/connect", cookies, true)
+	if rec.Code != 200 {
+		t.Fatalf("hubungkan toko: %d %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	shape(t, "", body, map[string]string{"authorize_url": "string"})
+	if body["authorize_url"] != "#/hubungkan?status=ok" {
+		t.Errorf("authorize_url = %v, mau tujuan di dalam aplikasi", body["authorize_url"])
+	}
+	if got := connected(); got != true {
+		t.Errorf("setelah hubungkan connected = %v, mau true", got)
+	}
 }
 
 // Rute yang dibuat slice 3a: trace dan peristiwa sudah ada, recheck hanya untuk toko demo.

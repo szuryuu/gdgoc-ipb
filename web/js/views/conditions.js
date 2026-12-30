@@ -9,7 +9,7 @@ const PAGES = [
     ['#/antrean', 'Antrean kosong', ['kosong']],
     ['#/antrean', 'Semua sudah dijawab', ['beres']],
     ['#/antrean', 'Belum ada yang perlu diputuskan, sebagian masih dicek', ['dicek']],
-    ['#/antrean', 'Tidak ada yang mendesak (badge lonceng biru)', ['tenang']],
+    ['#/antrean', 'Tidak ada yang mendesak', ['tenang']],
     ['#/antrean', 'Gagal memuat', ['gagal-muat']],
     ['#/antrean', 'Belum tersedia di server, 501', ['belum-tersedia']],
     ['#/antrean', 'Memuat (lambat)', ['lambat']]
