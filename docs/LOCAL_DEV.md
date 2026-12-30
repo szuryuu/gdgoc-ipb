@@ -69,6 +69,7 @@ Useful variables to tune while developing:
 - `GEMINI_MAX_CONCURRENCY=1` — cap concurrent model calls.
 - `DEMO_MODE=true` — enable the `#/uji-kasus` test-case page and upload caps for demo shops.
 - `WEB_API_MODE=http` (default) or `fixture` — injected into `<meta name="returjaga-api">` served by `cmd/app`. Even in `fixture` mode the backend still boots and needs the database and Gemini key.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_EMAILS` / `GOOGLE_ALLOWED_DOMAIN` — enable Google login on `http://localhost:8080/auth/google/callback`; see [README "Google login"](../README.md#google-login) for Google Cloud Console setup.
 
 ## 3. Run the parts
 
