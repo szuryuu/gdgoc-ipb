@@ -1,6 +1,5 @@
 import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, toast, brandTape } from '../ui.js';
 import { setCases, store, byDeadline } from '../store.js';
-import { install } from '../install.js';
 import { PRODUCT_NAME } from '../brand.js';
 import { QUEUE_FILTERS, filterQueue, normalizeQueueFilter, queueHash } from '../queue-filter.js';
 
@@ -79,7 +78,9 @@ function groupedCases(cases) {
 }
 
 function groupBody([title, list], id) {
-  return `<h2 id="${id}">${title} <span class="count">${list.length}</span></h2>
+  const priority = title === 'Perlu keputusanmu';
+  return `<h2 id="${id}"${priority ? ' class="qgroup--priority"' : ''}>${title} <span class="count">${list.length}</span></h2>
+    ${priority ? `<p class="qgroup-hint">Jawab sebelum tenggat. Retur yang tidak dijawab otomatis disetujui.</p>` : ''}
     ${list.map(row).join('')}`;
 }
 
@@ -121,7 +122,8 @@ function queueEmpty() {
 
 function queueCards(groups, cases, active, pricing) {
   const [lead, ...rest] = groups;
-  return `<section id="queueLead" class="queue-card queue-card--lead" aria-label="Daftar retur">
+  const priority = lead && lead[0] === 'Perlu keputusanmu';
+  return `<section id="queueLead" class="queue-card queue-card--lead${priority ? ' queue-card--priority' : ''}" aria-label="Daftar retur">
     ${filterControls(cases, active, pricing)}
     <p id="queueResultsSummary" class="summary" aria-live="polite"></p>
     <div id="queueLeadBody">${groupBody(lead, 'queueLeadTitle')}</div>
@@ -190,13 +192,6 @@ export function mountQueueFilters(ctx, app, cases, pricing) {
   };
 }
 
-function installCard() {
-  if (install.dismissed) return '';
-  return `<div class="inst" id="inst"><span class="ic">${I('phone')}</span>
-    <div><b>Pasang ${PRODUCT_NAME} di HP</b><small>Buka antrean retur langsung dari layar utama, tanpa mencari tab browser.</small></div>
-    <div class="acts"><button class="btn pri" id="instGo">Pasang</button><button class="btn" id="instNo">Nanti</button></div></div>`;
-}
-
 // Prioritaskan yang membutuhkan tindakan seller; kasus aktif tetap berada setelahnya.
 function introSummary(cases) {
   const need = cases.filter(c => c.status === 'needs_decision');
@@ -250,10 +245,9 @@ export async function render(ctx, app) {
   const summary = introSummary(cases);
   const active = normalizeQueueFilter(ctx.query.status);
   app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p></div>
-    <div id="queueResults">${queueCards(groupedCases(cases), cases, active, pricing)}</div>${installCard()}</div>`;
+    <div id="queueResults">${queueCards(groupedCases(cases), cases, active, pricing)}</div></div>`;
   const view = mountQueueFilters(ctx, app, cases, pricing);
   bindThumbFallback(app);
-  bindInstall();
   ctx.onCleanup(stopWatching);   // tutup aliran saat pindah halaman
   watchChecking(ctx, view);
 }
@@ -300,11 +294,4 @@ export function watchChecking(ctx, view) {
     failed: refresh,
     error: () => { if (ctx.isCurrent()) toast('Pembaruan otomatis terputus. Muat ulang halaman untuk hasil terbaru.', 'err'); }
   });
-}
-
-function bindInstall() {
-  const go = $('#instGo');
-  if (!go) return;
-  go.addEventListener('click', async () => { if (await install.prompt()) $('#inst').remove(); });
-  $('#instNo').addEventListener('click', () => { install.dismiss(); $('#inst').remove(); });
 }

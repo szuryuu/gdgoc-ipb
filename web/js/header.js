@@ -1,5 +1,5 @@
-import { $, esc, I, brand, timeLeft, modal, toast } from './ui.js';
-import { store, needsDecision, needsAttention, urgentCases, setSession } from './store.js';
+import { $, I, brand, modal, toast } from './ui.js';
+import { store, needsAttention, setSession } from './store.js';
 import { api } from './api.js';
 import { install } from './install.js';
 import { startOnboarding } from './onboarding.js';
@@ -12,18 +12,10 @@ export function mountHeader() {
       <a href="#/antrean" data-nav="q"><span class="long">Antrean retur</span><span class="short">Antrean</span> <span class="cnt" id="navCnt" hidden></span></a>
       <a href="#/unggah" data-nav="u"><span class="long">Unggah packing</span><span class="short">Unggah</span><span class="soon" id="navUplSoon" hidden>Segera</span></a>
       <a href="#/riwayat" data-nav="h">Riwayat<span class="soon" id="navHistSoon" hidden>Segera</span></a>
-      <button type="button" class="navInst" id="navInst" aria-label="Pasang di HP" title="Pasang di HP">${I('phone')}<span class="long">Pasang di HP</span><span class="short">Pasang</span></button>
     </nav>
     <div class="right">
       <a class="tg" id="hTg" hidden></a>
-      <div class="bell">
-        <button type="button" class="bellBtn" id="bellBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bellPop" aria-label="Notifikasi">${I('bell')}<span class="bellCnt" id="bellCnt" hidden></span></button>
-        <div class="bellPop" id="bellPop" role="menu" hidden>
-          <div class="bpHead">Perlu keputusanmu</div>
-          <div class="bpList" id="bpList"></div>
-          <a class="bpAll" href="#/antrean" role="menuitem">Lihat semua di antrean</a>
-        </div>
-      </div>
+      <button type="button" class="instBtn" id="navInst" aria-label="Pasang di HP" title="Pasang di HP">${I('phone')}<span class="instLbl">Pasang di HP</span></button>
       <div class="menu">
         <button class="me" id="meBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pop"></button>
         <div class="pop" id="pop" role="menu" hidden>
@@ -45,13 +37,6 @@ export function mountHeader() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { close(); me.focus(); } });
   pop.addEventListener('click', e => { if (e.target.closest('a')) close(); });
 
-  const bp = $('#bellPop'), bb = $('#bellBtn');
-  const closeBell = () => { bp.hidden = true; bb.setAttribute('aria-expanded', 'false'); };
-  bb.addEventListener('click', e => { e.stopPropagation(); bp.hidden = !bp.hidden; bb.setAttribute('aria-expanded', String(!bp.hidden)); if (!bp.hidden) drawBell(); });
-  document.addEventListener('click', e => { if (!bp.hidden && !bp.contains(e.target)) closeBell(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !bp.hidden) { closeBell(); bb.focus(); } });
-  bp.addEventListener('click', e => { if (e.target.closest('a')) closeBell(); });
-
   $('#popGuide').addEventListener('click', () => { close(); startOnboarding({ reset: true }); });
   $('#navInst').addEventListener('click', () => install.prompt());
   $('#popOut').addEventListener('click', async () => {
@@ -67,30 +52,6 @@ export function mountHeader() {
     location.hash = '#/masuk';
     toast('Kamu sudah keluar.', 'info');
   });
-}
-
-function drawBell() {
-  const cases = store.cases || [];
-  const need = needsDecision(cases).sort((a, b) => Date.parse(a.deadline_at) - Date.parse(b.deadline_at));
-  const checking = cases.filter(c => c.status === 'checking' && !c.quota_blocked).length;
-  const quota = cases.filter(c => c.status === 'checking' && c.quota_blocked).length;
-  const unchecked = cases.filter(c => c.status === 'not_checked').length;
-  const failed = cases.filter(c => c.status === 'check_failed').length;
-  const waiting = [
-    checking && `${checking} retur sedang dicek.`,
-    quota && `${quota} retur menunggu kuota.`,
-    unchecked && `${unchecked} retur belum dicek.`,
-    failed && `${failed} pemeriksaan gagal.`
-  ].filter(Boolean).join(' ');
-  const rows = need.slice(0, 5).map(c => {
-    const t = timeLeft(c.deadline_at);
-    return `<a class="bpRow" href="#/kasus/${esc(c.id)}" role="menuitem">
-      <span class="bpThumb">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ''}</span>
-      <span class="bpTxt"><span class="bpName">${esc(c.item.name)}</span><span class="bpSaran">${esc(c.suggestion ? c.suggestion.label : '')}</span></span>
-      <span class="bpTime${t && t.level === 'kritis' ? ' kritis' : ''}">sisa ${t ? t.short : '—'}</span>
-    </a>`;
-  }).join('');
-  $('#bpList').innerHTML = rows || `<div class="bpEmpty">Belum ada yang perlu kamu putuskan.${waiting ? ` ${waiting}` : ''}</div>`;
 }
 
 // updateHeader jalan tiap 30 detik dan tiap store berubah: tulis ke DOM hanya kalau isinya berubah.
@@ -159,18 +120,9 @@ export function updateHeader(path = '') {
   if (cur) cur.setAttribute('aria-current', 'page');
 
   const cases = store.cases;
-  const need = needsDecision(cases);
   const n = needsAttention(cases).length;
   const cnt = $('#navCnt');
   cnt.hidden = !n;
   setText(cnt, n);
   cnt.setAttribute('aria-label', `${n} kasus perlu perhatian`);
-
-  const urg = urgentCases(cases).length;
-  const bc = $('#bellCnt');
-  bc.hidden = !n;
-  setText(bc, n);
-  bc.className = 'bellCnt ' + (urg ? 'b-red' : 'b-blue');
-  $('#bellBtn').setAttribute('aria-label', n ? `Notifikasi, ${n} perlu keputusan${urg ? `, ${urg} mendesak` : ''}` : 'Notifikasi');
-  if (!$('#bellPop').hidden) drawBell();   // ticker 30 dtk ikut menyegarkan sisa waktu di panel
 }

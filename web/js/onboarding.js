@@ -71,11 +71,6 @@ const STEPS = [
     }
   },
   {
-    title: 'Yang mendesak ada di sini',
-    body: 'Angka merah artinya ada retur yang batas waktunya kurang dari 2 jam.',
-    target: () => [$('#bellBtn')].filter(Boolean)
-  },
-  {
     title: 'Bukti dan saran',
     needsCase: true,
     body: 'Lihat temuan dari video packing, lengkap dengan detiknya, dan rugi tiap pilihan dalam rupiah.',
@@ -182,7 +177,7 @@ function setPos(x, y) {
   cardEl.style.bottom = '';
 }
 
-// Tutup panel lonceng, menu akun, dan dropdown lain; onboarding memakai fokus penuh.
+// Tutup menu akun dan dropdown lain; onboarding memakai fokus penuh.
 function closePopovers() {
   $$('[role="menu"]').forEach(m => { m.hidden = true; });
   $$('[aria-haspopup="menu"]').forEach(b => b.setAttribute('aria-expanded', 'false'));

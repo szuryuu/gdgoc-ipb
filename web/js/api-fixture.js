@@ -34,7 +34,7 @@ export const FLAGS = {
   'kosong': 'Toko belum punya retur sama sekali',
   'beres': 'Semua retur sudah dijawab (tidak ada yang menunggu keputusan atau sedang dicek)',
   'dicek': 'Tidak ada retur yang menunggu keputusan, sebagian masih dicek',
-  'tenang': 'Tidak ada retur yang mendesak (badge lonceng biru, tenggat semua > 2 jam)',
+  'tenang': 'Tidak ada retur yang mendesak (tenggat semua > 2 jam)',
   'cek-belum': 'Pemeriksaan belum dimulai (panel lakban abu-abu)',
   'cek-tertunda': 'Pemeriksaan tertunda (dicoba lagi otomatis)',
   'cek-gagal': 'Pemeriksaan kasus gagal di tengah jalan',

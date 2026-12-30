@@ -568,5 +568,5 @@ export async function render(ctx, app) {
   }
 
   await load();
-  refreshList();   // supaya badge lonceng di header terisi juga di halaman kasus
+  refreshList();   // supaya angka di tab Antrean terisi juga di halaman kasus
 }

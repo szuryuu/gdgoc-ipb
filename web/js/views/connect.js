@@ -27,18 +27,18 @@ export async function render(ctx, app) {
     <div id="cMsg">${msg ? `<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(msg.title)}.</b> ${esc(msg.text)}</div></div>` : ''}</div>
     <div class="mk"><div class="hd"><span class="lo" aria-hidden="true">Logo</span>
       <div><b>Shopee</b><small id="mkSt">${connected ? `${esc(s.shop.name)} terhubung` : 'Belum terhubung'}</small><small class="sim">Simulasi: data rekaan mengikuti alur Shopee</small></div>
-      <span id="mkAct">${connected && status !== 'ok' ? '<a class="btn" href="#/antrean">Kembali ke antrean</a>' : connected ? '' : `<button class="btn pri" id="mkGo">${msg ? 'Coba hubungkan lagi' : 'Hubungkan Shopee'}</button>`}</span></div>
+      <span id="mkAct">${connected && status !== 'ok' ? '<a class="btn" href="#/antrean">Kembali ke antrean</a>' : connected ? '' : '<button class="btn pri" id="mkGo">Hubungkan</button>'}</span></div>
       <div id="mkBody">${perm}</div>
       <div class="ft">${connected && status !== 'ok'
         ? 'Kamu bisa memutus koneksi kapan saja. Retur yang sedang diproses tetap tercatat di marketplace. <button type="button" class="linkbtn danger" id="mkOff">Putus koneksi</button>'
-        : 'Kamu akan dibawa ke halaman Shopee untuk memberi izin, lalu kembali ke sini.'}</div></div></div>`;
+        : 'Simulasi: tokomu langsung terhubung tanpa membuka halaman Shopee.'}</div></div></div>`;
 
   if (status === 'ok') await success();
 
   const go = $('#mkGo');
   if (go) go.addEventListener('click', async () => {
     go.setAttribute('aria-busy', 'true'); go.disabled = true;
-    go.innerHTML = '<span class="spin" aria-hidden="true"></span><span class="lbl">Menunggu Shopee…</span>';
+    go.innerHTML = '<span class="spin" aria-hidden="true"></span><span class="lbl">Menghubungkan…</span>';
     $('#cMsg').innerHTML = '';
     try {
       const r = await ctx.api.connectShop();
@@ -50,7 +50,7 @@ export async function render(ctx, app) {
       if (ctx.handleError(e)) return;
       const t = errorText(e);
       $('#cMsg').innerHTML = `<div class="callout red" role="alert">${I('circleAlert')}<div><b>${esc(t.title.replace(/\.$/, ''))}.</b> ${esc(t.text)}</div></div>`;
-      go.removeAttribute('aria-busy'); go.disabled = false; go.textContent = 'Coba hubungkan lagi';
+      go.removeAttribute('aria-busy'); go.disabled = false; go.textContent = 'Hubungkan';
     }
   });
 
@@ -84,7 +84,11 @@ export async function render(ctx, app) {
       $('#mkBody').innerHTML = `<div class="okbox"><span class="c">${I('check')}</span><div><b>Toko terhubung</b><small>Retur akan muncul di antrean dalam beberapa menit.</small></div></div>`;
     }
     $('#mkAct').innerHTML = '';
-    $('.mk .ft').innerHTML = `<div class="next"><span>Supaya tidak ada tenggat yang terlewat, sambungkan notifikasi Telegram.</span>
-      <span class="acts"><a class="btn" href="#/antrean">Lewati</a><a class="btn pri" href="#/telegram?awal=1">Lanjut: notifikasi Telegram</a></span></div>`;
+    const tgReady = (ctx.store.caps || {}).telegram !== false;
+    $('.mk .ft').innerHTML = tgReady
+      ? `<div class="next"><span>Supaya tidak ada tenggat yang terlewat, sambungkan notifikasi Telegram.</span>
+      <span class="acts"><a class="btn" href="#/antrean">Lewati</a><a class="btn pri" href="#/telegram?awal=1">Lanjut: notifikasi Telegram</a></span></div>`
+      : `<div class="next"><span>Retur dari tokomu sudah mulai masuk.</span>
+      <span class="acts"><a class="btn pri" href="#/antrean">Lihat antrean</a></span></div>`;
   }
 }

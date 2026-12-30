@@ -8,6 +8,7 @@ import * as uploadView from './views/upload.js';
 import * as testCaseView from './views/test-case.js';
 import * as historyView from './views/history.js';
 import * as loginView from './views/login.js';
+import * as landingView from './views/landing.js';
 import * as connectView from './views/connect.js';
 import * as telegramView from './views/telegram.js';
 import * as notFoundView from './views/notfound.js';
@@ -21,6 +22,7 @@ const conditionsView = api.mode === 'fixture' ? await import('./views/conditions
 // layout: app = header + footer, focus = tanpa header (onboarding), auth = halaman masuk
 // capability: nama fitur di store.caps; kalau false, tampilkan halaman "Segera hadir".
 const ROUTES = [
+  { re: /^\/$/, view: landingView, layout: 'landing', title: 'Pemeriksaan bukti retur otomatis dengan AI', public: true },
   { re: /^\/antrean$/, view: queueView, layout: 'app', title: 'Antrean retur' },
   { re: /^\/kasus\/([A-Za-z0-9-]+)$/, view: caseView, layout: 'app', title: 'Kasus' },
   { re: /^\/unggah$/, view: uploadView, layout: 'app', title: 'Unggah video packing', capability: 'upload' },
@@ -111,8 +113,8 @@ export async function route() {
   appDiv.classList.remove('not-found-host');
   closeModal();
 
-  const { path, query } = parseHash();
-  if (!path || path === '/') return go('/antrean', true);
+  const { path: rawPath, query } = parseHash();
+  const path = rawPath || '/';
 
   // Client routes live in the hash; a direct server path is the not-found address even if it resembles a client route.
   const directPath = !location.hash && location.pathname !== '/';
