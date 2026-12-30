@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/orders"
-	"clockwork/internal/mock/api"
-	"clockwork/internal/mock/state"
-	"clockwork/seed"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/mock/api"
+	"returjaga/internal/mock/state"
+	"returjaga/seed"
 )
 
 func TestMockClientGetOrderDetail(t *testing.T) {

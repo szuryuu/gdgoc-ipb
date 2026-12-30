@@ -13,10 +13,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"clockwork/internal/mock/api"
-	"clockwork/internal/mock/sign"
-	"clockwork/internal/mock/state"
-	"clockwork/seed"
+	"returjaga/internal/mock/api"
+	"returjaga/internal/mock/sign"
+	"returjaga/internal/mock/state"
+	"returjaga/seed"
 )
 
 const (

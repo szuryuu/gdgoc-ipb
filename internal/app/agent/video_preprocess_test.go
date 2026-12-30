@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"clockwork/internal/app/orders"
-	"clockwork/internal/app/returns"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/returns"
 )
 
 // Sasaran pra-proses: sisi panjang <= 720, 15 fps, durasi sama, dan bitrate di sekitar targetnya. Ukuran relatif

@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"clockwork/internal/app/approval"
-	"clockwork/internal/app/httpapi"
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/returns"
-	"clockwork/internal/testdb"
-	"clockwork/web"
+	"returjaga/internal/app/approval"
+	"returjaga/internal/app/httpapi"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/testdb"
+	"returjaga/web"
 )
 
 // newApprovalEnv membuat lingkungan tes dengan TTL pendek dan verifier sungguhan.
@@ -77,7 +77,7 @@ func (e *env) doJSON(method, path string, cookies []*http.Cookie, body any) *htt
 		_ = json.NewEncoder(&buf).Encode(body)
 	}
 	req := httptest.NewRequest(method, path, &buf)
-	req.Header.Set("X-Requested-With", "clockwork")
+	req.Header.Set("X-Requested-With", "returjaga")
 	req.Header.Set("Content-Type", "application/json")
 	for _, c := range cookies {
 		req.AddCookie(c)

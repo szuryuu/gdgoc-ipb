@@ -10,7 +10,7 @@ Tolok ukur | Target atau cara mengukur
 
 Skenario demo yang tersedia | 8 kasus contoh pada marketplace tiruan.
 
-Pengujian otomatis aplikasi | 187 uji Go dan 17 uji web.
+Pengujian otomatis aplikasi | 331 uji Go dan 73 uji web.
 
 Aksi ke marketplace yang lolos tanpa token persetujuan | 0; uji otomatis di adapter.
 

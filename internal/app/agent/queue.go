@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"clockwork/internal/app/store"
+	"returjaga/internal/app/store"
 )
 
 // Queue menjalankan pekerja analisis: antrean agent_runs diklaim satu per satu (idempoten per kasus),

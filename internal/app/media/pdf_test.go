@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"clockwork/internal/app/media"
+	"returjaga/internal/app/media"
 )
 
 // framePNG membuat gambar uji sintetis (tanpa data pribadi).

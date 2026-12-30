@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"clockwork/internal/app/httpapi"
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/orders"
-	"clockwork/internal/app/returns"
-	"clockwork/internal/testdb"
-	"clockwork/web"
+	"returjaga/internal/app/httpapi"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/testdb"
+	"returjaga/web"
 )
 
 const packingOrder = "261209HC4P7R1D"
@@ -90,7 +90,7 @@ func packingUploadRequest(t *testing.T, cookies []*http.Cookie, order, filename 
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/uploads", &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	req.Header.Set("X-Requested-With", "clockwork")
+	req.Header.Set("X-Requested-With", "returjaga")
 	for _, cookie := range cookies {
 		req.AddCookie(cookie)
 	}

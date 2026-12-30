@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"clockwork/internal/app/httpapi"
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/returns"
-	"clockwork/internal/testdb"
-	"clockwork/web"
+	"returjaga/internal/app/httpapi"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/testdb"
+	"returjaga/web"
 )
 
 func detailKeys() map[string]string {

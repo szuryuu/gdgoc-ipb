@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"clockwork/internal/app/marketplace"
+	"returjaga/internal/app/marketplace"
 )
 
 func TestSignedURL(t *testing.T) {

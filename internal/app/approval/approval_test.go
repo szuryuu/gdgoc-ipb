@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"clockwork/internal/app/approval"
-	"clockwork/internal/app/store"
-	"clockwork/internal/testdb"
+	"returjaga/internal/app/approval"
+	"returjaga/internal/app/store"
+	"returjaga/internal/testdb"
 )
 
 var t0 = time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)

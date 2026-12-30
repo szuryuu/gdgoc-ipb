@@ -19,7 +19,7 @@ func postJSON(t *testing.T, h http.Handler, path string, cookies []*http.Cookie,
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
 	if xhr {
-		req.Header.Set("X-Requested-With", "clockwork")
+		req.Header.Set("X-Requested-With", "returjaga")
 	}
 	for _, cookie := range cookies {
 		req.AddCookie(cookie)

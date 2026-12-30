@@ -12,10 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"clockwork/internal/app/auth"
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/returns"
-	"clockwork/internal/app/store"
+	"returjaga/internal/app/auth"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/app/store"
 )
 
 const maxBuyerQuestionChars = 500

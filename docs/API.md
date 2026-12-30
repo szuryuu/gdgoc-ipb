@@ -1,11 +1,11 @@
-# Clockwork application API contract
+# ReturJaga application API contract
 
 Contract between the UI (`web/`) and the application service (`app/`). The UI **never** calls the marketplace directly.
 
 - All JSON responses use `snake_case`.
 - All times use ISO 8601 UTC (`2026-12-12T08:30:00Z`). The UI calculates remaining time.
 - All amounts are in rupiah, as integers.
-- Authentication uses a session cookie (`HttpOnly`, `SameSite=Lax`). Every request that changes data (`POST`, `PUT`, `PATCH`, `DELETE`) to `/api/` must send the `X-Requested-With: clockwork` header; without it the server returns `403 forbidden`. `GET` does not need this header.
+- Authentication uses a session cookie (`HttpOnly`, `SameSite=Lax`). Every request that changes data (`POST`, `PUT`, `PATCH`, `DELETE`) to `/api/` must send the `X-Requested-With: returjaga` header; without it the server returns `403 forbidden`. `GET` does not need this header.
 
 `web/js/api-fixture.js` returns data with the **exact same** shape as this document. If the backend changes the shape, update this document and its fixture in the same commit.
 
@@ -157,7 +157,7 @@ Normal browser navigation (not fetch). After Google finishes, the server redirec
 ### `POST /api/shop/connect`
 
 ```json
-{ "authorize_url": "https://mock.clockwork.test/authorize?..." }
+{ "authorize_url": "https://mock.returjaga.test/authorize?..." }
 ```
 
 The UI sends the browser to `authorize_url`. When finished, the server redirects to `/#/hubungkan?status=<status>`: `ok`, `denied` (seller denied permission), or `expired` (the authorization page expired).
@@ -174,7 +174,7 @@ The UI sends the browser to `authorize_url`. When finished, the server redirects
 
 ```json
 {
-  "deep_link": "https://t.me/ClockworkBot?start=K7Q2M9",
+  "deep_link": "https://t.me/ReturJagaBot?start=K7Q2M9",
   "code": "K7Q2M9",
   "expires_at": "2026-12-12T08:45:00Z"
 }
@@ -408,7 +408,7 @@ The question must be non-empty and at most 500 Unicode characters. It is accepte
 ```
 
 Failures: `422 invalid_input`, `401 unauthenticated`, `409 buyer_question_unavailable`, `501 not_implemented`, or `502 marketplace_error`.
-`X-Requested-With: clockwork` is required. The endpoint does not create a G1/G2/G3 approval.
+`X-Requested-With: returjaga` is required. The endpoint does not create a G1/G2/G3 approval.
 
 ### `POST /api/cases/{id}/cancel-ask`
 

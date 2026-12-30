@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"clockwork/internal/mock/api"
+	"returjaga/internal/mock/api"
 )
 
 func TestAskBuyerPostsAuthenticatedCallbackByShopAndReturn(t *testing.T) {

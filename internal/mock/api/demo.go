@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"clockwork/internal/mock/state"
+	"returjaga/internal/mock/state"
 )
 
 const maxDemoUpload = 100 << 20

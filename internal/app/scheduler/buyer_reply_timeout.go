@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"clockwork/internal/app/store"
+	"returjaga/internal/app/store"
 )
 
 const (

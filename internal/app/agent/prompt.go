@@ -10,8 +10,8 @@ import (
 
 	"google.golang.org/genai"
 
-	"clockwork/internal/app/rules"
-	"clockwork/internal/brand"
+	"returjaga/internal/app/rules"
+	"returjaga/internal/brand"
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.

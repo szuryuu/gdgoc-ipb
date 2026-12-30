@@ -1,9 +1,9 @@
 // Pemilih implementasi API.
-// <meta name="clockwork-api" content="http">    → backend sungguhan (produksi)
-// <meta name="clockwork-api" content="fixture"> → data contoh di memori (pengembangan antarmuka)
+// <meta name="returjaga-api" content="http">    → backend sungguhan (produksi)
+// <meta name="returjaga-api" content="fixture"> → data contoh di memori (pengembangan antarmuka)
 import { httpApi } from './api-http.js';
 
-const meta = document.querySelector('meta[name="clockwork-api"]');
+const meta = document.querySelector('meta[name="returjaga-api"]');
 const mode = (meta && meta.content) || 'http';
 
 // Data contoh (~70 KB) hanya dimuat di mode fixture; produksi tidak mengunduhnya.

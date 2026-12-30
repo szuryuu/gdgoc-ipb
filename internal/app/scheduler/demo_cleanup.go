@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"clockwork/internal/app/store"
+	"returjaga/internal/app/store"
 )
 
 // RunDemoCleanup menghapus toko demo yang idle lebih dari 24 jam, setiap interval.

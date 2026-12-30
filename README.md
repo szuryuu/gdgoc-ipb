@@ -1,6 +1,6 @@
-# Clockwork
+# ReturJaga
 
-Clockwork helps marketplace sellers check return evidence before they answer a return request.
+ReturJaga helps marketplace sellers check return evidence before they answer a return request.
 
 **Check the evidence before you answer a return.**
 
@@ -9,7 +9,7 @@ Clockwork helps marketplace sellers check return evidence before they answer a r
 ## Features
 
 **Evidence check**  
-Clockwork compares buyer photos/videos with the seller's packing video, including timestamps and frames. The working evidence-analysis feature uses synthetic demo data.
+ReturJaga compares buyer photos/videos with the seller's packing video, including timestamps and frames. The working evidence-analysis feature uses synthetic demo data.
 
 **Rules decide, the model observes**  
 Go rules compute accept, partial-refund, and dispute options with their rupiah costs; Gemini observes evidence and writes explanations but never decides. Accept returns and partial refunds are working.
@@ -194,7 +194,7 @@ Notes:
 - **Shared networks and proxies.** Judges may share one network, which is why the hourly sign-in limit is per IP and defaults to 30. Behind Docker, the app sees the bridge gateway (for example `172.18.0.1`) as the client of every request, so without `TRUSTED_PROXIES` all visitors share one `DEMO_MAX_PER_HOUR` allowance. Set `TRUSTED_PROXIES` to the CIDR of the proxy hop (Docker bridge networks are typically inside `172.16.0.0/12`) and make the reverse proxy send `X-Forwarded-For`. Only list proxies you control; the header is ignored for any other sender.
 - **Raising the per-shop upload cap raises check usage.** Each new upload is a new check, so keep `DEMO_CHECKS_PER_MONTH` above the seed cases that are not cache-warmed (`make demo-warm`) plus `DEMO_UPLOAD_SESSION_DAILY_CAP`.
 - **Gemini quota is separate.** These caps do not change Gemini's own daily and per-minute quota; see `GEMINI_MAX_CONCURRENCY`.
-- **Clearing counters.** `make demo-reset` deletes demo shops (which also drops their per-shop upload counters) and clears the sign-in counters. It does **not** clear the global daily upload counter, which only resets at 00:00 WIB; to clear it by hand before a test run: `docker compose exec postgres psql -U clockwork clockwork -c 'DELETE FROM demo_upload_global_usage'`.
+- **Clearing counters.** `make demo-reset` deletes demo shops (which also drops their per-shop upload counters) and clears the sign-in counters. It does **not** clear the global daily upload counter, which only resets at 00:00 WIB; to clear it by hand before a test run: `docker compose exec postgres psql -U returjaga returjaga -c 'DELETE FROM demo_upload_global_usage'`.
 
 ## Documentation
 
@@ -207,7 +207,7 @@ Notes:
 
 ## AI assistance
 
-Clockwork uses Gemini; development used Claude for planning, brainstorming, and UI design references, and DeepSeek V4.1 Pro as the coding agent. All output was reviewed by the team.
+ReturJaga uses Gemini; development used Claude for planning, brainstorming, and UI design references, and DeepSeek V4.1 Pro as the coding agent. All output was reviewed by the team.
 
 ## License
 

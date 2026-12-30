@@ -1,4 +1,4 @@
-// Command app adalah layanan aplikasi Clockwork (:8080).
+// Command app adalah layanan aplikasi ReturJaga (:8080).
 package main
 
 import (
@@ -8,18 +8,18 @@ import (
 	"syscall"
 	"time"
 
-	"clockwork/internal/app/agent"
-	"clockwork/internal/app/approval"
-	"clockwork/internal/app/casesync"
-	"clockwork/internal/app/events"
-	"clockwork/internal/app/httpapi"
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/orders"
-	"clockwork/internal/app/returns"
-	"clockwork/internal/app/scheduler"
-	"clockwork/internal/brand"
-	"clockwork/internal/platform"
-	"clockwork/web"
+	"returjaga/internal/app/agent"
+	"returjaga/internal/app/approval"
+	"returjaga/internal/app/casesync"
+	"returjaga/internal/app/events"
+	"returjaga/internal/app/httpapi"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/app/scheduler"
+	"returjaga/internal/brand"
+	"returjaga/internal/platform"
+	"returjaga/web"
 )
 
 func main() {

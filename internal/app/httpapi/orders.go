@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"clockwork/internal/app/auth"
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/orders"
-	"clockwork/internal/app/store"
+	"returjaga/internal/app/auth"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/store"
 )
 
 type orderPickerItem struct {

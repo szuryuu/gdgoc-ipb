@@ -1,4 +1,4 @@
-// Package plans adalah satu-satunya sumber konfigurasi paket dan kuota Clockwork.
+// Package plans adalah satu-satunya sumber konfigurasi paket dan kuota ReturJaga.
 package plans
 
 // Feature adalah fitur yang ditampilkan di halaman harga. Capability hanya diisi

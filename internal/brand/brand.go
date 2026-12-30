@@ -2,4 +2,4 @@
 package brand
 
 // ProductName dipakai di semua teks sisi server yang menyebut nama produk. Jangan menulis nama produknya langsung.
-const ProductName = "Clockwork"
+const ProductName = "ReturJaga"

@@ -21,17 +21,17 @@ import (
 
 	"google.golang.org/genai"
 
-	"clockwork/internal/app/agent"
-	"clockwork/internal/app/casesync"
-	"clockwork/internal/app/events"
-	"clockwork/internal/app/httpapi"
-	"clockwork/internal/app/marketplace"
-	"clockwork/internal/app/orders"
-	"clockwork/internal/app/returns"
-	"clockwork/internal/app/store"
-	"clockwork/internal/platform"
-	"clockwork/internal/testdb"
-	"clockwork/web"
+	"returjaga/internal/app/agent"
+	"returjaga/internal/app/casesync"
+	"returjaga/internal/app/events"
+	"returjaga/internal/app/httpapi"
+	"returjaga/internal/app/marketplace"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/app/store"
+	"returjaga/internal/platform"
+	"returjaga/internal/testdb"
+	"returjaga/web"
 )
 
 type scriptedModel struct {
@@ -151,7 +151,7 @@ func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
 
 	// Masuk toko demo dan sinkron tanpa pembatalan: kasus masuk antrean analisis.
 	demoReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/session/demo", nil)
-	demoReq.Header.Set("X-Requested-With", "clockwork")
+	demoReq.Header.Set("X-Requested-With", "returjaga")
 	resp, err := http.DefaultClient.Do(demoReq)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("login demo: %v %v", err, resp.StatusCode)
@@ -308,7 +308,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 
 	// Masuk sebagai toko demo, lalu sinkron (kasus masuk antrean analisis).
 	demoReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/session/demo", nil)
-	demoReq.Header.Set("X-Requested-With", "clockwork")
+	demoReq.Header.Set("X-Requested-With", "returjaga")
 	resp, err := http.DefaultClient.Do(demoReq)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("login demo: %v %v", err, resp.StatusCode)
@@ -432,7 +432,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 
 	// Recheck untuk toko demo (dengan pemeriksa): 202 dan kasus kembali ke checking + masuk antrean.
 	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/api/cases/R-01/recheck", nil)
-	req.Header.Set("X-Requested-With", "clockwork")
+	req.Header.Set("X-Requested-With", "returjaga")
 	for _, ck := range cookies {
 		req.AddCookie(ck)
 	}

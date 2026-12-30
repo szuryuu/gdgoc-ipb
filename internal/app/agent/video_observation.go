@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"clockwork/internal/app/rules"
+	"returjaga/internal/app/rules"
 )
 
 const (

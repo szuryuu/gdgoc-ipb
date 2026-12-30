@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 
-	"clockwork/internal/app/approval"
+	"returjaga/internal/app/approval"
 )
 
 var (

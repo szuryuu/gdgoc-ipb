@@ -1,8 +1,8 @@
 package returns
 
 import (
-	"clockwork/internal/app/approval"
-	"clockwork/internal/app/marketplace"
+	"returjaga/internal/app/approval"
+	"returjaga/internal/app/marketplace"
 )
 
 // ShopeeClient akan memakai paket marketplace dan model data yang sama dengan MockClient.

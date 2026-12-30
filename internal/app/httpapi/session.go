@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"clockwork/internal/app/auth"
+	"returjaga/internal/app/auth"
 )
 
 type sessionBody struct {

@@ -20,13 +20,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"clockwork/internal/app/agent"
-	"clockwork/internal/app/auth"
-	"clockwork/internal/app/casesync"
-	"clockwork/internal/app/events"
-	"clockwork/internal/app/orders"
-	"clockwork/internal/app/returns"
-	"clockwork/internal/app/store"
+	"returjaga/internal/app/agent"
+	"returjaga/internal/app/auth"
+	"returjaga/internal/app/casesync"
+	"returjaga/internal/app/events"
+	"returjaga/internal/app/orders"
+	"returjaga/internal/app/returns"
+	"returjaga/internal/app/store"
 )
 
 // Go dan image alpine tidak punya tipe MIME bawaan untuk berkas ini.
@@ -37,10 +37,10 @@ func init() {
 
 // indexMeta adalah penanda mode API pada web/index.html; New menggantinya sesuai Deps.WebAPIMode.
 // Nama meta harus sama dengan pemilih di web/js/api.js dan tag bawaan di web/index.html.
-const indexMeta = `<meta name="clockwork-api" content="fixture">`
+const indexMeta = `<meta name="returjaga-api" content="fixture">`
 
 // xRequestedWith adalah nilai header anti-CSRF yang dikirim web (web/js/api-http.js) dan diverifikasi di sini.
-const xRequestedWith = "clockwork"
+const xRequestedWith = "returjaga"
 
 type Deps struct {
 	Static               fs.FS // berisi index.html di akarnya
@@ -128,7 +128,7 @@ func New(d Deps) (http.Handler, error) {
 		Deps:   d,
 		auth:   &auth.Manager{Pool: d.Pool, Secret: []byte(d.SessionSecret), Secure: d.SecureCookies, Now: d.Now},
 		syncer: d.Syncer,
-		index:  newAsset(".html", bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="clockwork-api" content="`+d.WebAPIMode+`">`), 1)),
+		index:  newAsset(".html", bytes.Replace(raw, []byte(indexMeta), []byte(`<meta name="returjaga-api" content="`+d.WebAPIMode+`">`), 1)),
 		assets: assets,
 	}
 
@@ -238,7 +238,7 @@ func isAssetPath(p string) bool {
 		strings.HasPrefix(clean, "/css/") || strings.HasPrefix(clean, "/js/") || strings.HasPrefix(clean, "/fonts/") || strings.HasPrefix(clean, "/assets/")
 }
 
-// requireXHR: semua permintaan pengubah ke /api/ wajib membawa X-Requested-With: clockwork. Form lintas-situs
+// requireXHR: semua permintaan pengubah ke /api/ wajib membawa X-Requested-With: returjaga. Form lintas-situs
 // tidak bisa menambahkan header itu tanpa preflight CORS, jadi ini menutup CSRF bersama SameSite=Lax pada cookie.
 func requireXHR(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
