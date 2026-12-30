@@ -347,7 +347,7 @@ var featureRoutes = map[string][]string{
 }
 
 // notImplemented: rute yang belum punya handler sungguhan.
-// google_login ditambahkan secara dinamis di New bila kredensial/allowlist belum dikonfigurasi.
+// google_login ditambahkan secara dinamis di New bila kredensial OAuth belum dikonfigurasi.
 var notImplemented = func() []string {
 	order := []string{"connect", "telegram"} // approvals, history, dan upload sudah ada
 	seen := make(map[string]bool)

@@ -317,7 +317,7 @@ func TestSessionUnauthenticated(t *testing.T) {
 	errorShape(t, e.do("GET", "/api/session", []*http.Cookie{{Name: "rj_session", Value: "palsu"}}, false), 401, "unauthenticated")
 }
 
-// TestCapabilitiesGoogleLogin: tanpa GOOGLE_CLIENT_ID/SECRET dan allowlist, /api/capabilities
+// TestCapabilitiesGoogleLogin: tanpa GOOGLE_CLIENT_ID/SECRET, /api/capabilities
 // melaporkan google_login=false; halaman masuk memakainya untuk menonaktifkan tombol Google + chip "Segera".
 func TestPlansEndpointReturnsCatalogAndUsage(t *testing.T) {
 	e := newEnv(t, "http")

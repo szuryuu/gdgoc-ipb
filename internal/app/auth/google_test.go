@@ -247,14 +247,18 @@ func TestExchangeVerifiesIDTokenAndAllowlist(t *testing.T) {
 	}
 }
 
-func TestGoogleDisabledWithoutAllowlist(t *testing.T) {
+func TestGoogleEnabledWithoutAllowlistAndDisabledWithoutCredentials(t *testing.T) {
 	f := newFakeGoogle(t, validClaims("x"))
 	g := f.oauth(&auth.Google{}, "")
-	if g.Enabled() {
-		t.Fatal("Google login tanpa allowlist harus mati")
+	if !g.Enabled() {
+		t.Fatal("Google login tanpa allowlist harus aktif selama kredensial lengkap")
 	}
-	if _, err := g.Begin(httptest.NewRecorder(), false); err == nil {
-		t.Fatal("Begin pada Google nonaktif harus gagal")
+	if _, err := g.Begin(httptest.NewRecorder(), false); err != nil {
+		t.Fatalf("Begin gagal: %v", err)
+	}
+	empty := &auth.Google{RedirectURL: "http://localhost:8080/auth/google/callback"}
+	if empty.Enabled() {
+		t.Fatal("Google login tanpa kredensial harus mati")
 	}
 }
 

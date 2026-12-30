@@ -85,11 +85,10 @@ func (g *Google) now() time.Time {
 	return time.Now()
 }
 
-// Enabled bernilai true hanya bila kredensial lengkap dan ada pembatasan akun (allowlist email atau domain).
-// Tanpa allowlist, Google login sengaja mati: tidak boleh ada akun Google sembarangan yang masuk.
+// Enabled bernilai true bila kredensial dan redirect_uri lengkap.
+// Allowlist email/domain opsional: bila diisi, hanya akun yang cocok yang boleh masuk.
 func (g *Google) Enabled() bool {
-	return g != nil && g.ClientID != "" && g.ClientSecret != "" && g.RedirectURL != "" &&
-		(len(g.AllowedEmails) > 0 || g.AllowedDomain != "")
+	return g != nil && g.ClientID != "" && g.ClientSecret != "" && g.RedirectURL != ""
 }
 
 const (

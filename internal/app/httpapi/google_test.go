@@ -93,6 +93,35 @@ func newGoogleEnv(t *testing.T, g *googleIdP) *env {
 	return &env{h: h, pool: pool, mock: m}
 }
 
+func TestGoogleEnabledWithoutAllowlist(t *testing.T) {
+	pool := testdb.New(t)
+	m := mockServer(t, nil)
+	google := &auth.Google{
+		ClientID: "client-uji", ClientSecret: "rahasia-uji",
+		RedirectURL: "http://localhost:8080/auth/google/callback",
+	}
+	h, err := httpapi.New(httpapi.Deps{
+		Static: web.FS, Pool: pool,
+		ReturnsFor: func(shopID string) returns.Client {
+			return returns.NewMockClient(m.URL, marketplace.Credentials{PartnerID: partner, PartnerKey: key, ShopID: shopID}, nil)
+		},
+		MarketplaceBaseURL: m.URL, WebAPIMode: "http", SessionSecret: "rahasia-sesi", Google: google,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{h: h, pool: pool, mock: m}
+	rec := e.do("GET", "/api/capabilities", nil, false)
+	if v := decode(t, rec)["google_login"]; v != true {
+		t.Fatalf("google_login harus true tanpa allowlist, dapat %v", v)
+	}
+	start := httptest.NewRecorder()
+	e.h.ServeHTTP(start, httptest.NewRequest(http.MethodGet, "/auth/google/start", nil))
+	if start.Code != http.StatusFound || !strings.Contains(start.Header().Get("Location"), "accounts.google.com") {
+		t.Fatalf("start tanpa allowlist: %d %q", start.Code, start.Header().Get("Location"))
+	}
+}
+
 func TestGoogleLoginFlowEndToEnd(t *testing.T) {
 	// Nonce belum diketahui sebelum /start; IdP membaca nonce dari state cookie yang dibuat /start.
 	pool := testdb.New(t)
