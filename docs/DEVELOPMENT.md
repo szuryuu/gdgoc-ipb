@@ -16,7 +16,7 @@ Run:
 make dev
 ```
 
-This starts PostgreSQL, the mock marketplace, and the app with Docker Compose. The app is available at `http://localhost:8080`; the mock marketplace is at `http://localhost:8081`. Stop the stack with:
+This starts PostgreSQL, the mock marketplace, and the app with Docker Compose. The app is available at `http://localhost:8080`; the mock marketplace is at `http://localhost:8081`. To run each part directly on the host without Docker, see [Local development (without Docker)](LOCAL_DEV.md). Stop the stack with:
 
 ```bash
 make down

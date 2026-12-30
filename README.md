@@ -201,6 +201,7 @@ Notes:
 - [API contract](docs/API.md)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Development](docs/DEVELOPMENT.md)
+- [Local development without Docker](docs/LOCAL_DEV.md)
 - [Mock marketplace API](docs/MOCK_API.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Rules](docs/RULES.md)
