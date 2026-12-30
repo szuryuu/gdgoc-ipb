@@ -56,6 +56,34 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+const ensureGoogleShop = `-- name: EnsureGoogleShop :execrows
+INSERT INTO shops (id, name, initials, marketplace, connected, demo, google_sub)
+VALUES ($1, $2, $3, $4, false, false, $5)
+ON CONFLICT (google_sub) DO NOTHING
+`
+
+type EnsureGoogleShopParams struct {
+	ID          string
+	Name        string
+	Initials    string
+	Marketplace string
+	GoogleSub   pgtype.Text
+}
+
+func (q *Queries) EnsureGoogleShop(ctx context.Context, arg EnsureGoogleShopParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ensureGoogleShop,
+		arg.ID,
+		arg.Name,
+		arg.Initials,
+		arg.Marketplace,
+		arg.GoogleSub,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getSession = `-- name: GetSession :one
 SELECT s.user_name, s.user_email, s.user_initials,
        sh.id AS shop_id, sh.name AS shop_name, sh.initials AS shop_initials, sh.marketplace,
@@ -104,6 +132,29 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSess
 	return i, err
 }
 
+const getShopByGoogleSub = `-- name: GetShopByGoogleSub :one
+SELECT id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id, google_sub FROM shops WHERE google_sub = $1
+`
+
+func (q *Queries) GetShopByGoogleSub(ctx context.Context, googleSub pgtype.Text) (Shop, error) {
+	row := q.db.QueryRow(ctx, getShopByGoogleSub, googleSub)
+	var i Shop
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Initials,
+		&i.Marketplace,
+		&i.MarketplaceShopID,
+		&i.Connected,
+		&i.Demo,
+		&i.CaseSeq,
+		&i.CreatedAt,
+		&i.PlanID,
+		&i.GoogleSub,
+	)
+	return i, err
+}
+
 const upsertShop = `-- name: UpsertShop :one
 INSERT INTO shops (id, name, initials, marketplace, marketplace_shop_id, connected, demo)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -114,7 +165,7 @@ ON CONFLICT (id) DO UPDATE SET
     marketplace_shop_id = EXCLUDED.marketplace_shop_id,
     connected = EXCLUDED.connected,
     demo = EXCLUDED.demo
-RETURNING id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id
+RETURNING id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id, google_sub
 `
 
 type UpsertShopParams struct {
@@ -149,6 +200,7 @@ func (q *Queries) UpsertShop(ctx context.Context, arg UpsertShopParams) (Shop, e
 		&i.CaseSeq,
 		&i.CreatedAt,
 		&i.PlanID,
+		&i.GoogleSub,
 	)
 	return i, err
 }

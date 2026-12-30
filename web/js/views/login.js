@@ -16,7 +16,7 @@ export async function render(ctx, app) {
   const err = q.error ? (ERRORS[q.error] || { title: 'Masuk gagal', text: 'Ada yang tidak beres. Coba lagi dalam beberapa saat.' }) : null;
   const info = q.sesi === 'habis' ? 'Masuk lagi untuk melanjutkan.' : '';
 
-  // Google OAuth belum ada: kemampuan dari /api/capabilities. Gagal dimuat = anggap belum ada.
+  // Tombol Google aktif hanya bila /api/capabilities melaporkan google_login=true.
   const gOff = (ctx.store.caps || {}).google_login !== true;
 
   app.innerHTML = `<div class="login" id="login">

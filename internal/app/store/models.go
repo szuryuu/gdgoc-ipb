@@ -237,6 +237,7 @@ type Shop struct {
 	CaseSeq           int32
 	CreatedAt         time.Time
 	PlanID            string
+	GoogleSub         pgtype.Text
 }
 
 type TelegramLink struct {

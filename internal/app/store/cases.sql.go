@@ -126,7 +126,7 @@ func (q *Queries) GetCaseThumbURL(ctx context.Context, arg GetCaseThumbURLParams
 }
 
 const getShop = `-- name: GetShop :one
-SELECT id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id FROM shops WHERE id = $1
+SELECT id, name, initials, marketplace, marketplace_shop_id, connected, demo, case_seq, created_at, plan_id, google_sub FROM shops WHERE id = $1
 `
 
 func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
@@ -143,6 +143,7 @@ func (q *Queries) GetShop(ctx context.Context, id string) (Shop, error) {
 		&i.CaseSeq,
 		&i.CreatedAt,
 		&i.PlanID,
+		&i.GoogleSub,
 	)
 	return i, err
 }

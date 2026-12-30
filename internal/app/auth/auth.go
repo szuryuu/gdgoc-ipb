@@ -1,6 +1,6 @@
 // Package auth menangani sesi cookie. Token acak hanya ada di cookie (HttpOnly, SameSite=Lax);
 // database menyimpan HMAC-SHA256(SESSION_SECRET, token), jadi bocornya tabel sessions tidak membocorkan sesi.
-// Masuk lewat Google OAuth belum ada; baru "toko contoh".
+// Masuk tersedia lewat Google OAuth (lihat google.go) dan "toko contoh".
 package auth
 
 import (

@@ -54,6 +54,7 @@ type Deps struct {
 	WebhookSecret        string
 	InternalIngressToken string
 	SecureCookies        bool
+	Google               *auth.Google // opsional; Google login aktif bila Enabled()
 	Log                  *slog.Logger
 	Now                  func() time.Time // default time.Now
 	HTTP                 *http.Client     // untuk mengambil thumb; default timeout 10 detik
@@ -143,7 +144,10 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("GET /api/session", s.getSession)
 	mux.HandleFunc("POST /api/session/demo", s.demoLogin)
 	mux.HandleFunc("POST /api/session/logout", s.logout)
-	// GET /auth/google/start belum ada: ada di notImplemented (501) sampai OAuth Google terdaftar di sini.
+	if d.Google.Enabled() {
+		mux.HandleFunc("GET /auth/google/start", s.googleStart)
+		mux.HandleFunc("GET /auth/google/callback", s.googleCallback)
+	}
 
 	mux.Handle("GET /api/cases", s.authed(s.listCases))
 	mux.Handle("GET /api/orders", s.authed(s.listOrders))
@@ -166,7 +170,11 @@ func New(d Deps) (http.Handler, error) {
 	mux.Handle("POST /api/approvals/{id}/approve", s.authed(s.approveAction))
 	mux.Handle("POST /api/approvals/{id}/cancel", s.authed(s.cancelApproval))
 	mux.Handle("GET /api/audit", s.authed(s.listAudit))
-	for _, route := range notImplemented {
+	notReady := append([]string{}, notImplemented...)
+	if !d.Google.Enabled() {
+		notReady = append(notReady, "GET /auth/google/start")
+	}
+	for _, route := range notReady {
 		mux.Handle(route, s.authed(func(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
 			writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		}))
@@ -214,6 +222,7 @@ func (s *server) capabilityValues() map[string]bool {
 		}
 		caps[name] = active
 	}
+	caps["google_login"] = s.Google.Enabled()
 	caps["test_cases"] = s.DemoMode
 	caps["multi_store"] = false
 	caps["mobile_recording"] = false
@@ -329,20 +338,18 @@ func retryIn(d time.Duration, now time.Time) string {
 // Satu tempat untuk semua; saat slice mengimplementasikan suatu fitur, hapus rute-rutenya dari sini
 // dan daftarkan handler sungguhan. Endpoint GET /api/capabilities membaca map ini.
 var featureRoutes = map[string][]string{
-	"google_login": {"GET /auth/google/start"},
-	"connect":      {"POST /api/shop/connect", "POST /api/shop/disconnect"},
-	"telegram":     {"POST /api/telegram/link", "GET /api/telegram/status"},
-	"approvals":    {"POST /api/cases/{id}/approvals", "POST /api/approvals/{id}/approve", "POST /api/approvals/{id}/cancel"},
-	"history":      {"GET /api/audit"},
-	"upload":       {"POST /api/uploads"},
-	"test_cases":   {"POST /api/test-cases"},
+	"connect":    {"POST /api/shop/connect", "POST /api/shop/disconnect"},
+	"telegram":   {"POST /api/telegram/link", "GET /api/telegram/status"},
+	"approvals":  {"POST /api/cases/{id}/approvals", "POST /api/approvals/{id}/approve", "POST /api/approvals/{id}/cancel"},
+	"history":    {"GET /api/audit"},
+	"upload":     {"POST /api/uploads"},
+	"test_cases": {"POST /api/test-cases"},
 }
 
 // notImplemented: rute yang belum punya handler sungguhan.
-// Slice 4 mengimplementasikan approvals dan history; keduanya dihapus dari sini.
+// google_login ditambahkan secara dinamis di New bila kredensial OAuth belum dikonfigurasi.
 var notImplemented = func() []string {
-	// google_login: hapus dari sini (satu baris) begitu OAuth Google sungguhan terdaftar di mux.
-	order := []string{"google_login", "connect", "telegram"} // approvals, history, dan upload sudah ada
+	order := []string{"connect", "telegram"} // approvals, history, dan upload sudah ada
 	seen := make(map[string]bool)
 	var routes []string
 	for _, k := range order {

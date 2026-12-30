@@ -10,6 +10,7 @@ import (
 
 	"returjaga/internal/app/agent"
 	"returjaga/internal/app/approval"
+	"returjaga/internal/app/auth"
 	"returjaga/internal/app/casesync"
 	"returjaga/internal/app/events"
 	"returjaga/internal/app/httpapi"
@@ -52,6 +53,13 @@ func main() {
 	// Marketplace yang dipakai sekarang hanya yang tiruan; klien Shopee asli menyusul.
 	// Partner (aplikasi) sama untuk semua toko; shop_id marketplace berbeda per toko.
 	verifier := approval.NewStore(pool, cfg.ApprovalTokenTTL)
+	google := &auth.Google{
+		ClientID:      cfg.GoogleClientID,
+		ClientSecret:  cfg.GoogleClientSecret,
+		RedirectURL:   cfg.GoogleRedirectURL,
+		AllowedEmails: cfg.GoogleAllowedEmails,
+		AllowedDomain: cfg.GoogleAllowedDomain,
+	}
 	returnsFor := func(marketplaceShopID string) returns.Client {
 		creds := marketplace.Credentials{PartnerID: cfg.MarketplacePartnerID, PartnerKey: cfg.MarketplacePartnerKey, ShopID: marketplaceShopID}
 		return returns.NewMockClient(cfg.MarketplaceBaseURL, creds, verifier)
@@ -117,6 +125,7 @@ func main() {
 		MarketplaceShopID:    cfg.MarketplaceShopID,
 		WebAPIMode:           cfg.WebAPIMode,
 		SessionSecret:        cfg.SessionSecret,
+		Google:               google,
 		InternalIngressToken: cfg.InternalIngressToken,
 		WebhookSecret:        cfg.WebhookSecret,
 		SecureCookies:        cfg.SecureCookies(),
