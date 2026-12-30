@@ -18,7 +18,7 @@ There is no separate frontend dev server and no hot reload. Every change under `
 ## 1. Prerequisites
 
 - Go 1.26.11 (see `go.mod`), `make`, `openssl`, Python 3, Node.js (web tests)
-- PostgreSQL 16 installed and running on the host (`psql` on `PATH`)
+- PostgreSQL 16, either installed on the host (`psql` on `PATH`) or run as a single container with Podman (see [3.1](#31-database)); Docker Compose is not used
 - FFmpeg on `PATH` (`ffmpeg -version`); the Docker app image installs it, the host does not
 - A Gemini API key in `.env` (`GEMINI_API_KEY`); `cmd/app` refuses to start without it
 
@@ -52,7 +52,7 @@ set -a; . ./.env; set +a
 
 For local runs the defaults in `.env` already point at the host services: `DATABASE_URL` uses `localhost:5432`, `MARKETPLACE_BASE_URL=http://localhost:8081`, `APP_INTERNAL_URL=http://localhost:8080`, and `MEDIA_DIR=var/media`. `docker-compose.yml` overrides these when running in containers; do not change them just to run locally.
 
-Create the PostgreSQL role and database once, using the password generated in `.env`:
+Create the PostgreSQL role and database once, using the password generated in `.env`. With a host PostgreSQL (Linux):
 
 ```bash
 set -a; . ./.env; set +a
@@ -61,7 +61,7 @@ sudo -u postgres psql -c "CREATE DATABASE returjaga OWNER returjaga;"
 psql "$DATABASE_URL" -c "SELECT 1;"
 ```
 
-If the role or database already exists, skip the `CREATE` statements.
+With Podman running the `postgres:16` container (section 3.1), the role and database are created by the container's `POSTGRES_*` variables, so no `CREATE` is needed. If the role or database already exists, skip the `CREATE` statements.
 
 Useful variables to tune while developing:
 
@@ -80,7 +80,23 @@ mkdir -p var/media
 
 ### 3.1 Database
 
-Keep PostgreSQL running as a normal host service. `cmd/app` runs the embedded `goose` migrations automatically on startup. To migrate without starting the app (local equivalent of `make migrate`, which is Docker-based):
+Keep PostgreSQL running as a normal host service, or start only the database container with Podman (no Compose stack):
+
+```bash
+set -a; . ./.env; set +a
+podman run -d --name returjaga-postgres-local \
+  -e POSTGRES_USER=returjaga \
+  -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  -e POSTGRES_DB=returjaga \
+  -p 127.0.0.1:5432:5432 \
+  -v returjaga_pgdata:/var/lib/postgresql/data \
+  docker.io/library/postgres:16
+podman exec returjaga-postgres-local pg_isready -U returjaga -d returjaga
+```
+
+Here `returjaga_pgdata` is a plain Podman volume (not Compose-managed). To use a clean database, use a new volume name; to stop or remove it later: `podman stop returjaga-postgres-local` / `podman rm returjaga-postgres-local`.
+
+`cmd/app` runs the embedded `goose` migrations automatically on startup. To migrate without starting the app (local equivalent of `make migrate`, which is Docker-based):
 
 ```bash
 set -a; . ./.env; set +a
@@ -127,15 +143,16 @@ Open `http://localhost:8000`. When switching back to the real backend, keep `WEB
 
 ## 4. Resetting local state
 
-Mock shop state is persisted in PostgreSQL, so restarting `cmd/mock` alone does **not** recreate seeded deadlines. To clear demo shops and mock state while keeping the Gemini analysis cache (local equivalent of `make demo-reset`):
+Mock shop state is persisted in PostgreSQL, so restarting `cmd/mock` alone does **not** recreate seeded deadlines. To clear demo shops and mock state while keeping the Gemini analysis cache (local equivalent of `make demo-reset`), use `psql "$DATABASE_URL"` with a host PostgreSQL, or `podman exec -i returjaga-postgres-local psql -U returjaga -d returjaga` with Podman:
 
 ```bash
 set -a; . ./.env; set +a
 psql "$DATABASE_URL" -f scripts/demo-reset.sql
+# or: podman exec -i returjaga-postgres-local psql -U returjaga -d returjaga -f scripts/demo-reset.sql
 # restart cmd/mock, then run ./scripts/demo-warm.sh to warm the cache
 ```
 
-To wipe everything, drop and recreate the database (or `psql "$DATABASE_URL" -c "TRUNCATE mock.shop_state"` for mock state only), remove `var/media`, and restart `cmd/mock` followed by `cmd/app`.
+To wipe everything, drop and recreate the database (or `TRUNCATE mock.shop_state` for mock state only), remove `var/media`, and restart `cmd/mock` followed by `cmd/app`.
 
 `./scripts/demo-warm.sh` works locally as-is (targets `http://localhost:8080`) and needs `GEMINI_API_KEY` plus model quota.
 
