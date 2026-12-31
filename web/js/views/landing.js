@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from "../brand.js";
+import { mountPanels } from "../landing-motion.js";
 import { setSession } from "../store.js";
 import { $$, CLOCK, errorText, esc, toast, rp } from "../ui.js";
 
@@ -119,7 +120,6 @@ export async function render(ctx, app) {
           <div class="l-deadlines__intro">
             <h2 id="l-deadlines-title">Yang paling mepet ada di atas.</h2>
             <p>Semua retur masuk ke satu antrean, diurutkan dari sisa waktunya. Setiap baris sudah membawa saran dan alasannya.</p>
-            <p class="l-deadlines__note">Contoh isi antrean, data sintetis.</p>
           </div>
           <ul class="l-deadline-list">
             <li class="l-deadline l-deadline--first">
@@ -142,7 +142,6 @@ export async function render(ctx, app) {
         <div class="l-section-inner l-pricing__inner">
           <h2 id="l-pricing-title">Mulai gratis, naik kalau retur bertambah.</h2>
           ${pricing}
-          <p class="l-pricing__note">Prototipe ini belum menerima pembayaran.</p>
         </div>
       </section>
 
@@ -171,14 +170,14 @@ export async function render(ctx, app) {
       <div class="l-section-inner l-footer__inner">
         <h2 id="l-footer-title">Buka satu retur.<br>Lihat buktinya.</h2>
         <button type="button" class="l-button l-button--yellow" data-demo>Coba demo</button>
-        <p>${esc(PRODUCT_NAME)}, prototipe tim Air Kampus Enjoyer untuk Tech League 2026. Marketplace tiruan dan data sintetis.</p>
       </div>
     </footer>
   </div>`;
 
   $$('[data-scroll]', app).forEach((button) =>
     button.addEventListener("click", () => {
-      const target = document.getElementById(button.dataset.scroll);
+      const id = button.dataset.scroll;
+      const target = app.querySelector(`[data-stop="${id}"]`) || document.getElementById(id);
       if (target) {
         target.scrollIntoView({
           behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -191,4 +190,5 @@ export async function render(ctx, app) {
   );
 
   bindDemo(ctx, app);
+  ctx.onCleanup(mountPanels(app));
 }

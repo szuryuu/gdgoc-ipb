@@ -1,0 +1,68 @@
+/* Efek gulir per panel untuk landing page. Aktif hanya bila js/landing-motion.js memasang kelas l-stacked,
+   jadi tanpa JS atau dengan prefers-reduced-motion halaman tetap bergulir biasa.
+   Variabel dari JS: --panel-top (posisi berhenti), --enter (0..1 panel masuk), --cover (0..1 tertutup panel berikutnya). */
+.l-stacked .l-main{display:contents}
+.l-stacked .l-panel{--enter:1;--cover:0;position:sticky;top:var(--panel-top,0px);display:flex;flex-direction:column;justify-content:center;min-height:100svh}
+.l-stacked .l-hero{justify-content:flex-end}
+
+/* Header menumpang di atas panel pertama dan ikut berhenti bersamanya, jadi panel pertama tetap setinggi layar */
+.l-stacked{--bar:72px}
+.l-stacked .l-header{position:sticky;top:var(--hero-top,0px);z-index:1;height:var(--bar);opacity:calc(1 - var(--hero-cover,0)*.3)}
+.l-stacked .l-hero{margin-top:calc(var(--bar)*-1);padding-top:var(--bar)}
+.l-stacked .l-panel:not(.l-hero){z-index:1}
+.l-stacked .l-footer{min-height:72svh}
+.l-stacked .l-stop{display:block;height:0}
+
+/* Panel yang sedang ditutup bergerak lebih lambat dan menggelap */
+.l-stacked .l-panel::after{content:"";position:absolute;inset:0;background:var(--ink);opacity:calc(var(--cover)*.5);pointer-events:none}
+.l-stacked .l-hero::after{opacity:calc(var(--cover)*.3)}
+.l-stacked .l-panel:not(.l-hero)>.l-section-inner{transform:translate3d(0,calc(var(--cover)*-9svh),0)}
+/* Panel bertumpuk harus punya latar sendiri, kalau tidak panel di bawahnya tembus */
+.l-stacked .l-hero,.l-stacked .l-pricing{background:var(--color-landing-ground)}
+.l-stacked .l-faq{background:var(--surf)}
+
+/* Tanya jawab dikunci dari atas, jadi membuka jawaban hanya memanjangkan isi ke bawah */
+.l-stacked .l-faq{justify-content:flex-start}
+.l-stacked .l-faq__inner{padding-block:max(72px,26svh) 72px}
+
+/* Isi panel masuk berurutan mengikuti gulir */
+.l-stacked :is(.l-path__row,.l-path__decision,.l-path__note,.l-deadline,.l-plan,.l-faq h2,.l-faq__list,.l-footer h2,.l-footer .l-button){
+  --p:clamp(0,(var(--enter) - var(--from,.35))/.35,1);
+  opacity:var(--p);transform:translate3d(var(--x,0px),calc((1 - var(--p))*var(--y,48px)),0)}
+.l-stacked .l-path__row:nth-child(1){--from:.2}
+.l-stacked .l-path__row:nth-child(2){--from:.32}
+.l-stacked .l-path__decision{--from:.45;--y:120px}
+.l-stacked .l-path__note{--from:.62}
+.l-stacked .l-deadline{--y:0px;--x:calc((1 - var(--p))*120px)}
+.l-stacked .l-deadline:nth-child(1){--from:.25}
+.l-stacked .l-deadline:nth-child(2){--from:.42}
+.l-stacked .l-deadline:nth-child(3){--from:.59}
+.l-stacked .l-plan{--y:96px}
+.l-stacked .l-plan:nth-child(1){--from:.25}
+.l-stacked .l-plan:nth-child(2){--from:.38}
+.l-stacked .l-plan:nth-child(3){--from:.51}
+.l-stacked .l-faq__list{--from:.45}
+.l-stacked .l-footer .l-button{--from:.55}
+
+@media(max-width:759px){
+  .l-stacked{--bar:56px}
+  .l-stacked .l-faq__inner{padding-block:max(72px,13svh) 72px}
+  .l-stacked .l-deadline{--x:calc((1 - var(--p))*48px)}
+}
+
+/* Ilustrasi hero menyesuaikan tinggi layar supaya panel pertama pas satu layar */
+@media(min-width:760px){
+  .l-stacked .l-hero__art img{max-width:min(720px,calc((100svh - var(--bar))*.834))}
+  .l-stacked .l-hero__copy{padding-bottom:clamp(32px,9svh,96px)}
+}
+@media(min-width:1600px) and (min-height:860px){
+  .l-stacked .l-hero__art{margin-right:-150px}
+  .l-stacked .l-hero__art img{max-width:min(790px,calc((100svh - var(--bar))*.834))}
+  .l-stacked .l-hero__copy{padding-bottom:20svh}
+}
+
+/* Berhenti pas di tiap panel, hanya untuk layar besar dengan mouse atau touchpad */
+@media(min-width:760px) and (min-height:640px) and (hover:hover){
+  html:has(.l-stacked){scroll-snap-type:y proximity;scroll-padding-top:0}
+  .l-stacked .l-header,.l-stacked .l-stop{scroll-snap-align:start}
+}
