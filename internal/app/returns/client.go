@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 
-	"returjaga/internal/app/approval"
+	"saksiretur/internal/app/approval"
 )
 
 var (

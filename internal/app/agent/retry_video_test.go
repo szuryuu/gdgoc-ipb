@@ -9,9 +9,9 @@ import (
 
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/rules"
+	"saksiretur/internal/app/store"
 )
 
 func TestVideoObservationUsesMediumResolutionAndPerCallTimeouts(t *testing.T) {

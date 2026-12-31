@@ -1,4 +1,4 @@
-// Package plans adalah satu-satunya sumber konfigurasi paket dan kuota ReturJaga.
+// Package plans adalah satu-satunya sumber konfigurasi paket dan kuota SaksiRetur.
 package plans
 
 // Feature adalah fitur yang ditampilkan di halaman harga. Capability hanya diisi

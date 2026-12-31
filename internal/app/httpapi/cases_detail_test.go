@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/testdb"
+	"saksiretur/web"
 )
 
 func detailKeys() map[string]string {

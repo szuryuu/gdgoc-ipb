@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/app/store"
 )
 
 // connectShop adalah tiruan koneksi toko: toko langsung dianggap terhubung tanpa membuka halaman

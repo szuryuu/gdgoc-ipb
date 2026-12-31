@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/platform"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/platform"
+	"saksiretur/internal/testdb"
+	"saksiretur/web"
 )
 
 type googleIdP struct {

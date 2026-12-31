@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/store"
 )
 
 // polaPNG membuat gambar uji (kotak-kotak dua warna) — data sintetis, tanpa data pribadi.

@@ -18,13 +18,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"returjaga/internal/app/agent"
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/rules"
-	"returjaga/internal/app/store"
-	"returjaga/internal/platform"
+	"saksiretur/internal/app/agent"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/rules"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/platform"
 )
 
 // caseSummary adalah CaseSummary di docs/API.md.

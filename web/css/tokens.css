@@ -33,6 +33,14 @@
   --color-neutral-900: #1C1B18;
   --color-clock-border-late: #F3C9C6;
   --color-clock-border-soon: #F6D88B;
+  --color-landing-ground: #F2EEE6;
+  --color-landing-path: #FAE1A6;
+  --color-landing-path-text: #6A4A08;
+  --color-landing-red: #C8230F;
+  --color-landing-red-line: #E8715F;
+  --color-landing-red-text: #FFE3DE;
+  --color-landing-highlight: #FFD25A;
+  --color-landing-line: #CFC8BA;
   --font-ui: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --text-xs: 12px;

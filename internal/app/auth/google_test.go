@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/platform"
-	"returjaga/internal/testdb"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/platform"
+	"saksiretur/internal/testdb"
 )
 
 const testClientID = "client-uji.apps.googleusercontent.com"

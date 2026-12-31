@@ -21,17 +21,17 @@ import (
 
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/agent"
-	"returjaga/internal/app/casesync"
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/platform"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"saksiretur/internal/app/agent"
+	"saksiretur/internal/app/casesync"
+	"saksiretur/internal/app/events"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/orders"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/platform"
+	"saksiretur/internal/testdb"
+	"saksiretur/web"
 )
 
 type scriptedModel struct {
@@ -151,7 +151,7 @@ func TestAnalysisFinishesWhenRequestCanceled(t *testing.T) {
 
 	// Masuk toko demo dan sinkron tanpa pembatalan: kasus masuk antrean analisis.
 	demoReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/session/demo", nil)
-	demoReq.Header.Set("X-Requested-With", "returjaga")
+	demoReq.Header.Set("X-Requested-With", "saksiretur")
 	resp, err := http.DefaultClient.Do(demoReq)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("login demo: %v %v", err, resp.StatusCode)
@@ -308,7 +308,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 
 	// Masuk sebagai toko demo, lalu sinkron (kasus masuk antrean analisis).
 	demoReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/session/demo", nil)
-	demoReq.Header.Set("X-Requested-With", "returjaga")
+	demoReq.Header.Set("X-Requested-With", "saksiretur")
 	resp, err := http.DefaultClient.Do(demoReq)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("login demo: %v %v", err, resp.StatusCode)
@@ -432,7 +432,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 
 	// Recheck untuk toko demo (dengan pemeriksa): 202 dan kasus kembali ke checking + masuk antrean.
 	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/api/cases/R-01/recheck", nil)
-	req.Header.Set("X-Requested-With", "returjaga")
+	req.Header.Set("X-Requested-With", "saksiretur")
 	for _, ck := range cookies {
 		req.AddCookie(ck)
 	}

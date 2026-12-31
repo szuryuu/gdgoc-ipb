@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/testdb"
+	"saksiretur/web"
 )
 
 // sessionBody is a local type alias for decoding session responses in tests.
@@ -219,7 +219,7 @@ func TestDemoIPRateLimitXFFIgnoredWithoutTrustedProxy(t *testing.T) {
 // newRequestWithXFF membuat request dengan XFF header dan header XHR wajib.
 func newRequestWithXFF(method, path, xff string) *http.Request {
 	r := httptest.NewRequest(method, path, nil)
-	r.Header.Set("X-Requested-With", "returjaga")
+	r.Header.Set("X-Requested-With", "saksiretur")
 	r.Header.Set("X-Forwarded-For", xff)
 	return r
 }

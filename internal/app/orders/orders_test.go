@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/seed"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/orders"
+	"saksiretur/internal/mock/api"
+	"saksiretur/internal/mock/state"
+	"saksiretur/seed"
 )
 
 func TestMockClientGetOrderDetail(t *testing.T) {

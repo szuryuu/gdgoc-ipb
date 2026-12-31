@@ -1,4 +1,4 @@
-// Command app adalah layanan aplikasi ReturJaga (:8080).
+// Command app adalah layanan aplikasi SaksiRetur (:8080).
 package main
 
 import (
@@ -8,19 +8,19 @@ import (
 	"syscall"
 	"time"
 
-	"returjaga/internal/app/agent"
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/casesync"
-	"returjaga/internal/app/events"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/scheduler"
-	"returjaga/internal/brand"
-	"returjaga/internal/platform"
-	"returjaga/web"
+	"saksiretur/internal/app/agent"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/app/casesync"
+	"saksiretur/internal/app/events"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/orders"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/scheduler"
+	"saksiretur/internal/brand"
+	"saksiretur/internal/platform"
+	"saksiretur/web"
 )
 
 func main() {

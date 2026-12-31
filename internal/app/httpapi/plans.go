@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/plans"
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/app/plans"
+	"saksiretur/internal/app/store"
 )
 
 type currentPlanUsage struct {

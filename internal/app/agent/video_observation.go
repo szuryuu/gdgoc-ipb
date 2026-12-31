@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"returjaga/internal/app/rules"
+	"saksiretur/internal/app/rules"
 )
 
 const (

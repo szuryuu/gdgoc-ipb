@@ -11,9 +11,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/seed"
+	"saksiretur/internal/mock/api"
+	"saksiretur/internal/mock/state"
+	"saksiretur/seed"
 )
 
 // postJSON mengirim POST bertanda tangan dengan body JSON.

@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/orders"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/testdb"
+	"saksiretur/web"
 )
 
 const packingOrder = "261209HC4P7R1D"
@@ -90,7 +90,7 @@ func packingUploadRequest(t *testing.T, cookies []*http.Cookie, order, filename 
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/uploads", &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	req.Header.Set("X-Requested-With", "returjaga")
+	req.Header.Set("X-Requested-With", "saksiretur")
 	for _, cookie := range cookies {
 		req.AddCookie(cookie)
 	}

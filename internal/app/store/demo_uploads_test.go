@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/testdb"
 )
 
 func demoShop(t *testing.T, q *store.Queries, id string) {

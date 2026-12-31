@@ -27,12 +27,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/media"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/media"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/store"
 )
 
 // disputeFrameReq adalah satu frame yang dikonfirmasi seller saat menyiapkan banding.

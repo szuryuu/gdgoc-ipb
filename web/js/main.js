@@ -22,7 +22,7 @@ const conditionsView = api.mode === 'fixture' ? await import('./views/conditions
 // layout: app = header + footer, focus = tanpa header (onboarding), auth = halaman masuk
 // capability: nama fitur di store.caps; kalau false, tampilkan halaman "Segera hadir".
 const ROUTES = [
-  { re: /^\/$/, view: landingView, layout: 'landing', title: 'Pemeriksaan bukti retur otomatis dengan AI', public: true },
+  { re: /^\/$/, view: landingView, layout: 'landing', title: 'Cek dulu, baru jawab retur', public: true },
   { re: /^\/antrean$/, view: queueView, layout: 'app', title: 'Antrean retur' },
   { re: /^\/kasus\/([A-Za-z0-9-]+)$/, view: caseView, layout: 'app', title: 'Kasus' },
   { re: /^\/unggah$/, view: uploadView, layout: 'app', title: 'Unggah video packing', capability: 'upload' },
