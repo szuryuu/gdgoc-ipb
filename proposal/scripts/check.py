@@ -129,7 +129,7 @@ def check_placeholders_and_references(errors: list[str]) -> None:
 
 
 def check_name_macros(errors: list[str]) -> None:
-    forbidden = ("ReturJaga", "Air Kampus Enjoyer")
+    forbidden = ("SaksiRetur", "Air Kampus Enjoyer")
     for path in [ROOT / "main.tex", *(ROOT / "sections").glob("*.tex")]:
         content = path.read_text(encoding="utf-8")
         for value in forbidden:

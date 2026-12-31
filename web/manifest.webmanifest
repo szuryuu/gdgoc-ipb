@@ -1,6 +1,6 @@
 {
-  "name": "ReturJaga",
-  "short_name": "ReturJaga",
+  "name": "SaksiRetur",
+  "short_name": "SaksiRetur",
   "description": "Periksa bukti retur dan jawab dengan persetujuanmu.",
   "start_url": "./#/antrean",
   "scope": "./",

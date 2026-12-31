@@ -14,15 +14,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/brand"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/testdb"
-	"returjaga/seed"
-	"returjaga/web"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/brand"
+	"saksiretur/internal/mock/api"
+	"saksiretur/internal/mock/state"
+	"saksiretur/internal/testdb"
+	"saksiretur/seed"
+	"saksiretur/web"
 )
 
 const (
@@ -85,7 +85,7 @@ func newEnvSeed(t *testing.T, mode string, seedJSON []byte) *env {
 func (e *env) do(method, path string, cookies []*http.Cookie, xhr bool) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	if xhr {
-		req.Header.Set("X-Requested-With", "returjaga")
+		req.Header.Set("X-Requested-With", "saksiretur")
 	}
 	for _, c := range cookies {
 		req.AddCookie(c)
@@ -213,7 +213,7 @@ func TestIndexModeAndStatic(t *testing.T) {
 	e := newEnv(t, "http")
 	rec := e.do("GET", "/", nil, false)
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, `<meta name="returjaga-api" content="http">`) || strings.Contains(body, `content="fixture"`) {
+	if rec.Code != 200 || !strings.Contains(body, `<meta name="saksiretur-api" content="http">`) || strings.Contains(body, `content="fixture"`) {
 		t.Fatalf("mode http: meta tidak diganti (%d)", rec.Code)
 	}
 	if !strings.Contains(body, "<title>"+brand.ProductName+"</title>") || strings.Contains(body, "fonts.googleapis.com") {
@@ -257,7 +257,7 @@ func TestWebUnknownPaths(t *testing.T) {
 
 	for _, path := range []string{"/kasus/R-01", "/a/b/c"} {
 		page := do(path)
-		if page.Code != http.StatusNotFound || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") || !strings.Contains(page.Body.String(), `<meta name="returjaga-api" content="http">`) {
+		if page.Code != http.StatusNotFound || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") || !strings.Contains(page.Body.String(), `<meta name="saksiretur-api" content="http">`) {
 			t.Fatalf("unknown page %s: status=%d content-type=%q body=%q", path, page.Code, page.Header().Get("Content-Type"), page.Body.String())
 		}
 	}
@@ -277,7 +277,7 @@ func TestWebUnknownPaths(t *testing.T) {
 	errorShape(t, do("/api/alamat-yang-tidak-ada"), http.StatusNotFound, "not_found")
 
 	asset := do("/css/tidak-ada.css")
-	if asset.Code != http.StatusNotFound || strings.Contains(asset.Body.String(), `<meta name="returjaga-api"`) {
+	if asset.Code != http.StatusNotFound || strings.Contains(asset.Body.String(), `<meta name="saksiretur-api"`) {
 		t.Fatalf("unknown asset: status=%d body=%q", asset.Code, asset.Body.String())
 	}
 }
@@ -486,7 +486,7 @@ func TestSecureCookieFollowsConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest("POST", "/api/session/demo", nil)
-	req.Header.Set("X-Requested-With", "returjaga")
+	req.Header.Set("X-Requested-With", "saksiretur")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if c := rec.Result().Cookies(); len(c) != 1 || !c[0].Secure {

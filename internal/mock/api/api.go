@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	"returjaga/internal/mock/sign"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/platform"
+	"saksiretur/internal/mock/sign"
+	"saksiretur/internal/mock/state"
+	"saksiretur/internal/platform"
 )
 
 type Config struct {

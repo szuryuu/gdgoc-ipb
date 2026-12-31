@@ -1,9 +1,9 @@
 // Pemilih implementasi API.
-// <meta name="returjaga-api" content="http">    → backend sungguhan (produksi)
-// <meta name="returjaga-api" content="fixture"> → data contoh di memori (pengembangan antarmuka)
+// <meta name="saksiretur-api" content="http">    → backend sungguhan (produksi)
+// <meta name="saksiretur-api" content="fixture"> → data contoh di memori (pengembangan antarmuka)
 import { httpApi } from './api-http.js';
 
-const meta = document.querySelector('meta[name="returjaga-api"]');
+const meta = document.querySelector('meta[name="saksiretur-api"]');
 const mode = (meta && meta.content) || 'http';
 
 // Data contoh (~70 KB) hanya dimuat di mode fixture; produksi tidak mengunduhnya.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/testdb"
 )
 
 func TestInsertVideoModelCall(t *testing.T) {

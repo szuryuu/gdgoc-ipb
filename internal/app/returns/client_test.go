@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/testdb"
-	"returjaga/seed"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/mock/api"
+	"saksiretur/internal/mock/state"
+	"saksiretur/internal/testdb"
+	"saksiretur/seed"
 )
 
 const (

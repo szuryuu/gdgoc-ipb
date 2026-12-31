@@ -18,15 +18,15 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/testdb"
-	"returjaga/seed"
-	"returjaga/web"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/mock/api"
+	"saksiretur/internal/mock/state"
+	"saksiretur/internal/testdb"
+	"saksiretur/seed"
+	"saksiretur/web"
 )
 
 // disputeAnalysisJSON adalah hasil pemeriksaan sintetis untuk R-01 seed (barang tidak lengkap):

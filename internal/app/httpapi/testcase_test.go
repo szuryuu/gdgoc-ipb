@@ -21,18 +21,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/genai"
 
-	"returjaga/internal/app/agent"
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
-	"returjaga/internal/mock/api"
-	"returjaga/internal/mock/state"
-	"returjaga/internal/testdb"
-	"returjaga/seed"
-	"returjaga/web"
+	"saksiretur/internal/app/agent"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/orders"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/mock/api"
+	"saksiretur/internal/mock/state"
+	"saksiretur/internal/testdb"
+	"saksiretur/seed"
+	"saksiretur/web"
 )
 
 func testCaseRequest(t *testing.T, cookies []*http.Cookie, buyer []byte) *http.Request {
@@ -63,7 +63,7 @@ func testCaseRequestWithPacking(t *testing.T, cookies []*http.Cookie, buyer []by
 	_ = m.Close()
 	r := httptest.NewRequest(http.MethodPost, "/api/test-cases", &b)
 	r.Header.Set("Content-Type", m.FormDataContentType())
-	r.Header.Set("X-Requested-With", "returjaga")
+	r.Header.Set("X-Requested-With", "saksiretur")
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}

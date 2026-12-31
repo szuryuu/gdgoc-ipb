@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/store"
-	"returjaga/internal/testdb"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/store"
+	"saksiretur/internal/testdb"
 )
 
 var t0 = time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)

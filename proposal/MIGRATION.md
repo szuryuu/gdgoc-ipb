@@ -9,7 +9,7 @@
 ## Keputusan dan keterbatasan
 
 1. **Sampul.** Sampul tidak dibuat ulang. `source/source-proposal.docx` memuat sampul pada halaman pertamanya; target `make cover` mengonversi dokumen itu dengan LibreOffice headless dalam Docker dan mengambil halaman pertama sebagai sampul resmi.
-2. **Nama aplikasi dan tim.** `meta.tex` mendefinisikan nama aplikasi sebagai `ReturJaga` dan nama tim masih sebagai `<team-name>`. Nama ketua dan anggota ditranskripsi dari nama berkas/tabel DOCX.
+2. **Nama aplikasi dan tim.** `meta.tex` mendefinisikan nama aplikasi sebagai `SaksiRetur` dan nama tim masih sebagai `<team-name>`. Nama ketua dan anggota ditranskripsi dari nama berkas/tabel DOCX.
 3. **Draf duplikat tidak dimigrasikan ke isi akhir.** DOCX mempunyai empat paragraf “Latar Belakang” sebelum bagian bernomor `1. Latar Belakang Masalah`, serta bagian `draft lama` setelah Lampiran. Keduanya adalah draf duplikat dan tidak cocok dengan urutan bagian wajib guidebook. Teksnya tetap utuh dalam `source/proposal.docx`; tidak ada teks baru yang dibuat untuk menggantikannya.
 4. **Placeholder sumber tidak diisi dengan tebakan.** Teks “Perlu diisi” tentang wawancara seller, kuota model, pemilik peran A/B, dan waktu pemeriksaan tidak dipakai sebagai fakta final. Data tersebut tidak tersedia pada sumber maupun `FACTS.md`; statusnya tidak diarang.
 5. **Tech stack dan diagram diperbarui atas instruksi pengguna.** DOCX menyebut FastAPI, LangGraph, dan aturan Python. Implementasi yang dibaca dari `~/techleague` menggunakan Go, `net/http`, PostgreSQL, marketplace tiruan Go, dan SDK Gemini Go. Diagram dan uraian teknis akhir mencerminkan implementasi tersebut, bukan teks teknis lama. Dua diagram PNG baru adalah penyajian ulang fakta implementasi, bukan tambahan klaim produk.
@@ -43,5 +43,5 @@ URL langsung yang diverifikasi:
 
 - 3–6 PNG tangkapan layar aplikasi yang benar-benar berjalan pada `~/techleague/docs/screenshots/`.
 - Data wawancara minimal tiga seller bila pernyataan itu ingin dimasukkan.
-- Nilai final `<team-name>` di `meta.tex` (nama aplikasi sudah ditetapkan sebagai `ReturJaga`).
+- Nilai final `<team-name>` di `meta.tex` (nama aplikasi sudah ditetapkan sebagai `SaksiRetur`).
 - Konfirmasi bahwa nama berkas akhir dengan spasi di dalam nama diterima oleh dashboard lomba; guidebook tidak mendefinisikan normalisasi spasi.

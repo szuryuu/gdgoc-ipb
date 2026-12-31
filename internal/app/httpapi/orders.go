@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"returjaga/internal/app/auth"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/orders"
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/auth"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/orders"
+	"saksiretur/internal/app/store"
 )
 
 type orderPickerItem struct {

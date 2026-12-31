@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"returjaga/internal/mock/state"
+	"saksiretur/internal/mock/state"
 )
 
 const maxDemoUpload = 100 << 20

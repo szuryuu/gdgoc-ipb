@@ -4,7 +4,7 @@ commit_count: 159
 go_test_count: 342
 web_test_count: 73
 demo_case_count: 8
-product_name: ReturJaga
+product_name: SaksiRetur
 gemini_model_dev: gemini-3.5-flash-lite
 gemini_model_demo: gemini-3.8-flash
 features_working: demo shop,return synchronization,evidence analysis,accept return,partial refund,G1 approval,G2 dispute,evidence package PDF,decision history

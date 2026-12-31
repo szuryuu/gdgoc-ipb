@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/returns"
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/app/store"
 )
 
 const (

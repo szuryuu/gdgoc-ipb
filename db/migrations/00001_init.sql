@@ -1,6 +1,6 @@
 -- +goose Up
 
--- DRAF: skema awal ReturJaga. Diturunkan dari bentuk data di docs/API.md.
+-- DRAF: skema awal SaksiRetur. Diturunkan dari bentuk data di docs/API.md.
 -- Belum diperiksa pemilik backend. Selama belum ada data sungguhan, nama kolom, tipe, dan batasan boleh diubah
 -- langsung di berkas ini (tidak perlu migrasi tambahan). Hal yang paling perlu dicek:
 --   * tidak ada tabel users: identitas pengguna disalin ke sessions (nama, email, inisial);

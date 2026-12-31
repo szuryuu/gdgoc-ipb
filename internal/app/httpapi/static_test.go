@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"returjaga/internal/app/httpapi"
-	"returjaga/web"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/web"
 )
 
 func staticHandler(t *testing.T, mode string) http.Handler {
@@ -162,7 +162,7 @@ func TestIndexIsNoCacheWithETagAndGzip(t *testing.T) {
 		t.Fatalf("index: %d Cache-Control=%q", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 	etag := rec.Header().Get("ETag")
-	if etag == "" || !strings.Contains(rec.Body.String(), `<meta name="returjaga-api" content="http">`) {
+	if etag == "" || !strings.Contains(rec.Body.String(), `<meta name="saksiretur-api" content="http">`) {
 		t.Fatalf("index tanpa ETag atau tanpa meta mode: %q", etag)
 	}
 	if fixtureTag := get(staticHandler(t, "fixture"), "GET", "/", nil).Header().Get("ETag"); fixtureTag == etag {
@@ -202,7 +202,7 @@ func TestAPIResponsesAreNotCached(t *testing.T) {
 func TestStaticFallbacksStayWithFileServer(t *testing.T) {
 	h := staticHandler(t, "http")
 	// folder, index.html langsung, dan berkas yang tidak ada tetap seperti sebelumnya
-	if rec := get(h, "GET", "/css/tidak-ada.css", nil); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "returjaga-api") {
+	if rec := get(h, "GET", "/css/tidak-ada.css", nil); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "saksiretur-api") {
 		t.Errorf("aset tidak ada: %d", rec.Code)
 	}
 	if rec := get(h, "GET", "/index.html", nil); rec.Code != http.StatusMovedPermanently {

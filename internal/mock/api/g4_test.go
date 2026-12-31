@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/mock/api"
+	"saksiretur/internal/mock/api"
 )
 
 func TestAskBuyerPostsAuthenticatedCallbackByShopAndReturn(t *testing.T) {

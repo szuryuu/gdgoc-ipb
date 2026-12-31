@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"returjaga/internal/app/store"
+	"saksiretur/internal/app/store"
 )
 
 const (

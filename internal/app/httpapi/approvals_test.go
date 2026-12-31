@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/approval"
-	"returjaga/internal/app/httpapi"
-	"returjaga/internal/app/marketplace"
-	"returjaga/internal/app/returns"
-	"returjaga/internal/testdb"
-	"returjaga/web"
+	"saksiretur/internal/app/approval"
+	"saksiretur/internal/app/httpapi"
+	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/returns"
+	"saksiretur/internal/testdb"
+	"saksiretur/web"
 )
 
 // newApprovalEnv membuat lingkungan tes dengan TTL pendek dan verifier sungguhan.
@@ -77,7 +77,7 @@ func (e *env) doJSON(method, path string, cookies []*http.Cookie, body any) *htt
 		_ = json.NewEncoder(&buf).Encode(body)
 	}
 	req := httptest.NewRequest(method, path, &buf)
-	req.Header.Set("X-Requested-With", "returjaga")
+	req.Header.Set("X-Requested-With", "saksiretur")
 	req.Header.Set("Content-Type", "application/json")
 	for _, c := range cookies {
 		req.AddCookie(c)

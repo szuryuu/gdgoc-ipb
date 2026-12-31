@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"returjaga/internal/app/media"
+	"saksiretur/internal/app/media"
 )
 
 // framePNG membuat gambar uji sintetis (tanpa data pribadi).
