@@ -40,7 +40,7 @@ func TestBotMethodsAndLocalButtonFallback(t *testing.T) {
 	if err != nil || len(updates) != 1 || updates[0].ID != 8 {
 		t.Fatalf("getUpdates = %+v, %v", updates, err)
 	}
-	if err := bot.SendMessage(context.Background(), 123, "retur", "http://localhost:8080/#/kasus/R-01"); err != nil {
+	if err := bot.SendMessage(context.Background(), 123, "retur", Button{Text: "Buka kasus", URL: "http://localhost:8080/#/kasus/R-01"}); err != nil {
 		t.Fatal(err)
 	}
 	if sent["reply_markup"] != nil {
@@ -49,7 +49,7 @@ func TestBotMethodsAndLocalButtonFallback(t *testing.T) {
 	if !strings.Contains(sent["text"].(string), "http://localhost:8080/#/kasus/R-01") {
 		t.Fatalf("local URL not in text: %v", sent)
 	}
-	if err := bot.SendMessage(context.Background(), 123, "retur", "https://example.test/#/kasus/R-01"); err != nil {
+	if err := bot.SendMessage(context.Background(), 123, "retur", Button{Text: "Buka kasus", URL: "https://example.test/#/kasus/R-01"}); err != nil {
 		t.Fatal(err)
 	}
 	if sent["reply_markup"] == nil {

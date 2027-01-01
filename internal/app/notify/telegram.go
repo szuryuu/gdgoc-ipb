@@ -128,17 +128,20 @@ func (b *Bot) GetUpdates(ctx context.Context, offset int64) ([]Update, error) {
 	return updates, err
 }
 
-func (b *Bot) SendMessage(ctx context.Context, chatID int64, text string, buttonURLs ...string) error {
+// Button is one link under a message.
+type Button struct {
+	Text string
+	URL  string
+}
+
+func (b *Bot) SendMessage(ctx context.Context, chatID int64, text string, buttons ...Button) error {
 	request := map[string]any{"chat_id": chatID, "text": text}
 	var keyboard [][]map[string]string
-	for _, buttonURL := range buttonURLs {
-		if buttonURL == "" {
-			continue
-		}
-		if strings.HasPrefix(strings.ToLower(buttonURL), "https://") {
-			keyboard = append(keyboard, []map[string]string{{"text": "Buka kasus", "url": buttonURL}})
+	for _, button := range buttons {
+		if strings.HasPrefix(strings.ToLower(button.URL), "https://") {
+			keyboard = append(keyboard, []map[string]string{{"text": button.Text, "url": button.URL}})
 		} else {
-			request["text"] = request["text"].(string) + "\n" + buttonURL
+			request["text"] = request["text"].(string) + "\n" + button.URL
 		}
 	}
 	if len(keyboard) > 0 {
@@ -395,7 +398,7 @@ func (s *Service) failedAttempt(chatID int64) {
 }
 
 func (s *Service) sendReply(ctx context.Context, chatID int64, text string) error {
-	if err := s.Bot.SendMessage(ctx, chatID, text, ""); err != nil {
+	if err := s.Bot.SendMessage(ctx, chatID, text); err != nil {
 		return fmt.Errorf("send Telegram reply: %w", err)
 	}
 	return nil

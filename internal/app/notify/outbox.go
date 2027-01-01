@@ -95,7 +95,7 @@ func (s *Service) enqueueDeadlines(ctx context.Context) {
 	tag, err := s.Pool.Exec(ctx, `INSERT INTO telegram_outbox (shop_id, case_id, kind, created_at, next_at)
 		SELECT c.shop_id, c.id, 'deadline', $1, $1
 		FROM cases c JOIN telegram_links t ON t.shop_id=c.shop_id AND t.connected_at IS NOT NULL
-		WHERE c.status IN ('needs_decision', 'checking', 'check_failed')
+		WHERE c.status IN ('not_checked', 'needs_decision', 'checking', 'check_failed')
 		  AND c.deadline_at > $1 AND c.deadline_at <= $1 + interval '2 hours'
 		  AND c.deadline_at >= t.connected_at + interval '2 hours'
 		ON CONFLICT (shop_id, case_id, kind) DO NOTHING`, now)
@@ -268,10 +268,17 @@ func (s *Service) messageCases(ctx context.Context, jobs []outboxJob) ([]message
 }
 
 func deadlineStillPending(c messageCase, now time.Time) bool {
-	return c.Deadline != nil && c.Deadline.After(now) && (c.Status == "needs_decision" || c.Status == "checking" || c.Status == "check_failed")
+	if c.Deadline == nil || !c.Deadline.After(now) {
+		return false
+	}
+	switch c.Status {
+	case "not_checked", "needs_decision", "checking", "check_failed":
+		return true
+	}
+	return false
 }
 
-func (s *Service) compose(kind string, cases []messageCase) (string, []string) {
+func (s *Service) compose(kind string, cases []messageCase) (string, []Button) {
 	if len(cases) == 0 {
 		return "", nil
 	}
@@ -280,7 +287,7 @@ func (s *Service) compose(kind string, cases []messageCase) (string, []string) {
 		if !deadlineStillPending(c, s.now()) {
 			return "", nil
 		}
-		return fmt.Sprintf("Tenggat hampir habis: %s\nSisa %s. Retur yang tidak dijawab otomatis disetujui.", c.ItemName, remaining(c.Deadline.Sub(s.now()))), []string{s.caseURL(c.ID)}
+		return fmt.Sprintf("Tenggat hampir habis: %s\nSisa %s. Retur yang tidak dijawab otomatis disetujui.", c.ItemName, remaining(c.Deadline.Sub(s.now()))), []Button{{Text: "Buka kasus", URL: s.caseURL(c.ID)}}
 	}
 	if len(cases) <= 3 {
 		c := cases[0]
@@ -292,20 +299,19 @@ func (s *Service) compose(kind string, cases []messageCase) (string, []string) {
 		if c.Deadline != nil {
 			message += fmt.Sprintf("\nSisa %s untuk menjawab.", remaining(deadlineRemaining(c.Deadline, s.now())))
 		}
-		return message, []string{s.caseURL(c.ID)}
+		return message, []Button{{Text: "Buka kasus", URL: s.caseURL(c.ID)}}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Ada %d retur baru di antrean:", len(cases))
-	buttons := make([]string, 0, min(10, len(cases)))
 	for i, c := range cases {
 		if i == 10 {
 			fmt.Fprintf(&b, "\n… dan %d retur lainnya.", len(cases)-10)
 			break
 		}
 		fmt.Fprintf(&b, "\n• %s", c.ItemName)
-		buttons = append(buttons, s.caseURL(c.ID))
 	}
-	return b.String(), buttons
+	// One button: ten identical "Buka kasus" buttons would not say which case they open.
+	return b.String(), []Button{{Text: "Buka antrean", URL: s.appURL("/#/antrean")}}
 }
 
 func deadlineRemaining(deadline *time.Time, now time.Time) time.Duration {
@@ -325,11 +331,15 @@ func remaining(d time.Duration) string {
 }
 
 func (s *Service) caseURL(caseID string) string {
+	return s.appURL("/#/kasus/" + url.PathEscape(caseID))
+}
+
+func (s *Service) appURL(path string) string {
 	base := strings.TrimRight(s.AppBaseURL, "/")
 	if base == "" {
 		base = "http://localhost:8080"
 	}
-	return base + "/#/kasus/" + url.PathEscape(caseID)
+	return base + path
 }
 
 func (s *Service) retry(ctx context.Context, jobs []outboxJob, err error, apiErr *apiError) {

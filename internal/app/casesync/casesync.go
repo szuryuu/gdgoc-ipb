@@ -93,7 +93,8 @@ func (s *Syncer) Touch(shopID string) {
 
 // TelegramShops returns shops with a live Telegram connection, regardless of recent browser activity.
 func (s *Syncer) TelegramShops(ctx context.Context) ([]string, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT shop_id FROM telegram_links WHERE connected_at IS NOT NULL`)
+	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT t.shop_id FROM telegram_links t
+		JOIN shops s ON s.id=t.shop_id AND s.connected WHERE t.connected_at IS NOT NULL`)
 	if err != nil {
 		return nil, err
 	}

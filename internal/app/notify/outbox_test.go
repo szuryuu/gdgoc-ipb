@@ -284,4 +284,18 @@ func TestMoreThanThreeNewReturnsAreOneSummary(t *testing.T) {
 	if !strings.Contains(f.messages[0]["text"].(string), "Ada 4 retur baru") {
 		t.Fatalf("summary=%v", f.messages[0])
 	}
+	markup := fmt.Sprint(f.messages[0]["reply_markup"])
+	if strings.Count(markup, "Buka") != 1 || !strings.Contains(markup, "https://app.example/#/antrean") {
+		t.Fatalf("summary buttons=%s", markup)
+	}
+}
+
+func TestDeadlineCoversCasesNotCheckedYet(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	deadline := now.Add(time.Hour)
+	for status, want := range map[string]bool{"not_checked": true, "needs_decision": true, "checking": true, "check_failed": true, "done": false, "appeal_in_progress": false, "waiting_buyer": false} {
+		if got := deadlineStillPending(messageCase{Status: status, Deadline: &deadline}, now); got != want {
+			t.Errorf("%s: pending=%v, want %v", status, got, want)
+		}
+	}
 }
