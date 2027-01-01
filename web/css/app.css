@@ -651,6 +651,8 @@ h2.qgroup--priority ~ .row .dot{width:10px;height:10px}
 .drop:focus-within{outline:2px solid var(--blue);outline-offset:2px}
 .drop:hover,.drop.over{border-color:var(--n800);background:var(--bg)}
 .drop.has{border-style:solid;border-color:var(--blue);padding-bottom:var(--space-12)}
+.drop--sm{position:relative;min-height:104px;padding:var(--space-4)}
+.drop--sm.has{padding-bottom:var(--space-4)}
 .drop.bad{border-color:var(--red);background:var(--redTint)}
 .drop-change{position:absolute;z-index:2;left:50%;bottom:var(--space-4);transform:translateX(-50%);margin:0}
 .up .btn.pri{width:100%;white-space:normal;line-height:1.35;min-height:44px;height:auto}

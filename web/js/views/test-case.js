@@ -1,4 +1,5 @@
 import { $, esc, I, errorText } from '../ui.js';
+import { bindDropBoxes, dropBox, videoType } from '../drop-files.js';
 
 const MAX = 100 * 1024 * 1024;
 const reasons = [['ITEM_DAMAGED','Barang rusak'],['MISSING_ITEM','Barang tidak lengkap'],['NONRECEIPT','Barang tidak diterima'],['DIFFERENT_COLOR','Warna tidak sesuai'],['WRONG_SIZE','Salah ukuran']];
@@ -11,11 +12,12 @@ export async function render(ctx, app) {
     <label class="fld"><span>Alasan retur</span><select id="reason">${reasons.map(r=>`<option value="${r[0]}">${r[1]}</option>`).join('')}</select></label>
     <label class="fld"><span>Teks komplain pembeli</span><textarea id="complaint" required></textarea></label>
     <label class="fld"><span>Nilai pesanan (Rp)</span><input id="price" type="number" min="1" required></label>
-    <label class="fld"><span>Video unboxing pembeli</span><input id="buyer" type="file" accept="video/mp4,video/quicktime" required><small class="fmsg">MP4 atau MOV, maksimal 100 MB</small></label>
-    <label class="fld"><span>Video packing kamu (opsional)</span><input id="packing" type="file" accept="video/mp4,video/quicktime"></label>
-    <label class="fld"><span>Foto pembeli (opsional, maksimal 3)</span><input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+    <div class="fld"><span id="buyerLbl">Video unboxing pembeli</span>${dropBox({ id:'buyer', accept:'video/mp4,video/quicktime', icon:I('video'), empty:'Pilih atau seret video ke sini', meta:'MP4 atau MOV, maksimal 100 MB', required:true })}</div>
+    <div class="fld"><span id="packingLbl">Video packing kamu (opsional)</span>${dropBox({ id:'packing', accept:'video/mp4,video/quicktime', icon:I('video'), empty:'Pilih atau seret video ke sini', meta:'MP4 atau MOV, maksimal 100 MB' })}</div>
+    <div class="fld"><span id="photosLbl">Foto pembeli (opsional, maksimal 3)</span>${dropBox({ id:'photos', accept:'image/jpeg,image/png,image/webp', icon:I('image'), empty:'Pilih atau seret foto ke sini', meta:'JPG, PNG, atau WebP', multiple:true })}</div>
     <div class="prog" id="prog" hidden><div class="bar"><i id="bar"></i></div><span id="pct"></span></div><button class="btn pri" id="send" type="submit">Buat dan periksa kasus</button></form><div id="result" aria-live="polite"></div></div>`;
-  const badFile = f => !f || f.size > MAX || !['video/mp4','video/quicktime'].includes(f.type);
+  const badFile = f => !f || f.size > MAX || !['video/mp4','video/quicktime'].includes(videoType(f));
+  bindDropBoxes($('#tc'));
   $('#tc').addEventListener('submit', async e => {
     e.preventDefault(); const buyer=$('#buyer').files[0], packing=$('#packing').files[0], photos=[...$('#photos').files];
     if (!$('#item').value.trim() || !$('#order').value.trim() || !$('#complaint').value.trim() || !Number($('#price').value) || badFile(buyer) || (packing && badFile(packing)) || photos.length > 3) { $('#result').innerHTML=`<div class="res err">${I('circleAlert')}<div>Lengkapi data; video harus MP4/MOV maksimal 100 MB, dan foto maksimal tiga.</div></div>`; return; }
