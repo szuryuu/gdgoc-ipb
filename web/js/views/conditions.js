@@ -7,6 +7,8 @@ const PAGES = [
   ['Antrean', [
     ['#/antrean', 'Antrean normal'],
     ['#/antrean', 'Antrean kosong', ['kosong']],
+    ['#/antrean', 'Antrean kosong lalu retur baru masuk', ['kosong', 'retur-baru']],
+    ['#/antrean', 'Retur baru masuk saat antrean terbuka', ['retur-baru']],
     ['#/antrean', 'Semua sudah dijawab', ['beres']],
     ['#/antrean', 'Belum ada yang perlu diputuskan, sebagian masih dicek', ['dicek']],
     ['#/antrean', 'Tidak ada yang mendesak', ['tenang']],

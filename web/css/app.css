@@ -196,6 +196,8 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .queue-card h2 .count{color:var(--muted);font-weight:500}
 .row{display:grid;grid-template-columns:48px 150px minmax(160px,1.2fr) minmax(140px,1fr) 110px 130px;grid-template-areas:"thumb due case item value status";gap:20px;align-items:center;padding:14px 20px;border-top:1px solid var(--sunk);text-decoration:none;color:inherit}
 .row:hover{background:var(--bg)}
+.row.row--new{background:var(--yelTint);animation:queue-new-return 2s ease-out forwards}
+@keyframes queue-new-return{to{background-color:transparent}}
 .row:focus-visible{outline:2px solid var(--blueT);outline-offset:-2px}
 .thumb{grid-area:thumb;width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--sunk)}
 .thumb--empty{position:relative;overflow:hidden;background:var(--surface-kraft)}

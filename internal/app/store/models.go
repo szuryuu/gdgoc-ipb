@@ -249,6 +249,19 @@ type TelegramLink struct {
 	CreatedAt   time.Time
 }
 
+type TelegramOutbox struct {
+	ID        int64
+	ShopID    string
+	CaseID    string
+	Kind      string
+	Status    string
+	Attempts  int16
+	NextAt    time.Time
+	ClaimedAt *time.Time
+	SentAt    *time.Time
+	CreatedAt time.Time
+}
+
 type Upload struct {
 	ID          string
 	ShopID      string

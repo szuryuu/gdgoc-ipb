@@ -33,7 +33,7 @@ test('panel gagal hanya menawarkan periksa ulang dan live region mengikuti statu
   assert.match(proses, /const joiner = st\.status === 'failed' \? ' ' : ' · '/);
 });
 
-test('notice Telegram hanya muncul saat terhubung dan kartu bukti meratakan baris bawah', () => {
-  assert.match(view, /ctx\.store\.session\?\.telegram\?\.connected/);
+test('pesan kasus tidak menjanjikan notifikasi Telegram untuk tahap pemeriksaan dan kartu bukti tetap rata', () => {
+  assert.doesNotMatch(view, /notifikasi Telegram/);
   assert.match(css, /\.cpage figure>\.capsub\{margin-top:auto\}/);
 });

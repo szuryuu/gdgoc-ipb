@@ -14,7 +14,7 @@ export async function render(ctx, app) {
     ${onboarding ? `<div class="mascot-box">${mascot('left', 160)}</div>` : ''}
     ${inner}
     <div class="tgprev" aria-label="Contoh pesan notifikasi"><div class="k">Contoh pesan</div>
-      <div class="bubble"><b>Retur baru: Lampu meja LED</b><br>Pembeli bilang kap lampunya retak. Saran: terima retur.<br>Sisa 1 j 35 m untuk menjawab.<br><span class="lnk">Buka kasus di ${PRODUCT_NAME}</span></div></div>
+      <div class="bubble"><b>Retur baru: Lampu meja LED</b><br>Pembeli bilang kap lampunya retak.<br>Sisa 1 j 35 m untuk menjawab.<br><span class="lnk">Buka kasus</span></div></div>
     <div class="acts end">${onboarding ? '<a class="btn" href="#/antrean">Lewati</a>' : '<a class="btn" href="#/antrean">Kembali ke antrean</a>'}</div></div>`;
 
   const connectedCard = () => `<div class="mk"><div class="okbox"><span class="c">${I('check')}</span><div><b>Telegram terhubung</b>
@@ -38,7 +38,7 @@ export async function render(ctx, app) {
     }
     if (!ctx.isCurrent()) return;
     app.innerHTML = frame(`<div class="mk"><div class="tgbox">
-      <ol class="steps-num"><li>Buka bot <b>@${PRODUCT_NAME}Bot</b> di Telegram.</li><li>Kirim kode ini, atau tekan tombol di bawah supaya terkirim otomatis.</li></ol>
+      <ol class="steps-num"><li>Buka bot <b>@${esc(link.bot_username)}</b> di Telegram.</li><li>Kirim kode ini, atau tekan tombol di bawah supaya terkirim otomatis.</li></ol>
       <div class="code mono" aria-label="Kode ${esc(link.code.split('').join(' '))}">${esc(link.code)}</div>
       <div class="acts"><a class="btn pri" href="${esc(link.deep_link)}" target="_blank" rel="noopener">${I('external')}Buka Telegram</a>
         ${ctx.api.dev ? '<button class="btn" id="devTg">Simulasi: kode diterima bot</button>' : ''}</div>

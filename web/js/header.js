@@ -43,7 +43,7 @@ export function mountHeader() {
     close();
     const ok = await modal({
       title: `Keluar dari ${PRODUCT_NAME}?`,
-      body: '<p>Retur yang sedang diproses tetap berjalan di marketplace. Notifikasi Telegram tetap dikirim selama tokomu terhubung.</p>',
+      body: `<p>Retur yang sedang diproses tetap berjalan di marketplace. ${store.session?.telegram?.connected ? 'Notifikasi Telegram tetap dikirim selama tokomu terhubung.' : ''}</p>`,
       actions: [{ label: 'Batal', value: false }, { label: 'Keluar', kind: 'pri', value: true }]
     });
     if (!ok) return;

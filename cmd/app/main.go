@@ -15,6 +15,7 @@ import (
 	"saksiretur/internal/app/events"
 	"saksiretur/internal/app/httpapi"
 	"saksiretur/internal/app/marketplace"
+	"saksiretur/internal/app/notify"
 	"saksiretur/internal/app/orders"
 	"saksiretur/internal/app/returns"
 	"saksiretur/internal/app/scheduler"
@@ -107,7 +108,16 @@ func main() {
 	go scheduler.RunAnalysisRecovery(ctx, queue, log, 2*time.Minute)
 	// Sinkron marketplace: dipakai bersama oleh API dan penjadwal latar (satu sinkron per toko pada satu waktu).
 	syncer := &casesync.Syncer{Pool: pool, ReturnsFor: returnsFor}
-	go scheduler.RunShopSync(ctx, syncer, log, time.Minute)
+	var telegram *notify.Service
+	if cfg.TelegramBotToken != "" {
+		telegram = &notify.Service{Pool: pool, Bot: &notify.Bot{Token: cfg.TelegramBotToken}, AppBaseURL: cfg.AppBaseURL, Log: log}
+		syncer.OnNewReturns = telegram.Wake
+		go telegram.Run(ctx)
+		go telegram.RunSender(ctx)
+		go telegram.RunDeadlineScheduler(ctx, time.Minute)
+		go scheduler.RunTelegramShopSync(ctx, syncer, log, 8*time.Second, 8*time.Second, func(ctx context.Context, shopID string) { queue.Enqueue(ctx, shopID) })
+	}
+	go scheduler.RunShopSync(ctx, syncer, log, time.Minute, func(ctx context.Context, shopID string) { queue.Enqueue(ctx, shopID) })
 	// Kembalikan keputusan ke seller sebelum tenggat respons retur.
 	go scheduler.RunBuyerReplyTimeouts(ctx, pool, log, time.Minute)
 	// Pembersihan toko demo idle dan penegakan batas DEMO_MAX_SHOPS.
@@ -132,6 +142,7 @@ func main() {
 		Log:                  log,
 		Analyzer:             queue,
 		Syncer:               syncer,
+		Telegram:             telegram,
 		Events:               hub,
 		ApprovalTTL:          cfg.ApprovalTokenTTL,
 		ApprovalVerifier:     verifier,

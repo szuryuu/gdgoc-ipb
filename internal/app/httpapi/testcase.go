@@ -29,17 +29,17 @@ func (s *server) writeDemoUploadLimit(w http.ResponseWriter, denied store.DemoUp
 		writeLimit(w, "demo_upload_limit", "Unggahan kasus uji sedang ditutup.", 0)
 		return
 	case denied == store.DemoUploadGlobalFull:
-		msg = fmt.Sprintf("Batas unggah harian untuk semua toko contoh sudah tercapai (%d per hari).", s.DemoUploadDailyCap)
+		msg = fmt.Sprintf("Batas unggah harian untuk semua toko sudah tercapai (%d per hari).", s.DemoUploadDailyCap)
 	default:
-		msg = fmt.Sprintf("Toko contoh ini sudah memakai %d dari %d unggahan hari ini.", s.DemoUploadSessionDailyCap, s.DemoUploadSessionDailyCap)
+		msg = fmt.Sprintf("Tokomu sudah memakai %d dari %d unggahan hari ini.", s.DemoUploadSessionDailyCap, s.DemoUploadSessionDailyCap)
 	}
-	writeLimit(w, "demo_upload_limit", fmt.Sprintf("%s Coba lagi %s. Kasus contoh di toko ini tetap bisa dibuka.", msg, retryIn(untilReset, now)), untilReset)
+	writeLimit(w, "demo_upload_limit", fmt.Sprintf("%s Coba lagi %s. Kasus yang sudah ada di toko ini tetap bisa dibuka.", msg, retryIn(untilReset, now)), untilReset)
 }
 
 // createTestCase is intentionally demo-only. It validates the browser upload, registers the return
 // with the signed marketplace mock, then obtains the case through the normal casesync read path.
 func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if !s.DemoMode || !sess.Shop.Demo || s.ReturnsFor == nil {
+	if !s.DemoMode || !sess.Shop.Connected || s.ReturnsFor == nil {
 		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak dikenal.", false)
 		return
 	}

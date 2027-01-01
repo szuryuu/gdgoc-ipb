@@ -297,6 +297,7 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 		MarketplaceShopID:  "2000001",
 		WebAPIMode:         "http",
 		SessionSecret:      "rahasia-uji",
+		DemoMode:           true,
 		Analyzer:           queue,
 		Events:             hub,
 	})
@@ -430,7 +431,11 @@ func TestCaseEventsStreamsOrderedSteps(t *testing.T) {
 		t.Fatalf("kasus R-01: %v %v", c, err)
 	}
 
-	// Recheck untuk toko demo (dengan pemeriksa): 202 dan kasus kembali ke checking + masuk antrean.
+	// Toko Google-like yang tetap terhubung boleh recheck selama DEMO_MODE aktif.
+	if _, err := pool.Exec(context.Background(), `UPDATE shops SET demo=false WHERE id=$1`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	// Kasus kembali ke checking dan masuk antrean.
 	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/api/cases/R-01/recheck", nil)
 	req.Header.Set("X-Requested-With", "saksiretur")
 	for _, ck := range cookies {

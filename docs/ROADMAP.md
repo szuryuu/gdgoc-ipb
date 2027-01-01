@@ -46,5 +46,4 @@ Use two separate connection pools and two separate environment variables (`APP_D
 
 - Verify the mock shape against the official Shopee Returns API v2 documentation, then update `docs/MOCK_API.md`.
 - G3 through HTTP and an `accept_offer` call to the mock; G1 and G2 are done.
-- Google OAuth, shop connection, Telegram notifications, and deadline scheduler.
 - Return state machine and webhook in the mock.

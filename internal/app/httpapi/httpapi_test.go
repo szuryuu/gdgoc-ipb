@@ -636,20 +636,14 @@ func TestListCasesMarketplaceDown(t *testing.T) {
 	}
 }
 
-func TestNotImplementedRoutes(t *testing.T) {
+func TestTelegramRoutesWithoutBotToken(t *testing.T) {
 	e := newEnv(t, "http")
 	cookies := e.login(t)
-	// connect dan approvals/history sudah diimplementasikan; dihapus dari daftar 501.
-	routes := []string{
-		"POST /api/telegram/link", "GET /api/telegram/status",
+	errorShape(t, e.do("POST", "/api/telegram/link", cookies, true), 503, "telegram_unavailable")
+	if rec := e.do("GET", "/api/telegram/status", cookies, false); rec.Code != 200 || decode(t, rec)["connected"] != false {
+		t.Fatalf("Telegram status tanpa token: %d %s", rec.Code, rec.Body)
 	}
-	for _, r := range routes {
-		method, path, _ := strings.Cut(r, " ")
-		t.Run(r, func(t *testing.T) {
-			errorShape(t, e.do(method, path, cookies, true), 501, "not_implemented")
-			errorShape(t, e.do(method, path, nil, true), 401, "unauthenticated")
-		})
-	}
+	errorShape(t, e.do("GET", "/api/telegram/status", nil, false), 401, "unauthenticated")
 	errorShape(t, e.do("GET", "/api/tidak-ada", cookies, false), 404, "not_found")
 }
 
@@ -684,7 +678,7 @@ func TestShopConnectMock(t *testing.T) {
 	}
 }
 
-// Rute yang dibuat slice 3a: trace dan peristiwa sudah ada, recheck hanya untuk toko demo.
+// Rute yang dibuat slice 3a: trace dan peristiwa sudah ada; recheck memerlukan DEMO_MODE dan toko terhubung.
 func TestTraceEventsAndRecheckRoutes(t *testing.T) {
 	e := newEnv(t, "http")
 	cookies := e.login(t)

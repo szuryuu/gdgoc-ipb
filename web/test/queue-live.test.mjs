@@ -7,7 +7,9 @@ import test from 'node:test';
 globalThis.addEventListener = () => {};
 
 class El {
-  constructor(attrs = {}) { Object.assign(this, { innerHTML: '', value: '', textContent: '', listeners: {}, writes: 0 }, attrs); }
+  constructor(attrs = {}) { this._innerHTML = ''; Object.assign(this, { value: '', textContent: '', listeners: {}, writes: 0 }, attrs); }
+  get innerHTML() { return this._innerHTML; }
+  set innerHTML(value) { this._innerHTML = value; this.writes++; }
   addEventListener(name, fn) { this.listeners[name] = fn; }
   querySelector() { return null; }
   querySelectorAll() { return []; }
@@ -69,6 +71,9 @@ test('live update keeps the keyword and status filter from the current hash', as
   assert.match(els['.queue-filter-chips'].innerHTML, /Perlu keputusan <span>2<\/span>/, 'hitungan chip ikut diperbarui');
   assert.match(els['.intro p'].innerHTML, /2 retur perlu keputusanmu/);
   assert.equal(app.appWrites, appWritesBefore, 'halaman tidak dirender ulang');
+  const writesBeforeSameData = els['#queueLeadBody'].writes;
+  assert.equal(view.update(second), false, 'data sama tidak menggambar ulang');
+  assert.equal(els['#queueLeadBody'].writes, writesBeforeSameData);
 
   // filter status yang dipilih juga tetap setelah pembaruan
   els['.queue-filter-chips'].listeners.click({ target: { closest: () => ({ dataset: { status: 'needs_decision' } }) } });
@@ -78,37 +83,71 @@ test('live update keeps the keyword and status filter from the current hash', as
   assert.equal(replaced.at(-1), '#/antrean?q=lampu&status=needs_decision');
 });
 
-test('SSE done refreshes the list in place and watches the next checking case', async () => {
-  const { watchChecking, setCases } = await load();
-  const watched = [];
-  const handlers = [];
-  const checking = [case_('R-01', 'Lampu meja LED', 'checking'), case_('R-02', 'Botol minum', 'checking', { deadline_at: '2030-02-01T00:00:00Z' })];
-  setCases(checking);
-  let fresh = [case_('R-01', 'Lampu meja LED', 'needs_decision'), checking[1]];
-  const ctx = {
-    isCurrent: () => true,
-    api: { mode: 'http', listCases: async () => fresh, watchCase: (id, on) => { watched.push(id); handlers.push(on); return () => watched.push(`stop ${id}`); } }
+test('queue polling is serialized, pauses while hidden, and refreshes when visible', async () => {
+  const { startQueueUpdates, setCases } = await load();
+  setCases([]);
+  const previous = { document: globalThis.document, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval };
+  let visibility;
+  let nextID = 0;
+  const timers = new Map();
+  const doc = {
+    hidden: false,
+    addEventListener: (_name, fn) => { visibility = fn; },
+    removeEventListener: () => { visibility = null; }
   };
-  const updates = [];
-  const view = { update: list => updates.push(list) };
+  globalThis.document = doc;
+  globalThis.setInterval = (fn, ms) => { const id = ++nextID; timers.set(id, { fn, ms, cleared: false }); return id; };
+  globalThis.clearInterval = id => { if (timers.has(id)) timers.get(id).cleared = true; };
+  let cleanup;
+  const ctx = { isCurrent: () => true, handleError: () => false, onCleanup: fn => { cleanup = fn; }, api: { mode: 'fixture' } };
+  let calls = 0;
+  let release;
+  const run = startQueueUpdates(ctx, () => {
+    calls++;
+    return calls === 1 ? new Promise(resolve => { release = resolve; }) : Promise.resolve();
+  });
+  const interval = [...timers.values()][0];
+  assert.equal(interval.ms, 5000);
+  const first = interval.fn();
+  const overlap = interval.fn();
+  assert.equal(calls, 1, 'requests do not overlap');
+  release();
+  await Promise.all([first, overlap]);
+  assert.equal(calls, 2, 'queued SSE/timer refresh runs after the earlier request');
 
-  watchChecking(ctx, view);
-  assert.deepEqual(watched, ['R-01']);
-  await handlers[0].done({ status: 'needs_decision' });
-  assert.equal(updates.length, 1);
-  assert.equal(updates[0][0].status, 'needs_decision');
-  assert.deepEqual(watched.slice(1), ['stop R-01', 'R-02'], 'aliran lama ditutup, kasus checking berikutnya diawasi');
+  doc.hidden = true;
+  visibility();
+  assert.equal(interval.cleared, true);
+  const hiddenCalls = calls;
+  await interval.fn();
+  assert.equal(calls, hiddenCalls, 'hidden tab does not fetch');
 
-  // pindah halaman: tidak ada pembaruan lagi
-  ctx.isCurrent = () => false;
-  fresh = [case_('R-01', 'Lampu meja LED', 'needs_decision'), case_('R-02', 'Botol minum', 'needs_decision')];
-  await handlers[1].done({ status: 'needs_decision' });
-  assert.equal(updates.length, 1);
+  doc.hidden = false;
+  visibility();
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(calls, hiddenCalls + 1, 'visible tab fetches immediately');
+  cleanup();
+  assert.equal(visibility, null);
+  globalThis.document = previous.document;
+  globalThis.setInterval = previous.setInterval;
+  globalThis.clearInterval = previous.clearInterval;
 });
 
-test('queue.js never re-renders the whole page from a live update', () => {
+test('fixture can start empty and surface a new return on the next poll', async () => {
+  const { fixtureApi } = await import('../js/api-fixture.js');
+  fixtureApi.dev.reset();
+  fixtureApi.dev.set('kosong', true);
+  fixtureApi.dev.set('retur-baru', true);
+  assert.deepEqual(await fixtureApi.listCases(), []);
+  const fresh = await fixtureApi.listCases();
+  assert.equal(fresh.length, 1);
+  assert.equal(fresh[0].id, 'R-99');
+  fixtureApi.dev.reset();
+});
+
+test('queue live path never re-renders the page or shows transient-error toasts', () => {
   const src = readFileSync(new URL('../js/views/queue.js', import.meta.url), 'utf8');
-  const watch = src.slice(src.indexOf('export function watchChecking'), src.indexOf('function bindInstall'));
+  const watch = src.slice(src.indexOf('export function startQueueUpdates'));
   assert.doesNotMatch(watch, /render\(ctx, app\)/);
-  assert.doesNotMatch(watch, /ctx\.query/);
+  assert.doesNotMatch(watch, /toast\(/);
 });

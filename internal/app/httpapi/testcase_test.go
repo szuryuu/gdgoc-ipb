@@ -148,9 +148,32 @@ func newTestCaseEnvWithAnalyzeOnly(t *testing.T, analyzeOnly map[string]bool) (*
 
 func TestTestCaseDisabledUnlessDemoMode(t *testing.T) {
 	e := newEnv(t, "http")
+	cookies := e.login(t)
+	shopID := e.shopID(t, cookies)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE shops SET demo=false WHERE id=$1`, shopID); err != nil {
+		t.Fatal(err)
+	}
 	rec := httptest.NewRecorder()
-	e.h.ServeHTTP(rec, testCaseRequest(t, e.login(t), []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 0, 0, 0, 0}))
+	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 0, 0, 0, 0}))
 	errorShape(t, rec, 404, "not_found")
+}
+
+func TestConnectedGoogleLikeShopCanCreateTestCaseUnderDemoModeAndKeepsCap(t *testing.T) {
+	e, _ := newTestCaseEnvLimits(t, 10, 1)
+	cookies := e.login(t)
+	shopID := e.shopID(t, cookies)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE shops SET demo=false WHERE id=$1`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	video := []byte{0, 0, 0, 0, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}
+	first := httptest.NewRecorder()
+	e.h.ServeHTTP(first, testCaseRequestWithOrder(t, cookies, video, "GOOGLETEST001"))
+	if first.Code != http.StatusCreated {
+		t.Fatalf("Google shop case: %d %s", first.Code, first.Body)
+	}
+	second := httptest.NewRecorder()
+	e.h.ServeHTTP(second, testCaseRequestWithOrder(t, cookies, video, "GOOGLETEST002"))
+	assertUploadLimit(t, second, shopUploadLimitMsg(1))
 }
 
 func TestCreateTestCaseQueuesAfterTheBrowserLoadsIt(t *testing.T) {
@@ -696,7 +719,7 @@ func TestDemoTestCaseUploadLimitPerSession(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, testCaseRequest(t, cookies, video))
 	errorShape(t, rec, http.StatusTooManyRequests, "demo_upload_limit")
-	if !strings.Contains(rec.Body.String(), "Toko contoh ini sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam") {
+	if !strings.Contains(rec.Body.String(), "Tokomu sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam") {
 		t.Errorf("pesan batas unggah tidak sesuai: %s", rec.Body)
 	}
 }

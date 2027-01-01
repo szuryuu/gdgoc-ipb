@@ -116,13 +116,13 @@ func TestDemoShopsAtCapacitySaysWhenToRetry(t *testing.T) {
 }
 
 var shopUploadLimitMsg = func(n int) *regexp.Regexp {
-	return regexp.MustCompile(`^Toko contoh ini sudah memakai ` + strconv.Itoa(n) + ` dari ` + strconv.Itoa(n) +
-		` unggahan hari ini\. Coba lagi dalam [0-9]+ (jam|menit)[0-9a-z ]* \(sekitar pukul 00\.00 WIB\)\. Kasus contoh di toko ini tetap bisa dibuka\.$`)
+	return regexp.MustCompile(`^Tokomu sudah memakai ` + strconv.Itoa(n) + ` dari ` + strconv.Itoa(n) +
+		` unggahan hari ini\. Coba lagi dalam [0-9]+ (jam|menit)[0-9a-z ]* \(sekitar pukul 00\.00 WIB\)\. Kasus yang sudah ada di toko ini tetap bisa dibuka\.$`)
 }
 
 func globalUploadLimitMsg(n int) *regexp.Regexp {
-	return regexp.MustCompile(`^Batas unggah harian untuk semua toko contoh sudah tercapai \(` + strconv.Itoa(n) +
-		` per hari\)\. Coba lagi dalam [0-9]+ (jam|menit)[0-9a-z ]* \(sekitar pukul 00\.00 WIB\)\. Kasus contoh di toko ini tetap bisa dibuka\.$`)
+	return regexp.MustCompile(`^Batas unggah harian untuk semua toko sudah tercapai \(` + strconv.Itoa(n) +
+		` per hari\)\. Coba lagi dalam [0-9]+ (jam|menit)[0-9a-z ]* \(sekitar pukul 00\.00 WIB\)\. Kasus yang sudah ada di toko ini tetap bisa dibuka\.$`)
 }
 
 func assertUploadLimit(t *testing.T, rec *httptest.ResponseRecorder, want *regexp.Regexp) {

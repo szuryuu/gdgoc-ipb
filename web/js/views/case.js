@@ -285,12 +285,6 @@ export async function render(ctx, app) {
     if (delay > 0) deadlineTimer = setTimeout(() => load(true), delay + 20);
   }
 
-  function decorateProgress(c, panel) {
-    const telegramNote = ctx.store.session?.telegram?.connected ? 'Kamu dapat notifikasi Telegram begitu selesai. ' : '';
-    if (telegramNote) panel.html = panel.html.replace('Boleh tinggalkan', `${telegramNote}Boleh tinggalkan`);
-    return panel;
-  }
-
   function updateElapsed(panel, restart = false) {
     const elapsed = panel && panel.querySelector('#checkElapsed');
     if (!elapsed || !panel.startedAt || panel.state !== 'running') {
@@ -399,7 +393,7 @@ export async function render(ctx, app) {
 
     if (progressState) {
       // renderCheckProgress owns id="startCheck" and id="recheck".
-      progressPanel = decorateProgress(c, renderCheckProgress(c, steps, tapeMemory));
+      progressPanel = renderCheckProgress(c, steps, tapeMemory);
       right = '<div id="checkProgressMount"></div>';
     } else if (c.status === 'checking' && c.quota_blocked) {
       right = `<div class="panel muted"><div class="k">Kuota pemeriksaan</div><h2>Pemeriksaan bulan ini sudah habis</h2>
