@@ -232,7 +232,7 @@ func (s *server) uploadPacking(w http.ResponseWriter, r *http.Request, sess auth
 }
 
 func (s *server) claimDemoPackingUpload(ctx context.Context, sess auth.Session) (string, store.DemoUploadDenied, error) {
-	if !s.DemoMode || !sess.Shop.Demo {
+	if !s.DemoMode {
 		return "", store.DemoUploadOK, nil
 	}
 	now := time.Now()

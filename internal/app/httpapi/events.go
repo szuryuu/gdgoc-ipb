@@ -160,13 +160,13 @@ func (s *server) caseTrace(w http.ResponseWriter, r *http.Request, sess auth.Ses
 }
 
 // recheckCase adalah POST /api/cases/{id}/recheck: kasus kembali ke checking dan masuk antrean analisis.
-// Endpoint dev: hanya aktif untuk toko demo, dilindungi sesi dan X-Requested-With (sudah global untuk POST).
+// Endpoint dev: hanya aktif saat DEMO_MODE dan toko marketplace terhubung, dilindungi sesi dan X-Requested-With (sudah global untuk POST).
 func (s *server) recheckCase(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if !sess.Shop.Demo {
+	if !s.DemoMode || !sess.Shop.Connected {
 		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		return
 	}
-	// Recheck: hanya untuk toko demo; tanpa pemeriksa (env test) menjawab 501, bukan crash.
+	// Tanpa pemeriksa (env test), jawab 501, bukan crash.
 	if s.Analyzer == nil {
 		writeError(w, http.StatusNotImplemented, "not_implemented", "Fitur ini belum tersedia.", false)
 		return

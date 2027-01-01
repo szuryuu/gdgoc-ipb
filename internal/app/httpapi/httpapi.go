@@ -24,6 +24,7 @@ import (
 	"saksiretur/internal/app/auth"
 	"saksiretur/internal/app/casesync"
 	"saksiretur/internal/app/events"
+	"saksiretur/internal/app/notify"
 	"saksiretur/internal/app/orders"
 	"saksiretur/internal/app/returns"
 	"saksiretur/internal/app/store"
@@ -60,6 +61,7 @@ type Deps struct {
 	HTTP                 *http.Client     // untuk mengambil thumb; default timeout 10 detik
 	Analyzer             *agent.Queue     // pekerja analisis kasus; kasus baru masuk antrean lewat Enqueue
 	Syncer               *casesync.Syncer // opsional: dibagi dengan penjadwal latar; default dibuat di New
+	Telegram             *notify.Service  // nil bila TELEGRAM_BOT_TOKEN kosong
 	Events               *events.Hub      // pembaruan langsung (SSE) per kasus
 	ApprovalTTL          time.Duration    // masa berlaku token persetujuan; default 30 menit
 	ApprovalVerifier     approvalIssuer   // opsional: dipakai di approve untuk menerbitkan token
@@ -150,6 +152,8 @@ func New(d Deps) (http.Handler, error) {
 	}
 	mux.Handle("POST /api/shop/connect", s.authed(s.connectShop))
 	mux.Handle("POST /api/shop/disconnect", s.authed(s.disconnectShop))
+	mux.Handle("POST /api/telegram/link", s.authed(s.telegramLink))
+	mux.Handle("GET /api/telegram/status", s.authed(s.telegramStatus))
 
 	mux.Handle("GET /api/cases", s.authed(s.listCases))
 	mux.Handle("GET /api/orders", s.authed(s.listOrders))
@@ -225,6 +229,7 @@ func (s *server) capabilityValues() map[string]bool {
 		caps[name] = active
 	}
 	caps["google_login"] = s.Google.Enabled()
+	caps["telegram"] = s.Telegram != nil
 	caps["test_cases"] = s.DemoMode
 	caps["multi_store"] = false
 	caps["mobile_recording"] = false
@@ -351,7 +356,7 @@ var featureRoutes = map[string][]string{
 // notImplemented: rute yang belum punya handler sungguhan.
 // google_login ditambahkan secara dinamis di New bila kredensial OAuth belum dikonfigurasi.
 var notImplemented = func() []string {
-	order := []string{"telegram"} // connect, approvals, history, dan upload sudah ada
+	order := []string{} // connect, Telegram, approvals, history, dan upload sudah ada
 	seen := make(map[string]bool)
 	var routes []string
 	for _, k := range order {

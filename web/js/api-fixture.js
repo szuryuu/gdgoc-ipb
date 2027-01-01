@@ -32,6 +32,7 @@ export const FLAGS = {
   'gagal-muat': 'Server error saat memuat antrean, kasus, dan riwayat',
   'lambat': 'Server lambat (2 detik per panggilan)',
   'kosong': 'Toko belum punya retur sama sekali',
+  'retur-baru': 'Retur baru masuk pada pembaruan antrean berikutnya',
   'beres': 'Semua retur sudah dijawab (tidak ada yang menunggu keputusan atau sedang dicek)',
   'dicek': 'Tidak ada retur yang menunggu keputusan, sebagian masih dicek',
   'tenang': 'Tidak ada retur yang mendesak (tenggat semua > 2 jam)',
@@ -60,6 +61,7 @@ let loggedIn = true;
 const flags = new Set();
 const approvals = new Map();
 let tgConnected = db.session.telegram.connected;
+let newReturnPending = false;
 let seq = 100;
 
 const listeners = new Set();
@@ -272,7 +274,7 @@ export const fixtureApi = {
   async telegramLink() {
     await guard();
     const ttl = on('telegram-kedaluwarsa') ? 8000 : 15 * 60000;
-    return { deep_link: `https://t.me/${PRODUCT_NAME}Bot?start=K7Q2M9`, code: 'K7Q2M9', expires_at: new Date(Date.now() + ttl).toISOString() };
+    return { deep_link: `https://t.me/${PRODUCT_NAME}Bot?start=K7Q2M9`, code: 'K7Q2M9', expires_at: new Date(Date.now() + ttl).toISOString(), bot_username: `${PRODUCT_NAME}Bot` };
   },
   async telegramStatus() { await guard(); return { connected: tgConnected }; },
 
@@ -280,6 +282,17 @@ export const fixtureApi = {
     await guard({ load: true });
     let list = db.cases;
     if (on('kosong')) list = [];
+    if (on('retur-baru')) {
+      if (newReturnPending) newReturnPending = false;
+      else {
+        const fresh = clone(db.cases.find(c => c.id === 'R-01'));
+        fresh.id = 'R-99'; fresh.return_sn = 'DEMO-RETUR-BARU'; fresh.order_sn = '261220DEMO9999';
+        fresh.title = 'Pembeli bilang kap lampunya retak.'; fresh.reason = 'Barang rusak';
+        fresh.item = { name: 'Lampu meja LED baru', price: 149000 }; fresh.status = 'needs_decision';
+        fresh.deadline_at = new Date(Date.now() + 95 * 60000).toISOString(); fresh.outcome = null;
+        list = [...list, fresh];
+      }
+    }
     if (on('beres')) list = list.filter(c => c.status !== 'needs_decision' && c.status !== 'checking');
     if (on('dicek')) list = list.filter(c => c.status !== 'needs_decision');
     if (on('tenang')) list = list.map(c => c.status === 'needs_decision' && c.deadline_at
@@ -517,7 +530,11 @@ export const fixtureApi = {
     flags,
     FLAGS,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    set(flag, value) { value ? flags.add(flag) : flags.delete(flag); emitDev(); },
+    set(flag, value) {
+      value ? flags.add(flag) : flags.delete(flag);
+      if (flag === 'retur-baru' && value) newReturnPending = true;
+      emitDev();
+    },
     buyerReply(id, body, options = null) {
       const c = findCase(id);
       if (!c || c.status !== 'awaiting_buyer' || c.buyer_reply_status !== 'waiting') return false;
@@ -573,7 +590,7 @@ export const fixtureApi = {
     telegramReset() { tgConnected = false; },
     reset() {
       db = makeFixtures(); loggedIn = true; flags.clear(); approvals.clear();
-      tgConnected = db.session.telegram.connected; emitDev();
+      tgConnected = db.session.telegram.connected; newReturnPending = false; emitDev();
     }
   }
 };

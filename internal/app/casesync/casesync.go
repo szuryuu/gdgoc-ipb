@@ -29,9 +29,10 @@ const (
 // (shortcut: hilang saat restart, sinkron pertama setelahnya jalan sekali; pindahkan ke DB bila ada beberapa instance).
 // Nilai nol Syncer siap dipakai.
 type Syncer struct {
-	Pool       *pgxpool.Pool
-	ReturnsFor func(marketplaceShopID string) returns.Client
-	Now        func() time.Time // default time.Now
+	Pool         *pgxpool.Pool
+	ReturnsFor   func(marketplaceShopID string) returns.Client
+	Now          func() time.Time // default time.Now
+	OnNewReturns func()           // called after a transaction added Telegram notifications
 
 	mu     sync.Mutex
 	shops  map[string]*shopSync
@@ -88,6 +89,25 @@ func (s *Syncer) Touch(shopID string) {
 		s.active = map[string]time.Time{}
 	}
 	s.active[shopID] = s.now()
+}
+
+// TelegramShops returns shops with a live Telegram connection, regardless of recent browser activity.
+func (s *Syncer) TelegramShops(ctx context.Context) ([]string, error) {
+	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT t.shop_id FROM telegram_links t
+		JOIN shops s ON s.id=t.shop_id AND s.connected WHERE t.connected_at IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // ActiveShops mengembalikan toko yang punya permintaan dari penjual dalam window terakhir.
@@ -240,6 +260,7 @@ func (s *Syncer) apply(ctx context.Context, shopID string, all []returns.Return,
 	if _, err := q.LockShopForSync(ctx, shopID); err != nil {
 		return fmt.Errorf("kunci toko: %w", err)
 	}
+	newReturnNotifications := int64(0)
 	for i, r := range all {
 		evidence, err := json.Marshal(details[i].Evidence)
 		if err != nil {
@@ -265,19 +286,36 @@ func (s *Syncer) apply(ctx context.Context, shopID string, all []returns.Return,
 		if err != nil {
 			return err
 		}
+		caseID := fmt.Sprintf("R-%02d", seq)
 		if err := q.InsertCase(ctx, store.InsertCaseParams{
-			ShopID: shopID, ID: fmt.Sprintf("R-%02d", seq), Seq: seq, ReturnSn: r.ReturnSN, OrderSn: r.OrderSN, Title: m.title,
+			ShopID: shopID, ID: caseID, Seq: seq, ReturnSn: r.ReturnSN, OrderSn: r.OrderSN, Title: m.title,
 			Reason: m.reason, ReasonCode: r.Reason, ItemName: m.itemName, ItemPrice: m.itemPrice, ThumbUrl: m.thumb,
 			Status: m.status, MarketplaceStatus: r.Status, DeadlineAt: m.deadline, Outcome: m.outcome, BuyerMasked: m.buyer,
 			History: m.history, Evidence: evidence, CreatedAt: m.created, SyncedAt: now, MarketplaceUpdateTime: r.UpdateTime,
 		}); err != nil {
 			return err
 		}
+		if m.status != "done" {
+			tag, err := tx.Exec(ctx, `INSERT INTO telegram_outbox (shop_id, case_id, kind, created_at, next_at)
+				SELECT $1, $2, 'new_return', $3, $3 WHERE EXISTS (
+					SELECT 1 FROM telegram_links WHERE shop_id=$1 AND connected_at IS NOT NULL
+				) ON CONFLICT (shop_id, case_id, kind) DO NOTHING`, shopID, caseID, now)
+			if err != nil {
+				return err
+			}
+			newReturnNotifications += tag.RowsAffected()
+		}
 		if err := appendDisputeHistory(ctx, q, shopID, r, m.disputeResult); err != nil {
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if newReturnNotifications > 0 && s.OnNewReturns != nil {
+		s.OnNewReturns()
+	}
+	return nil
 }
 
 // appendDisputeHistory menambah satu entri riwayat kasus saat hasil banding muncul (hanya sekali).

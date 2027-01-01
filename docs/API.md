@@ -39,10 +39,11 @@ Every failed response (4xx/5xx) uses this shape:
 | 415  | `unsupported_media`  | Not MP4/MOV                                               | Message in the upload form                                              |
 | 422  | `invalid_input`      | Invalid input; `field` names the column                      | Message in the relevant field                                            |
 | 429  | `rate_limited`       | Too frequent; for `POST /api/session/demo`, the IP hourly limit or all demo-shop slots are in use | Show `message` (it says when to try again), try again later |
-| 429  | `demo_upload_limit`  | Demo test-case upload per-shop or global daily limit reached | Show `message` (it says when to try again) and disable the upload button |
+| 429  | `demo_upload_limit`  | Test-case upload per-shop or global daily limit reached while `DEMO_MODE=true` | Show `message` (it says when to try again) and disable the upload button |
 | 502  | `marketplace_error`  | Marketplace rejected or did not respond                     | Panel: "Belum terkirim" (Not sent), "Coba lagi" (Try again) button when `retryable`      |
 | 500  | `server_error`       | Other error                                                  | "Gagal memuat" (Failed to load) page with a "Coba lagi" (Try again) button                  |
 | 501  | `not_implemented`    | Route has not been created (during development)                     | "Bagian ini belum tersedia." (This part is not available.) block (without "Coba lagi" (Try again))             |
+| 503  | `telegram_unavailable` | Telegram token is missing or Bot API could not provide the bot username | Retry the Telegram link action later |
 
 A network failure (fetch failure) is mapped by the UI to `code: "network"`.
 
@@ -69,7 +70,7 @@ List of features active on the server. No session required.
 A `true` value means all routes for that feature have a real handler. `false` means they do not yet.
 The UI uses this response to disable navigation items and prevent access to routes that are not ready.
 In fixture mode, all features are `true`.
-`google_login` is `true` when `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and a valid `GOOGLE_REDIRECT_URL` are configured. `GOOGLE_ALLOWED_EMAILS` / `GOOGLE_ALLOWED_DOMAIN` are optional account restrictions (recommended in production); when set, only matching accounts can sign in.
+`google_login` is `true` when `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and a valid `GOOGLE_REDIRECT_URL` are configured. `GOOGLE_ALLOWED_EMAILS` / `GOOGLE_ALLOWED_DOMAIN` are optional account restrictions (recommended in production); when set, only matching accounts can sign in. `telegram` is true only when `TELEGRAM_BOT_TOKEN` is configured.
 When a slice implements a feature, update `featureRoutes` in `internal/app/httpapi/httpapi.go` —
 the value at this endpoint will then automatically change to `true`.
 
@@ -181,9 +182,10 @@ During the prototype this endpoint is a mock: the shop is marked connected immed
 
 ```json
 {
-  "deep_link": "https://t.me/SaksiReturBot?start=K7Q2M9",
+  "deep_link": "https://t.me/ExampleBot?start=K7Q2M9",
   "code": "K7Q2M9",
-  "expires_at": "2026-12-12T08:45:00Z"
+  "expires_at": "2026-12-12T08:45:00Z",
+  "bot_username": "ExampleBot"
 }
 ```
 
@@ -193,7 +195,7 @@ During the prototype this endpoint is a mock: the shop is marked connected immed
 { "connected": false }
 ```
 
-The UI calls this every 3 seconds while the Telegram page is open.
+The bot accepts `/start KODE` or the six-character code in a private chat. A code expires after 15 minutes and can be used once. `/stop` disconnects all shops linked to that private chat. The UI calls status every 3 seconds while the Telegram page is open. If `TELEGRAM_BOT_TOKEN` is empty, the capability is false and link creation responds with retryable `503 telegram_unavailable`.
 
 ---
 
@@ -231,9 +233,9 @@ With an empty `q`, orders without a packing video come first, then orders with a
 { "cases": [ CaseSummary, ... ] }
 ```
 
-Marketplace data freshness: the queue syncs with the marketplace at most once per 30 seconds per shop. A background job
-syncs shops with recent activity every 60 seconds, and a sent seller action or a new test case syncs only its own return
-immediately. `GET /api/cases/{id}` reads the database only and never calls the marketplace.
+Marketplace data freshness: a queue request syncs with the marketplace only when the last successful sync is older than 30 seconds. A background job always syncs recently active shops once per minute; Telegram-connected shops are synced every 8 seconds, even if a recent foreground sync ran, then enqueue checking cases using the same quota and `ANALYZE_ONLY` rules as the queue endpoint. An open, visible queue refreshes every 5 seconds and immediately when a hidden tab becomes visible, so new returns normally appear within about 13 seconds while the marketplace responds. A sent seller action or a new test case syncs only its own return immediately. `GET /api/cases/{id}` reads the database only and never calls the marketplace.
+
+When a new non-completed case is inserted during sync and Telegram is connected, one `new_return` outbox item is inserted in that same transaction. Deadline notifications are queued once when an unanswered case has up to two hours left; deadlines whose two-hour threshold passed before connection are skipped. Retries are bounded to five attempts; a blocked bot connection is removed.
 
 **CaseSummary**
 
@@ -475,20 +477,20 @@ The `data` content of `trace` is one trace record (see "case trace" below).
 
 ### `POST /api/test-cases` (only `DEMO_MODE=true`)
 
-The server allows at most `DEMO_UPLOAD_SESSION_DAILY_CAP` accepted uploads per demo shop (default `2`) and
-`DEMO_UPLOAD_DAILY_CAP` across all demo shops (default `10`) per Asia/Jakarta day. It validates ownership, multipart
+Available to any marketplace-connected shop while `DEMO_MODE=true` (including Google accounts). The server allows at most `DEMO_UPLOAD_SESSION_DAILY_CAP` accepted uploads per shop (default `2`) and
+`DEMO_UPLOAD_DAILY_CAP` across all shops (default `10`) per Asia/Jakarta day. It validates ownership, multipart
 fields, file size, file extensions, and video contents before claiming both counters atomically. If a failure occurs
 after the claim but before any file is accepted by Gemini, both counters are returned atomically. A failure after
 Gemini accepts a file remains counted. At either limit it returns `429 demo_upload_limit`; the `message` names the
 limit that was hit and when the counters reset (midnight WIB), for example:
-`Toko contoh ini sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam 5 jam 12 menit (sekitar pukul 00.00 WIB). Kasus contoh di toko ini tetap bisa dibuka.`
+`Tokomu sudah memakai 2 dari 2 unggahan hari ini. Coba lagi dalam 5 jam 12 menit (sekitar pukul 00.00 WIB). Kasus yang sudah ada di toko ini tetap bisa dibuka.`
 The response also carries a `Retry-After` header (seconds). A cap of `0` closes uploads.
 
 `multipart/form-data`: `item_name`, `order_sn`, `reason`, `complaint`, `price`, `buyer_video` (required), `packing_video` (optional), and up to three `buyer_photos`. Videos must be MP4/MOV, all files are limited to 100 MB, and the server checks file contents (not only the extension). An unboxing video is always treated as buyer evidence, while `packing_video` is seller evidence. Response `201`: `{ "case_id": "R-09" }`. The case is created as `checking` and immediately enters the analysis queue.
 
 ### `POST /api/cases/{id}/recheck`
 
-`202`. The case returns to `checking` and enters the analysis queue again. Developer endpoint: active only for a demo shop (demo session); other requests return `501 not_implemented`. `X-Requested-With` is required (for all POST requests).
+`202`. The case returns to `checking` and enters the analysis queue again. Developer endpoint: active only when `DEMO_MODE=true` and the shop is marketplace-connected; other requests return `501 not_implemented`. `X-Requested-With` is required (for all POST requests).
 
 ### `GET /api/cases/{id}/proof`
 

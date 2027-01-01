@@ -23,8 +23,11 @@ The working G2 flow prepares a deterministic evidence package PDF, sends the dis
 **Agent timeline (SSE)**  
 The app streams case-analysis steps through Server-Sent Events and keeps the trace in the case timeline. Return synchronization and the demo shop flow are working.
 
-**Shop connection and counter-offers (coming soon)**  
-Shop connection, Telegram notifications, packing-video upload, and G3 counter-offers are coming soon.
+**Telegram notifications**
+Connect a private Telegram chat to receive new-return and two-hour deadline notifications. The queue refreshes while it is open, and every message links back to the case.
+
+**G3 counter-offers (coming soon)**
+Accepting a buyer's counter-offer through the G3 approval flow is still coming soon.
 
 ---
 
@@ -142,15 +145,15 @@ GOOGLE_REDIRECT_URL
 GOOGLE_ALLOWED_EMAILS
 # Google Workspace domain allowed to sign in (without @).
 GOOGLE_ALLOWED_DOMAIN
-# Telegram bot token.
+# Telegram BotFather token; empty disables Telegram notifications.
 TELEGRAM_BOT_TOKEN
 # Private media directory.
 MEDIA_DIR
-# Enables the test-case page for demo shops.
+# Enables the test-case page and upload caps for connected shops.
 DEMO_MODE
-# Accepted demo uploads per day, all demo shops together.
+# Accepted test-case and packing-video uploads per day, all shops while DEMO_MODE=true.
 DEMO_UPLOAD_DAILY_CAP
-# Accepted demo uploads per day, per demo shop.
+# Same uploads per day, per connected shop.
 DEMO_UPLOAD_SESSION_DAILY_CAP
 # New demo shops per client IP per hour.
 DEMO_MAX_PER_HOUR
@@ -190,13 +193,13 @@ Every demo limit is read from the environment at startup, so nothing below needs
 
 | Variable | What it limits | Scope | Default | Suggested for judging |
 |---|---|---|---|---|
-| `DEMO_UPLOAD_DAILY_CAP` | Accepted uploads per day (test case and packing video); resets at 00:00 WIB | All demo shops | `10` | `50` |
-| `DEMO_UPLOAD_SESSION_DAILY_CAP` | Same uploads, per demo shop (one sign-in = one shop) | Per demo shop | `2` | `5` |
+| `DEMO_UPLOAD_DAILY_CAP` | Accepted uploads per day (test case and packing video); resets at 00:00 WIB | All connected shops when `DEMO_MODE=true` | `10` | `50` |
+| `DEMO_UPLOAD_SESSION_DAILY_CAP` | Same uploads, per connected shop (one sign-in = one shop) | Per shop | `2` | `5` |
 | `DEMO_MAX_PER_HOUR` | New demo shops (`POST /api/session/demo`) per hour; resets on the hour; a request with a valid demo session does not count | Per client IP | `30` | `60` |
 | `DEMO_MAX_SHOPS` | Active demo shops; when full, the oldest idle shop is deleted, and sign-in is refused if none is idle | All demo shops | `200` | `200` |
 | `DEMO_CHECKS_PER_MONTH` | Evidence checks per calendar month (WIB); cached results and re-checks of the same case do not count | Per demo shop | `10` | `20` |
 
-Meaning of `0`: `DEMO_MAX_PER_HOUR` and `DEMO_MAX_SHOPS` become unlimited, `DEMO_CHECKS_PER_MONTH` follows the shop plan (Gratis: 10), and the two upload caps close uploads. Upload caps apply only when `DEMO_MODE=true`.
+Meaning of `0`: `DEMO_MAX_PER_HOUR` and `DEMO_MAX_SHOPS` become unlimited, `DEMO_CHECKS_PER_MONTH` follows the shop plan (Gratis: 10), and the two upload caps close uploads. When `DEMO_MODE=true`, upload caps apply to every connected shop, including shops signed in with Google.
 
 When a limit is hit the seller sees a message that names the limit and when it reopens (for example "Coba lagi dalam 23 menit (sekitar pukul 15.00 WIB)"), and the response carries a `Retry-After` header.
 

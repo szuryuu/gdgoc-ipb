@@ -1,6 +1,5 @@
-import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, toast, brandTape } from '../ui.js';
+import { $, esc, rp, I, timeLeft, fmtDate, STATUS, stateBlock, loadError, skeletonQueue, brandTape } from '../ui.js';
 import { setCases, store, byDeadline } from '../store.js';
-import { PRODUCT_NAME } from '../brand.js';
 import { QUEUE_FILTERS, filterQueue, normalizeQueueFilter, queueHash } from '../queue-filter.js';
 
 const PROCESSING = ['waiting_buyer', 'awaiting_buyer', 'appeal_in_progress'];
@@ -57,7 +56,7 @@ function row(c) {
   const st = c.status === 'checking' && c.quota_blocked
     ? 'Menunggu kuota'
     : (STATUS[pendingReplyCheck ? 'checking' : c.status] || [c.status, ''])[0];
-  return `<a class="row" href="#/kasus/${esc(c.id)}">
+  return `<a class="row" data-case-id="${esc(c.id)}" href="#/kasus/${esc(c.id)}">
     ${thumb(c)}
     ${due(c)}
     <span class="case"><code>${esc(c.id)}</code><b>${esc(c.reason)}</b></span>
@@ -126,6 +125,7 @@ function queueCards(groups, cases, active, pricing) {
   return `<section id="queueLead" class="queue-card queue-card--lead${priority ? ' queue-card--priority' : ''}" aria-label="Daftar retur">
     ${filterControls(cases, active, pricing)}
     <p id="queueResultsSummary" class="summary" aria-live="polite"></p>
+    <p id="queueAnnouncement" class="sr" aria-live="polite"></p>
     <div id="queueLeadBody">${groupBody(lead, 'queueLeadTitle')}</div>
   </section><div id="queueOtherCards">${rest.map((group, i) => queueSection(group, i + 1)).join('')}</div>`;
 }
@@ -140,6 +140,7 @@ export function mountQueueFilters(ctx, app, cases, pricing) {
   const chips = () => [...chipGroup.querySelectorAll('[data-status]')];
   let status = normalizeQueueFilter(ctx.query.status);
   let timer = null;
+  let serialized = JSON.stringify(cases);
 
   const draw = (query = search.value) => {
     const filtered = filterQueue(cases, query, status);
@@ -182,12 +183,25 @@ export function mountQueueFilters(ctx, app, cases, pricing) {
   ctx.onCleanup(() => clearTimeout(timer));
   draw();
   return {
-    update(next) {
+    update(next, newIDs = []) {
+      const nextJSON = JSON.stringify(next);
+      if (nextJSON === serialized && newIDs.length === 0) return false;
+      const activeElement = globalThis.document?.activeElement;
+      const focusedStatus = activeElement && chips().find(chip => chip === activeElement)?.dataset.status;
+      const focusedCase = activeElement?.dataset?.caseId;
+      const chipScroll = chipGroup.scrollLeft;
       cases = next;
+      serialized = nextJSON;
       chipGroup.innerHTML = chipButtons(cases, status);
+      chipGroup.scrollLeft = chipScroll;
+      if (focusedStatus) (chips().find(chip => chip.dataset.status === focusedStatus) || chips().find(chip => chip.dataset.status === status))?.focus();
       const intro = $('.intro p', app);
       if (intro) intro.innerHTML = introSummary(cases);
       draw();
+      if (focusedCase) [...app.querySelectorAll('.row[data-case-id]')].find(row => row.dataset.caseId === focusedCase)?.focus({ preventScroll: true });
+      announceNewReturns(app, newIDs.length);
+      highlightNewRows(app, newIDs);
+      return true;
     }
   };
 }
@@ -231,25 +245,42 @@ export async function render(ctx, app) {
   app.classList.add('qpage');
   ctx.onCleanup(() => app.classList.remove('qpage'));
 
-  if (!cases.length) {
+  let view = null;
+  let displayed = cases;
+  const mountList = (next, newIDs = []) => {
+    app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${introSummary(next)}</p></div>
+      <div id="queueResults">${queueCards(groupedCases(next), next, normalizeQueueFilter(ctx.query.status), pricing)}</div></div>`;
+    view = mountQueueFilters(ctx, app, next, pricing);
+    bindThumbFallback(app);
+    announceNewReturns(app, newIDs.length);
+    highlightNewRows(app, newIDs);
+  };
+  const mountEmpty = () => {
     app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1>
       <p>Belum ada retur. Retur baru dari marketplace akan muncul di sini.</p></div>
+      <p id="queueAnnouncement" class="sr" aria-live="polite"></p>
       ${stateBlock({
         icon: 'inbox', title: 'Belum ada retur',
-        text: 'Retur baru akan muncul di sini begitu pembeli mengajukannya, dan kamu juga dapat notifikasi di Telegram. Sambil menunggu, unggah video packing supaya buktinya siap kalau nanti dibutuhkan.',
+        text: `Retur baru akan muncul di sini begitu pembeli mengajukannya${ctx.store.session?.telegram?.connected ? ', dan kamu juga dapat notifikasi di Telegram' : ''}. Sambil menunggu, unggah video packing supaya buktinya siap kalau nanti dibutuhkan.`,
         actions: '<a class="btn pri" href="#/unggah">Unggah video packing</a>'
       })}</div>`;
-    return;
-  }
+  };
+  if (cases.length) mountList(cases); else mountEmpty();
 
-  const summary = introSummary(cases);
-  const active = normalizeQueueFilter(ctx.query.status);
-  app.innerHTML = `${band()}<div class="content"><div class="intro"><h1>Antrean retur</h1><p>${summary}</p></div>
-    <div id="queueResults">${queueCards(groupedCases(cases), cases, active, pricing)}</div></div>`;
-  const view = mountQueueFilters(ctx, app, cases, pricing);
-  bindThumbFallback(app);
-  ctx.onCleanup(stopWatching);   // tutup aliran saat pindah halaman
-  watchChecking(ctx, view);
+  const refresh = async () => {
+    const fresh = await ctx.api.listCases();
+    if (!ctx.isCurrent() || document.hidden) return;
+    ctx.netOk();
+    if (JSON.stringify(fresh) === JSON.stringify(displayed)) return;
+    const oldIDs = new Set(displayed.map(c => c.id));
+    const newIDs = fresh.filter(c => !oldIDs.has(c.id)).map(c => c.id);
+    setCases(fresh);
+    if (document.documentElement.classList.contains('ob-open')) return;
+    if (!view && fresh.length) mountList(fresh, newIDs);
+    else if (view) view.update(fresh, newIDs);
+    displayed = fresh;
+  };
+  startQueueUpdates(ctx, refresh);
 }
 
 // Foto gagal dimuat (event error) → ganti dengan placeholder, bukan ikon gambar rusak.
@@ -266,32 +297,83 @@ function bindThumbFallback(app) {
   });
 }
 
-// Antrean ikut terbarui langsung: satu aliran SSE ke kasus checking paling dekat tenggatnya.
-// Begitu kasus itu selesai, daftar diganti di tempat (tanpa render ulang halaman, kata kunci dan filter tetap)
-// lalu aliran berpindah ke kasus checking berikutnya.
-let unwatchQueue = null;
-function stopWatching() {
-  if (unwatchQueue) { unwatchQueue(); unwatchQueue = null; }
+function announceNewReturns(app, count) {
+  const live = $('#queueAnnouncement', app);
+  if (live && count) live.textContent = `${count} retur baru masuk`;
 }
-export function watchChecking(ctx, view) {
-  stopWatching();
+
+function highlightNewRows(app, ids) {
+  if (!ids.length) return;
+  const wanted = new Set(ids);
+  app.querySelectorAll('.row[data-case-id]').forEach(row => {
+    if (!wanted.has(row.dataset.caseId)) return;
+    row.classList.add('row--new');
+    setTimeout(() => row.classList.remove('row--new'), 2000);
+  });
+}
+
+// SSE and five-second polling share one serialized refresh path.
+let unwatchQueue = null;
+let watchedCaseID = '';
+function stopWatching() {
+  if (unwatchQueue) unwatchQueue();
+  unwatchQueue = null;
+  watchedCaseID = '';
+}
+
+export function watchChecking(ctx, refresh) {
   const next = store.cases.filter(c => c.status === 'checking' && !c.quota_blocked).sort(byDeadline)[0];
-  if (!next || !ctx.api.watchCase || ctx.api.mode !== 'http') return;
-  const refresh = async () => {
-    if (!ctx.isCurrent()) return;
-    try {
-      const fresh = await ctx.api.listCases();
-      if (!ctx.isCurrent()) return;
-      setCases(fresh);
-      view.update(fresh);
-      watchChecking(ctx, view);
-    } catch (e) {
-      if (ctx.isCurrent()) toast('Pembaruan otomatis terputus. Muat ulang halaman untuk hasil terbaru.', 'err');
+  const id = next && ctx.api.watchCase && ctx.api.mode === 'http' ? next.id : '';
+  if (id === watchedCaseID) return;
+  stopWatching();
+  if (!id) return;
+  watchedCaseID = id;
+  unwatchQueue = ctx.api.watchCase(id, { done: refresh, failed: refresh, error: () => {} });
+}
+
+export function startQueueUpdates(ctx, refresh) {
+  let interval = null;
+  let busy = false;
+  let queued = false;
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(interval);
+    interval = null;
+    stopWatching();
+    document.removeEventListener('visibilitychange', visibilityChanged);
+  };
+  const run = async () => {
+    if (stopped || !ctx.isCurrent() || document.hidden) return;
+    if (busy) { queued = true; return; }
+    busy = true;
+    do {
+      queued = false;
+      try {
+        await refresh();
+        if (!stopped && ctx.isCurrent() && !document.hidden) watchChecking(ctx, run);
+      } catch (e) {
+        if (ctx.isCurrent() && ctx.handleError(e)) stop();
+      }
+    } while (queued && !stopped && ctx.isCurrent() && !document.hidden);
+    busy = false;
+  };
+  const visibilityChanged = () => {
+    if (document.hidden) {
+      clearInterval(interval);
+      interval = null;
+      stopWatching();
+      return;
+    }
+    if (!stopped) {
+      void run();
+      if (interval === null) interval = setInterval(run, 5000);
     }
   };
-  unwatchQueue = ctx.api.watchCase(next.id, {
-    done: refresh,
-    failed: refresh,
-    error: () => { if (ctx.isCurrent()) toast('Pembaruan otomatis terputus. Muat ulang halaman untuk hasil terbaru.', 'err'); }
-  });
+  document.addEventListener('visibilitychange', visibilityChanged);
+  if (!document.hidden) interval = setInterval(run, 5000);
+  watchChecking(ctx, run);
+  ctx.onCleanup(stop);
+  return run;
 }

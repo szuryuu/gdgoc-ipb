@@ -216,6 +216,20 @@ func TestPackingUploadRejectsReplacementAfterSentDecision(t *testing.T) {
 	}
 }
 
+func TestPackingUploadDailyCapAlsoAppliesToConnectedNonDemoShopInDemoMode(t *testing.T) {
+	e, _ := newPackingEnvLimits(t, 10, 1)
+	cookies := e.login(t)
+	shopID := e.shopID(t, cookies)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE shops SET demo=false WHERE id=$1`, shopID); err != nil {
+		t.Fatal(err)
+	}
+	video := syntheticPackingVideo(t, ".mp4")
+	if rec := uploadPacking(t, e, cookies, packingOrder, "pertama.mp4", video); rec.Code != http.StatusCreated {
+		t.Fatalf("unggah pertama: %d %s", rec.Code, rec.Body)
+	}
+	assertUploadLimit(t, uploadPacking(t, e, cookies, packingOrder, "kedua.mp4", video), shopUploadLimitMsg(1))
+}
+
 func TestPackingUploadClaimsDemoLimit(t *testing.T) {
 	e, _ := newPackingEnvCap(t, 1)
 	cookies := e.login(t)
