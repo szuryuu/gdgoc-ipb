@@ -191,6 +191,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
 .queue-card{background:var(--surf);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .queue-card--lead{margin-top:84px;box-shadow:0 1px 2px rgba(28,27,24,.08)}
 #queueOtherCards{display:flex;flex-direction:column;gap:24px}
+#queueOtherCards:not(:empty){margin-top:24px}   /* jarak dari kartu utama, sama dengan jarak antarkartu */
 .queue-card h2{margin:0;padding:18px 20px 12px;font-size:18px;font-weight:700}
 .queue-card h2 .count{color:var(--muted);font-weight:500}
 .row{display:grid;grid-template-columns:48px 150px minmax(160px,1.2fr) minmax(140px,1fr) 110px 130px;grid-template-areas:"thumb due case item value status";gap:20px;align-items:center;padding:14px 20px;border-top:1px solid var(--sunk);text-decoration:none;color:inherit}
@@ -242,6 +243,7 @@ main.qpage,main.cpage,main.hpage{position:relative;display:block;max-width:none;
   .queue-filter-chips button{flex:none;height:44px}
   .summary{padding:10px 14px}
   #queueOtherCards{gap:16px}
+  #queueOtherCards:not(:empty){margin-top:16px}
   .queue-card.queue-card--lead{margin-top:72px}
   .queue-card h2{padding:14px 14px 8px;font-size:16px}
   .row{grid-template-columns:44px minmax(0,1fr) auto;grid-template-areas:"thumb case due" "thumb item value";column-gap:12px;row-gap:2px;padding:12px 14px}
