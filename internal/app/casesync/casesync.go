@@ -295,10 +295,10 @@ func (s *Syncer) apply(ctx context.Context, shopID string, all []returns.Return,
 			return err
 		}
 		if m.status != "done" {
-			tag, err := tx.Exec(ctx, `INSERT INTO telegram_outbox (shop_id, case_id, kind)
-				SELECT $1, $2, 'new_return' WHERE EXISTS (
+			tag, err := tx.Exec(ctx, `INSERT INTO telegram_outbox (shop_id, case_id, kind, created_at, next_at)
+				SELECT $1, $2, 'new_return', $3, $3 WHERE EXISTS (
 					SELECT 1 FROM telegram_links WHERE shop_id=$1 AND connected_at IS NOT NULL
-				) ON CONFLICT (shop_id, case_id, kind) DO NOTHING`, shopID, caseID)
+				) ON CONFLICT (shop_id, case_id, kind) DO NOTHING`, shopID, caseID, now)
 			if err != nil {
 				return err
 			}

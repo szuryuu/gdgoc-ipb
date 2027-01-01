@@ -80,10 +80,11 @@ func (s *Service) RunDeadlineScheduler(ctx context.Context, interval time.Durati
 }
 
 func (s *Service) recoverSending(ctx context.Context) {
+	now := s.now()
 	_, err := s.Pool.Exec(ctx, `UPDATE telegram_outbox
 		SET status=CASE WHEN attempts >= 5 THEN 'failed' ELSE 'pending' END,
 		    next_at=CASE WHEN attempts >= 5 THEN next_at ELSE $1 END, claimed_at=NULL
-		WHERE status='sending' AND claimed_at < $2`, s.now(), s.now().Add(-2*time.Minute))
+		WHERE status='sending' AND claimed_at < $2`, now, now.Add(-2*time.Minute))
 	if err != nil && ctx.Err() == nil {
 		s.log().Warn("Telegram outbox recovery failed", "err", err)
 	}
@@ -91,8 +92,8 @@ func (s *Service) recoverSending(ctx context.Context) {
 
 func (s *Service) enqueueDeadlines(ctx context.Context) {
 	now := s.now()
-	tag, err := s.Pool.Exec(ctx, `INSERT INTO telegram_outbox (shop_id, case_id, kind)
-		SELECT c.shop_id, c.id, 'deadline'
+	tag, err := s.Pool.Exec(ctx, `INSERT INTO telegram_outbox (shop_id, case_id, kind, created_at, next_at)
+		SELECT c.shop_id, c.id, 'deadline', $1, $1
 		FROM cases c JOIN telegram_links t ON t.shop_id=c.shop_id AND t.connected_at IS NOT NULL
 		WHERE c.status IN ('needs_decision', 'checking', 'check_failed')
 		  AND c.deadline_at > $1 AND c.deadline_at <= $1 + interval '2 hours'
@@ -166,6 +167,7 @@ func (s *Service) ProcessOne(ctx context.Context) bool {
 }
 
 func (s *Service) claimBatch(ctx context.Context) ([]outboxJob, error) {
+	now := s.now()
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -174,7 +176,7 @@ func (s *Service) claimBatch(ctx context.Context) ([]outboxJob, error) {
 	var first outboxJob
 	err = tx.QueryRow(ctx, `SELECT id,shop_id,case_id,kind,attempts FROM telegram_outbox
 		WHERE status='pending' AND attempts < 5 AND next_at <= $1
-		ORDER BY next_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`, s.now()).Scan(&first.ID, &first.ShopID, &first.CaseID, &first.Kind, &first.Attempts)
+		ORDER BY next_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`, now).Scan(&first.ID, &first.ShopID, &first.CaseID, &first.Kind, &first.Attempts)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +184,7 @@ func (s *Service) claimBatch(ctx context.Context) ([]outboxJob, error) {
 	if first.Kind == "new_return" && first.Attempts == 0 {
 		rows, queryErr := tx.Query(ctx, `SELECT id FROM telegram_outbox
 			WHERE shop_id=$1 AND kind='new_return' AND status='pending' AND attempts=0 AND next_at <= $2
-			ORDER BY id FOR UPDATE SKIP LOCKED`, first.ShopID, s.now())
+			ORDER BY id FOR UPDATE SKIP LOCKED`, first.ShopID, now)
 		if queryErr != nil {
 			return nil, queryErr
 		}
@@ -203,7 +205,7 @@ func (s *Service) claimBatch(ctx context.Context) ([]outboxJob, error) {
 		}
 	}
 	rows, err := tx.Query(ctx, `UPDATE telegram_outbox SET status='sending', attempts=attempts+1, claimed_at=$2
-		WHERE id=ANY($1) AND status='pending' RETURNING id,shop_id,case_id,kind,attempts`, ids, s.now())
+		WHERE id=ANY($1) AND status='pending' RETURNING id,shop_id,case_id,kind,attempts`, ids, now)
 	if err != nil {
 		return nil, err
 	}
@@ -331,6 +333,7 @@ func (s *Service) caseURL(caseID string) string {
 }
 
 func (s *Service) retry(ctx context.Context, jobs []outboxJob, err error, apiErr *apiError) {
+	now := s.now()
 	for _, job := range jobs {
 		if job.Attempts >= 5 {
 			if _, dbErr := s.Pool.Exec(ctx, `UPDATE telegram_outbox SET status='failed', claimed_at=NULL WHERE id=$1`, job.ID); dbErr != nil {
@@ -342,7 +345,7 @@ func (s *Service) retry(ctx context.Context, jobs []outboxJob, err error, apiErr
 		if apiErr != nil && apiErr.RetryAfter > delay {
 			delay = apiErr.RetryAfter
 		}
-		if _, dbErr := s.Pool.Exec(ctx, `UPDATE telegram_outbox SET status='pending', next_at=$2, claimed_at=NULL WHERE id=$1`, job.ID, s.now().Add(delay)); dbErr != nil {
+		if _, dbErr := s.Pool.Exec(ctx, `UPDATE telegram_outbox SET status='pending', next_at=$2, claimed_at=NULL WHERE id=$1`, job.ID, now.Add(delay)); dbErr != nil {
 			s.log().Warn("Telegram outbox retry update failed", "shop", job.ShopID, "case", job.CaseID, "err", dbErr)
 		}
 	}

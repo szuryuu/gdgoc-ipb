@@ -14,12 +14,12 @@ const shopSyncTimeout = 30 * time.Second
 // ShopSyncer adalah bagian casesync.Syncer yang dipakai penjadwal.
 type ShopSyncer interface {
 	ActiveShops(window time.Duration) []string
-	SyncIfStale(ctx context.Context, shopID string, maxAge time.Duration) error
+	Sync(ctx context.Context, shopID string) error
 }
 
 type TelegramShopSyncer interface {
 	TelegramShops(ctx context.Context) ([]string, error)
-	SyncIfStale(ctx context.Context, shopID string, maxAge time.Duration) error
+	Sync(ctx context.Context, shopID string) error
 }
 
 // SyncActiveShops menyinkronkan sekali tiap toko aktif, supaya perubahan dari marketplace
@@ -34,7 +34,7 @@ func SyncActiveShops(ctx context.Context, s ShopSyncer, log *slog.Logger, afterS
 			return
 		}
 		sctx, cancel := context.WithTimeout(ctx, shopSyncTimeout)
-		err := s.SyncIfStale(sctx, id, time.Minute)
+		err := s.Sync(sctx, id)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			log.Warn("sinkron latar toko gagal", "shop", id, "err", err)
@@ -46,7 +46,7 @@ func SyncActiveShops(ctx context.Context, s ShopSyncer, log *slog.Logger, afterS
 	}
 }
 
-func SyncTelegramShops(ctx context.Context, s TelegramShopSyncer, log *slog.Logger, maxAge time.Duration, afterSync ...func(context.Context, string)) {
+func SyncTelegramShops(ctx context.Context, s TelegramShopSyncer, log *slog.Logger, afterSync ...func(context.Context, string)) {
 	tctx, cancel := context.WithTimeout(ctx, shopSyncTimeout)
 	ids, err := s.TelegramShops(tctx)
 	cancel()
@@ -61,7 +61,7 @@ func SyncTelegramShops(ctx context.Context, s TelegramShopSyncer, log *slog.Logg
 			return
 		}
 		sctx, cancel := context.WithTimeout(ctx, shopSyncTimeout)
-		err := s.SyncIfStale(sctx, id, maxAge)
+		err := s.Sync(sctx, id)
 		cancel()
 		if err != nil {
 			if ctx.Err() == nil {
@@ -92,7 +92,7 @@ func RunShopSync(ctx context.Context, s ShopSyncer, log *slog.Logger, interval t
 	}
 }
 
-func RunTelegramShopSync(ctx context.Context, s TelegramShopSyncer, log *slog.Logger, interval, maxAge time.Duration, afterSync ...func(context.Context, string)) {
+func RunTelegramShopSync(ctx context.Context, s TelegramShopSyncer, log *slog.Logger, interval time.Duration, afterSync ...func(context.Context, string)) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -100,7 +100,7 @@ func RunTelegramShopSync(ctx context.Context, s TelegramShopSyncer, log *slog.Lo
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			SyncTelegramShops(ctx, s, log, maxAge, afterSync...)
+			SyncTelegramShops(ctx, s, log, afterSync...)
 		}
 	}
 }

@@ -115,7 +115,7 @@ func main() {
 		go telegram.Run(ctx)
 		go telegram.RunSender(ctx)
 		go telegram.RunDeadlineScheduler(ctx, time.Minute)
-		go scheduler.RunTelegramShopSync(ctx, syncer, log, 8*time.Second, 8*time.Second, func(ctx context.Context, shopID string) { queue.Enqueue(ctx, shopID) })
+		go scheduler.RunTelegramShopSync(ctx, syncer, log, 8*time.Second, func(ctx context.Context, shopID string) { queue.Enqueue(ctx, shopID) })
 	}
 	go scheduler.RunShopSync(ctx, syncer, log, time.Minute, func(ctx context.Context, shopID string) { queue.Enqueue(ctx, shopID) })
 	// Kembalikan keputusan ke seller sebelum tenggat respons retur.

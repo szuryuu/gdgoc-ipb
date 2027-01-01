@@ -6,10 +6,10 @@ CREATE TABLE telegram_outbox (
     kind        text NOT NULL CHECK (kind IN ('new_return', 'deadline')),
     status      text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'cancelled')),
     attempts    smallint NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
-    next_at     timestamptz NOT NULL DEFAULT now(),
+    next_at     timestamptz NOT NULL,
     claimed_at  timestamptz,
     sent_at     timestamptz,
-    created_at  timestamptz NOT NULL DEFAULT now(),
+    created_at  timestamptz NOT NULL,
     FOREIGN KEY (shop_id, case_id) REFERENCES cases (shop_id, id) ON DELETE CASCADE,
     UNIQUE (shop_id, case_id, kind)
 );

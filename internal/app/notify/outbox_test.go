@@ -76,7 +76,7 @@ func (f *outboxFixture) addCase(t *testing.T, id, status, item, title string, de
 
 func (f *outboxFixture) enqueue(t *testing.T, id, kind string) {
 	t.Helper()
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO telegram_outbox (shop_id,case_id,kind) VALUES ('outbox-shop',$1,$2)`, id, kind); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO telegram_outbox (shop_id,case_id,kind,created_at,next_at) VALUES ('outbox-shop',$1,$2,$3,$3)`, id, kind, f.now); err != nil {
 		t.Fatal(err)
 	}
 }
