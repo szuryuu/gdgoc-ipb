@@ -24,6 +24,9 @@ async function until(fn, ms = WAIT) {
   }
 }
 
+// Panggilan API tidak punya batas waktu sendiri; panduan tidak boleh ikut menggantung.
+const withTimeout = (p, ms = WAIT) => Promise.race([p, sleep(ms).then(() => { throw new Error('timeout'); })]);
+
 const userKey = () => (store.session && store.session.user ? LS + store.session.user.email : '');
 function seen() {
   const k = userKey();
@@ -46,23 +49,44 @@ const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
 // Antrean selesai dirender (bukan kerangka memuat atau halaman lain yang memakai .qmax, mis. kondisi).
 const queueReady = () => !!$('#app .queue-card, #app .state');
 
+// Setiap langkah memastikan halamannya sendiri, supaya Kembali juga mendarat di halaman yang benar.
+async function toQueue() {
+  if (!/^#\/antrean/.test(location.hash)) {
+    location.hash = '#/antrean';
+    await sleep(0);   // biarkan router mengganti halaman dulu
+  }
+  return until(() => (queueReady() && !$('#app .evidence') ? true : null), 8000);
+}
+async function toCase() {
+  if (/^#\/kasus\//.test(location.hash) && $('#app .evidence')) return true;
+  let cases = store.cases;
+  if (!cases) {   // antrean biasanya sudah dimuat: jangan membuat pengguna menunggu dua kali
+    try { cases = await withTimeout(api.listCases()); setCases(cases); } catch (e) { return null; }
+  }
+  const need = needsDecision(cases).sort(byDeadline);
+  if (!need.length) return false;   // tetap tampil sebagai langkah, tetapi tanpa sorotan
+  location.hash = `#/kasus/${need[0].id}`;
+  return until(() => {
+    if ($('#app .evidence')) return true;
+    if (!$('#app .queue-card') && $('#app .state')) return false;   // halaman kasus gagal dimuat
+    return null;
+  }, 6000);
+}
+
 // ---- langkah ----
-// before: navigasi dan menunggu halaman (false = lewati langkah). target: elemen yang disorot;
-// beberapa elemen digabung jadi satu lubang. Tanpa target = kartu besar di tengah layar.
+// before: navigasi dan menunggu halaman (false = tidak ada kasus untuk disorot, null = belum selesai dimuat).
+// target: elemen yang disorot; beberapa elemen digabung jadi satu lubang. Tanpa target = kartu besar di tengah layar.
 const STEPS = [
   {
     title: 'Retur dicek, kamu yang memutuskan.',
     body: `${PRODUCT_NAME} membandingkan bukti pembeli dengan video packing${NBH}mu, lalu menyiapkan saran. Tidak ada yang dikirim ke marketplace sebelum kamu setuju.`,
     mascot: 'left',
-    before: async () => {
-      if (!/^#\/antrean/.test(location.hash)) location.hash = '#/antrean';
-      await until(() => (queueReady() ? true : null), 8000);
-      return true;
-    }
+    before: toQueue
   },
   {
     title: 'Yang perlu kamu putuskan',
     body: 'Retur diurutkan dari batas waktu terdekat. Jawab sebelum waktunya habis, karena retur yang tidak dijawab otomatis disetujui.',
+    before: toQueue,
     target: () => {
       const app = $('#app');
       const card = $('.queue-card--lead', app) || $('.queue-card', app);
@@ -75,18 +99,7 @@ const STEPS = [
     needsCase: true,
     body: 'Lihat temuan dari video packing, lengkap dengan detiknya, dan rugi tiap pilihan dalam rupiah.',
     emptyBody: 'Belum ada retur yang perlu diputuskan, jadi bukti dan saran belum bisa disorot.',
-    before: async () => {
-      let cases = store.cases;
-      try { cases = await api.listCases(); setCases(cases); } catch (e) { /* pakai ringkasan yang ada */ }
-      const need = needsDecision(cases).sort(byDeadline);
-      if (!need.length) return false;   // tetap tampil sebagai langkah, tetapi tanpa sorotan
-      location.hash = `#/kasus/${need[0].id}`;
-      return await until(() => {
-        if ($('#app .evidence')) return true;
-        if ($('#app .state')) return false;   // halaman kasus gagal dimuat
-        return null;
-      }, 6000);
-    },
+    before: toCase,
     target: () => {
       const els = $$('#app .evidence, #app .decision').filter(el => el.isConnected);
       return els.length ? els : null;
@@ -97,6 +110,7 @@ const STEPS = [
     needsCase: true,
     body: 'Kamu bisa membuka setiap langkah untuk melihat apa yang diperiksa dan dikirim.',
     emptyBody: 'Bagian Proses belum tersedia karena belum ada kasus yang bisa diperiksa.',
+    before: toCase,
     target: () => [$('#prosesMount .proses')].filter(Boolean)
   },
   {
@@ -105,6 +119,7 @@ const STEPS = [
     dock: true,
     body: 'Periksa ringkasannya, lalu setujui atau batalkan. Persetujuan berlaku 30 menit.',
     emptyBody: 'Belum ada keputusan yang perlu disetujui, jadi panel persetujuan belum bisa disorot.',
+    before: toCase,
     target: () => until(() => {
       const d = $('#dock');
       if (d && !d.classList.contains('hide')) {
@@ -121,8 +136,7 @@ const STEPS = [
     capability: 'upload',   // lewati kalau fitur upload belum aktif
     body: 'Sambungkan video packing ke nomor pesanan. Kalau nanti ada retur, video ini jadi bukti.',
     before: async () => {
-      location.hash = '#/antrean';
-      await until(() => (queueReady() ? true : null), 8000);
+      location.hash = '#/antrean';   // yang disorot ada di header, jadi tidak perlu menunggu antrean
       return true;
     },
     target: () => [document.querySelector('.nav a[data-nav="u"]')].filter(Boolean)
@@ -135,7 +149,8 @@ const STEPS = [
 ];
 
 // ---- keadaan ----
-let running = false, busy = false;
+let running = false, loading = false;
+let turn = 0;   // nomor langkah yang sedang disiapkan; hasil langkah yang sudah ditinggalkan dibuang
 let overlay = null, maskEl = null, cardEl = null, liveEl = null, scrimEl = null;
 let plan = [], i = 0, currentEls = [];
 let prevFocus = null, onKey = null, onResize = null, onScroll = null, onTouchMove = null, raf = 0;
@@ -278,16 +293,15 @@ function reveal(els) {
 }
 
 function skip() { finish(); }
-// Satu transisi per waktu: tombol/panah yang ditekan saat navigasi berjalan diabaikan.
-async function step(delta) {
-  if (busy) return;
-  busy = true;
-  try {
-    if (delta > 0) { if (i + 1 >= plan.length) return finish(); i++; }
-    else if (i > 0) i--;
-    else return;
-    await show();
-  } finally { busy = false; }
+// Lanjut terkunci selama langkah disiapkan dan tombolnya menunjukkan itu. Kembali dan Lewati selalu bisa.
+function step(delta) {
+  if (delta > 0) {
+    if (loading) return;
+    if (i + 1 >= plan.length) return finish();
+    i++;
+  } else if (i > 0) i--;
+  else return;
+  return show();
 }
 const next = () => step(1);
 const back = () => step(-1);
@@ -321,8 +335,26 @@ async function drawCard(st) {
   $('#obNext', cardEl).addEventListener('click', next);
 }
 
+function setLoading(on) {
+  loading = on;
+  const b = cardEl && $('#obNext', cardEl);
+  if (!b) return;
+  if (on) {
+    b.setAttribute('aria-disabled', 'true');   // bukan disabled: fokus keyboard tidak boleh hilang
+    b.setAttribute('aria-busy', 'true');
+    b.innerHTML = '<span class="spin" aria-hidden="true"></span><span class="lbl">Memuat…</span>';
+  } else {
+    b.removeAttribute('aria-disabled');
+    b.removeAttribute('aria-busy');
+    b.textContent = i === plan.length - 1 ? 'Mulai' : 'Lanjut';
+  }
+}
+
+const SLOW_BODY = 'Halamannya belum selesai dimuat, jadi belum bisa disorot. Kamu tetap bisa lanjut.';
+
 async function showUntargeted(st, body) {
   currentEls = [];
+  loading = false;
   await drawCard({ ...st, body });
   syncChrome(st);
   reposition();
@@ -335,20 +367,31 @@ async function show() {
   if (!running) return;
   if (i >= plan.length) return finish();
   const st = plan[i];
+  const mine = ++turn;
+  const stale = () => !running || mine !== turn;
   await drawCard(st);   // kartu langsung tampil; lubang menyusul begitu target siap
+  if (st.before || st.target) {
+    currentEls = [];
+    drawHoles([]);   // sorotan langkah sebelumnya tidak boleh tertinggal di kartu yang baru
+    setLoading(true);
+    const nxt = $('#obNext', cardEl);
+    if (nxt) nxt.focus();
+  }
   if (st.before) {
     const ok = await st.before();
-    if (!running) return;
+    if (stale()) return;
     if (ok === false) return showUntargeted(st, st.emptyBody || st.body);
+    if (ok === null) return showUntargeted(st, SLOW_BODY);
   }
   syncChrome(st);
   let els = [];
   if (st.target) {
     const res = await st.target();
-    if (!running) return;
+    if (stale()) return;
     els = (Array.isArray(res) ? res : res ? [res] : []).filter(el => el && el.isConnected);
     if (!els.length) return showUntargeted(st, st.emptyBody || st.body);
   }
+  setLoading(false);
   currentEls = els;
   reveal(els);
   reposition();
@@ -360,6 +403,8 @@ async function show() {
 function teardown() {
   if (!running) return;
   running = false;
+  loading = false;
+  turn++;
   document.removeEventListener('keydown', onKey);
   removeEventListener('resize', onResize);
   removeEventListener('scroll', onScroll);
@@ -435,8 +480,7 @@ export async function startOnboarding({ reset = false } = {}) {
   addEventListener('resize', onResize);
   addEventListener('scroll', onScroll, { passive: true });
 
-  busy = true;
-  try { await show(); } finally { busy = false; }
+  await show();
 }
 
 export function autoStartIfNeeded() {

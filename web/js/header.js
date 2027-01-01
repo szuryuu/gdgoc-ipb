@@ -9,9 +9,9 @@ export function mountHeader() {
   $('#hdr').innerHTML = `<div class="in">
     ${brand()}
     <nav class="nav" aria-label="Menu utama">
-      <a href="#/antrean" data-nav="q"><span class="long">Antrean retur</span><span class="short">Antrean</span> <span class="cnt" id="navCnt" hidden></span></a>
-      <a href="#/unggah" data-nav="u"><span class="long">Unggah packing</span><span class="short">Unggah</span><span class="soon" id="navUplSoon" hidden>Segera</span></a>
-      <a href="#/riwayat" data-nav="h">Riwayat<span class="soon" id="navHistSoon" hidden>Segera</span></a>
+      <a href="#/antrean" data-nav="q"><span class="nav-ic">${I('inbox')}</span><span class="long">Antrean retur</span><span class="short">Antrean</span> <span class="cnt" id="navCnt" hidden></span></a>
+      <a href="#/unggah" data-nav="u"><span class="nav-ic">${I('upload')}</span><span class="long">Unggah packing</span><span class="short">Unggah</span><span class="soon" id="navUplSoon" hidden>Segera</span></a>
+      <a href="#/riwayat" data-nav="h"><span class="nav-ic">${I('history')}</span>Riwayat<span class="soon" id="navHistSoon" hidden>Segera</span></a>
     </nav>
     <div class="right">
       <a class="tg" id="hTg" hidden></a>
@@ -118,6 +118,9 @@ export function updateHeader(path = '') {
   const key = path.startsWith('/kasus') || path === '/antrean' ? 'q' : path === '/unggah' ? 'u' : path === '/riwayat' ? 'h' : '';
   const cur = key && document.querySelector(`.nav a[data-nav="${key}"]`);
   if (cur) cur.setAttribute('aria-current', 'page');
+
+  // Di HP, halaman kasus memakai bagian bawah layar untuk persetujuan, jadi navigasi bawah disembunyikan.
+  document.body.classList.toggle('no-tabs', path.startsWith('/kasus'));
 
   const cases = store.cases;
   const n = needsAttention(cases).length;
