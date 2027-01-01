@@ -124,12 +124,13 @@ const STEPS = [
       const d = $('#dock');
       if (d && !d.classList.contains('hide')) {
         const box = $('#dockBox');
-        if (box && box.querySelector('.btn')) return box;
-        return null;   // panel tampil tapi tombol belum siap (masih menyiapkan)
+        return box && box.querySelector('.btn') ? [box] : null;   // null = tombol belum siap
       }
-      if (!$('#app .evidence')) return false;   // bukan halaman kasus: panel tidak akan muncul
-      return null;
-    })
+      return false;   // kasus ini tidak membuka panel sendiri (mis. bukti lemah): jangan ditunggu
+    }),
+    // Panelnya baru muncul setelah penjual memilih, jadi yang disorot daftar pilihannya.
+    fallback: () => [$('#app .decision')].filter(Boolean),
+    fallbackBody: 'Pilih salah satu jawaban dulu. Ringkasannya muncul di bawah layar, dan baru terkirim setelah kamu setujui.'
   },
   {
     title: 'Rekam video packing',
@@ -204,6 +205,8 @@ function syncChrome(st) {
   document.documentElement.classList.toggle('ob-dock', !!st.dock);
 }
 
+const pinned = els => els.length > 0 && els.every(el => !!el.closest('#dock, #hdr'));
+
 function placeCard(rects) {
   const cw = cardEl.offsetWidth, ch = cardEl.offsetHeight;
   const vw = innerWidth, vh = innerHeight;
@@ -211,6 +214,11 @@ function placeCard(rects) {
   const cy = y => clamp(y, MARGIN, Math.max(MARGIN, vh - ch - MARGIN));
   const sheet = MOBILE();
 
+  if (!rects.length && sheet && !cardEl.classList.contains('ob-big')) {   // langkah tanpa sorotan di HP: tetap di bawah
+    cardEl.classList.toggle('ob-sheet', true);
+    Object.assign(cardEl.style, { left: '12px', right: '12px', top: 'auto', bottom: '12px' });
+    return;
+  }
   if (!rects.length) {   // kartu besar di tengah (pembuka/penutup)
     cardEl.classList.toggle('ob-sheet', false);
     setPos(cx((vw - cw) / 2), cy((vh - ch) / 2));
@@ -221,11 +229,10 @@ function placeCard(rects) {
     cardEl.classList.toggle('ob-sheet', true);
     cardEl.style.left = '12px';
     cardEl.style.right = '12px';
-    const sheetTop = vh - ch - 12;
-    if (h.bottom > sheetTop - GAP && h.height < sheetTop - MARGIN) {
-      // Lubang kecil yang ketutup lembar bawah: kartu di atas lubang supaya sorotan tetap terlihat.
-      cardEl.style.bottom = 'auto';
-      cardEl.style.top = cy(h.top - ch - GAP) + 'px';
+    if (pinned(currentEls)) {
+      // Panel dan navigasi menempel di tepi layar, tidak bisa digulir: kartu naik ke atasnya.
+      cardEl.style.bottom = h.top > vh / 2 || h.bottom > vh - ch ? 'auto' : '12px';
+      cardEl.style.top = cardEl.style.bottom === 'auto' ? cy(h.top - ch - GAP) + 'px' : 'auto';
     } else {
       cardEl.style.top = 'auto';
       cardEl.style.bottom = '12px';
@@ -255,6 +262,7 @@ function reposition() {
   const els = currentEls.filter(el => el.isConnected);
   const rects = els.map(el => el.getBoundingClientRect());
   drawHoles(rects);
+  if (loading) return;   // kartu diam di tempat selama langkah disiapkan
   placeCard(rects);
 }
 
@@ -276,18 +284,22 @@ function unlockScroll() {
 // animasi gulir untuk yang memilih prefers-reduced-motion.
 function reveal(els) {
   if (!els.length) return;
-  if (els.every(el => getComputedStyle(el).position === 'fixed')) return;   // panel menempel (mis. persetujuan)
+  if (pinned(els)) return;   // panel menempel (mis. persetujuan)
   const rects = els.map(el => el.getBoundingClientRect());
   const top = Math.min(...rects.map(r => r.top));
   const bottom = Math.max(...rects.map(r => r.bottom));
   const off = headerOffset() + 12;
   const scrollTo = y => window.scrollTo(0, Math.max(0, y));
-  if (top >= off && bottom <= innerHeight - 12) return;   // sudah terlihat semua
+  if (!MOBILE() && top >= off && bottom <= innerHeight - 12) return;   // sudah terlihat semua
 
-  if (MOBILE() && bottom - top <= innerHeight - off - 12) {
-    // Sejajarkan dasar lubang di atas lembar bawah supaya sorotan tidak ketutup kartu.
-    const sheetTop = innerHeight - cardEl.offsetHeight - 12;
-    if (bottom > sheetTop - GAP) { scrollTo(bottom + window.scrollY - sheetTop + GAP); return; }
+  if (MOBILE()) {
+    // Kalau muat di antara header dan lembar bawah, tidak perlu menggulir sampai ke puncak.
+    const sheetTop = innerHeight - cardEl.offsetHeight - 12 - GAP;
+    if (bottom - top <= sheetTop - off) {
+      if (top >= off && bottom <= sheetTop) return;
+      scrollTo(bottom + window.scrollY - sheetTop);
+      return;
+    }
   }
   scrollTo(top + window.scrollY - off);   // sejajarkan puncak lubang di bawah header
 }
@@ -389,6 +401,10 @@ async function show() {
     const res = await st.target();
     if (stale()) return;
     els = (Array.isArray(res) ? res : res ? [res] : []).filter(el => el && el.isConnected);
+    if (!els.length && st.fallback) {
+      els = st.fallback();
+      if (els.length) $('#obBody', cardEl).textContent = st.fallbackBody;
+    }
     if (!els.length) return showUntargeted(st, st.emptyBody || st.body);
   }
   setLoading(false);
