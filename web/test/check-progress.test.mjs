@@ -114,3 +114,13 @@ test('progress stripe animation has an explicit reduced-motion override', () => 
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)/);
   assert.match(css, /\.check-progress__seg--running\{animation:none;background-image:none\}/);
 });
+
+test('persiapan video tidak kosong saat video sudah sedang dilihat', () => {
+  const c = { status: 'checking', check_step: 'received', evidence: { buyer: { label: 'Video unboxing pembeli' }, seller: { label: 'Video packing kamu' } } };
+  const row = (stage, step, tool, status) => ({ round: 1, stage, step, tool, status, label: tool });
+  const data = row(1, 1, 'returns.get_detail', 'done');
+  const of = steps => progressSegments(c, steps).segments.map(s => `${s.id}:${s.status}`);
+  assert.deepEqual(of([data, row(2, 1, 'evidence.open_packing_video', 'running'), row(2, 2, 'evidence.open_buyer_evidence', 'running')]),
+    ['data:done', 'prepare:done', 'packing:running', 'buyer-1:running', 'compare:pending']);
+  assert.equal(of([{ ...data, status: 'running' }])[1], 'prepare:pending');
+});

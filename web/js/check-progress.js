@@ -135,6 +135,9 @@ export function progressSegments(c, steps = [], memory = null) {
   if (activeIndex < 0 && state === 'failed') activeIndex = segments.findIndex(s => s.status === 'failed');
   if (activeIndex < 0 && state !== 'idle') activeIndex = segments.findIndex(s => s.status === 'pending');
   if (activeIndex < 0) activeIndex = 0;
+  // Video sudah sedang dilihat berarti persiapannya lewat; server tidak selalu sempat melaporkan langkah itu.
+  const prepare = segments.findIndex(s => s.kind === 'prepare');
+  if (['running', 'waiting'].includes(state) && prepare >= 0 && activeIndex > prepare && segments[prepare].status === 'pending') segments[prepare].status = 'done';
   if (memory) activeIndex = applyMemory(memory, c, state, segments, activeIndex);
 
   const activeSegment = segments[activeIndex] || segments[0];
