@@ -124,6 +124,12 @@ func TestCompleteChecklistKeepsFreeFindingAsNeutral(t *testing.T) {
 	if len(o.Findings) != 2 || o.Findings[0].Text != seen.Text || o.Findings[0].Side != "neutral" {
 		t.Fatalf("temuan = %#v", o.Findings)
 	}
+	d.detail.Reason = "WRONG_ITEM" // the checklist has no answer about which item came out
+	o.Findings[0] = seen
+	mapVideoChecklistFindings(d, &o)
+	if len(o.Findings) != 2 || o.Findings[0].Side != "buyer" {
+		t.Fatalf("temuan barang beda = %#v", o.Findings)
+	}
 }
 
 func TestUnboxingToolPathMapsToSellerFinding(t *testing.T) {

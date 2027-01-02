@@ -355,7 +355,7 @@ func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
 	if d.packingObserved() && checklistPresent(obs, packingChecklistIDs) {
 		f := mapPackingChecklist(obs)
 		if checklistComplete(obs, packingChecklistIDs) {
-			keepVideoFindings(obs, "video packing", f)
+			keepVideoFindings(d, obs, "video packing", f)
 		}
 		obs.Findings = append(obs.Findings, f)
 	}
@@ -366,22 +366,27 @@ func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
 		}
 		f := mapUnboxingChecklist(obs, video.label, ids)
 		if checklistComplete(obs, ids) {
-			keepVideoFindings(obs, video.label, f)
+			keepVideoFindings(d, obs, video.label, f)
 		}
 		obs.Findings = append(obs.Findings, f)
 	}
 }
 
-// keepVideoFindings keeps what the model saw in a video as neutral context. The checklist alone decides
+// keepVideoFindings keeps what the model saw in a video, normally as neutral context. The checklist decides
 // which side a video supports, but details such as a different item color must still reach the seller.
-func keepVideoFindings(obs *rules.Observation, label string, mapped rules.Finding) {
+func keepVideoFindings(d *caseData, obs *rules.Observation, label string, mapped rules.Finding) {
 	kept := obs.Findings[:0]
 	for _, finding := range obs.Findings {
 		if strings.Contains(strings.ToLower(finding.Source), strings.ToLower(label)) {
 			if finding.Text == mapped.Text {
 				continue // the mapping can run twice
 			}
-			finding.Side = "neutral"
+			// The checklist settles damage. What is missing or different is only in these sentences, so there a
+			// buyer-side observation keeps its side; it can weaken a dispute but never support the seller.
+			reason := d.detail.Reason
+			if finding.Side != "buyer" || (reason != "MISSING_ITEM" && reason != "WRONG_ITEM") {
+				finding.Side = "neutral"
+			}
 		}
 		kept = append(kept, finding)
 	}

@@ -283,4 +283,10 @@ func TestR2KeepsConfidenceWithBuyerVideo(t *testing.T) {
 	o.Video = &VideoObservation{Barang: []VideoItem{{Nama: "Barang", Terlihat: "ya", Kondisi: "baik"}}}
 	d := Evaluate(o, Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true, BuyerVideoAvailable: true})
 	assertDecision(t, "R2 dengan video pembeli", d, "dispute", "high")
+	o.ClaimStatus = "supported" // the buyer video also backs the claim
+	d = Evaluate(o, Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true, BuyerVideoAvailable: true})
+	assertDecision(t, "R2 kedua bukti kuat", d, "dispute", "medium")
+	if d.Facts[0].Value != "Kuat" {
+		t.Errorf("bukti pembeli %q, mau Kuat", d.Facts[0].Value)
+	}
 }

@@ -72,7 +72,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	}
 
 	r := a.newRunner(ctx, shopID, caseID, int(run.Attempt)+1)
-	forceRecheck := run.CheckStep == "recheck"
+	r.recheck = run.CheckStep == "recheck"
 	mp := marketplaceShop{marketplaceShopID: shop.MarketplaceShopID.String}
 	a.setRunState(ctx, q, shopID, caseID, "running", "received", nil, "")
 
@@ -118,7 +118,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	hash := contentHash(d, a.ModelName+"|"+a.VideoModel)
 
 	// Cache berdasarkan isi kasus (bukan toko): kasus identik memakai hasil yang sama tanpa panggilan model.
-	if !forceRecheck {
+	if !r.recheck {
 		if cached, err := q.GetAnalysisCache(ctx, hash); err == nil {
 			a.log().Info("cache dipakai", "case", caseID, "model", a.ModelName)
 			cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c, d)
@@ -287,6 +287,10 @@ func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, c
 		}
 		next = now.Add(delay)
 	}
+	delayedStep := "matching"
+	if r.recheck {
+		delayedStep = "recheck"
+	}
 	message := "Menunggu kuota pemeriksa"
 	if !daily {
 		message = busyRetryMessage(next)
@@ -302,7 +306,7 @@ func (a *Analyzer) delayCase(ctx context.Context, r *runner, q *store.Queries, c
 	}
 	a.warnIf("simpan pesan tunda pemeriksaan", r.caseID, q.SetCaseCheckError(ctx, store.SetCaseCheckErrorParams{ShopID: r.shopID, ID: r.caseID, CheckError: pgtext(message)}))
 	a.warnIf("simpan status tunda pemeriksaan", r.caseID, q.SetRunCheckState(ctx, store.SetRunCheckStateParams{ShopID: r.shopID, CaseID: r.caseID,
-		CheckState: state, CheckStep: "matching", NextAt: timePtr(next), Error: pgtext(message)}))
+		CheckState: state, CheckStep: delayedStep, NextAt: timePtr(next), Error: pgtext(message)}))
 	a.log().Warn("pemeriksaan tertunda", "case", r.caseID, "pesan", message, "jadwal_ulang", next)
 }
 

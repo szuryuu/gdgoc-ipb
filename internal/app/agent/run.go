@@ -164,6 +164,7 @@ type runner struct {
 	shopID  string
 	caseID  string
 	attempt int
+	recheck bool        // asked by the seller: a stored result must not be reused, also after a delay
 	steps   map[int]int // stage -> pencacah step lokal (ulang tiap run)
 }
 
