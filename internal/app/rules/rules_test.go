@@ -262,3 +262,25 @@ func TestNoVideoComparison(t *testing.T) {
 		t.Errorf("perbandingan tanpa video salah: %+v", d.Comparison)
 	}
 }
+
+// R16: packing kuat tanpa bukti kuat pembeli -> banding, sedang.
+func TestR16DamagedSellerStrong(t *testing.T) {
+	d := Evaluate(obs(0.9, finding("seller", "high")), Case{ReasonCode: "ITEM_DAMAGED", ItemPrice: 1000, Qty: 1, VideoAvailable: true})
+	assertDecision(t, "R16", d, "dispute", "medium")
+}
+
+// R17: barang beda dari pesanan -> banding hanya dengan video packing.
+func TestR17WrongItem(t *testing.T) {
+	c := Case{ReasonCode: "WRONG_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true}
+	assertDecision(t, "R17", Evaluate(obs(0.9, finding("seller", "high")), c), "dispute", "medium")
+	c.VideoAvailable = false
+	assertDecision(t, "R17 tanpa video", Evaluate(obs(0.9, finding("neutral", "low")), c), "partial", "low")
+}
+
+// R2 sebelum R14: adanya video pembeli tidak menurunkan keyakinan bukti packing.
+func TestR2KeepsConfidenceWithBuyerVideo(t *testing.T) {
+	o := obs(0.9, finding("seller", "high"))
+	o.Video = &VideoObservation{Barang: []VideoItem{{Nama: "Barang", Terlihat: "ya", Kondisi: "baik"}}}
+	d := Evaluate(o, Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true, BuyerVideoAvailable: true})
+	assertDecision(t, "R2 dengan video pembeli", d, "dispute", "high")
+}

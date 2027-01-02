@@ -134,7 +134,7 @@ func TestUnboxingChecklistFeedsBuyerVideoRules(t *testing.T) {
 	}
 }
 
-func TestUnboxingUnsealedStartMapsToBuyerFinding(t *testing.T) {
+func TestUnboxingUnsealedStartStaysNeutral(t *testing.T) {
 	checks := unboxingChecklist(rules.VideoAnswerYes)
 	checks[0].Jawaban = rules.VideoAnswerNo
 	d := &caseData{
@@ -144,8 +144,55 @@ func TestUnboxingUnsealedStartMapsToBuyerFinding(t *testing.T) {
 	}
 	o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
 	mapVideoChecklistFindings(d, &o)
-	if len(o.Findings) != 1 || o.Findings[0].Side != "buyer" {
-		t.Fatalf("temuan unboxing buyer = %#v", o.Findings)
+	if len(o.Findings) != 1 || o.Findings[0].Side != "neutral" {
+		t.Fatalf("temuan kardus terbuka = %#v", o.Findings)
+	}
+}
+
+func TestSealedUnboxingWithDamageAndNoToolSupportsBuyer(t *testing.T) {
+	for _, untouched := range []int{1, 2} { // no tool at all, or a tool that never touched the contents
+		checks := unboxingChecklist(rules.VideoAnswerYes)
+		checks[untouched].Jawaban = rules.VideoAnswerNo
+		checks[4].Jawaban = rules.VideoAnswerNo
+		d := &caseData{
+			buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
+			observedEvidence: map[string]bool{"unboxing.mp4": true},
+			evidenceLabels:   map[string]string{"unboxing.mp4": "video unboxing pembeli"},
+		}
+		o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
+		mapVideoChecklistFindings(d, &o)
+		if len(o.Findings) != 1 || o.Findings[0].Side != "buyer" || o.Findings[0].Clarity != "high" {
+			t.Fatalf("jawaban %d: %#v", untouched, o.Findings)
+		}
+	}
+}
+
+// Packing and unboxing videos together must still lead to a suggestion.
+func TestBothVideosLeadToSuggestion(t *testing.T) {
+	d := &caseData{
+		packingVideo:     "packing.mp4",
+		buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
+		observedEvidence: map[string]bool{"packing.mp4": true, "unboxing.mp4": true},
+		evidenceLabels:   map[string]string{"packing.mp4": "video packing", "unboxing.mp4": "video unboxing pembeli"},
+	}
+	decide := func(reason string, damage, tool string) rules.Decision {
+		checks := append(packingChecklist(rules.VideoAnswerYes), unboxingChecklist(tool)...)
+		checks[4].Jawaban, checks[7].Jawaban = rules.VideoAnswerYes, damage
+		o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
+		mapVideoChecklistFindings(d, &o)
+		return rules.Evaluate(o, rules.Case{ReasonCode: reason, ItemPrice: 1000, Qty: 1, VideoAvailable: true, BuyerVideoAvailable: true})
+	}
+	yes, no := rules.VideoAnswerYes, rules.VideoAnswerNo
+	for name, tc := range map[string]struct{ reason, damage, tool, option, confidence string }{
+		"barang kurang":        {"MISSING_ITEM", no, no, "dispute", "high"},
+		"barang beda":          {"WRONG_ITEM", no, no, "dispute", "medium"},
+		"rusak di jalan":       {"ITEM_DAMAGED", yes, no, "accept", "high"},
+		"rusak kena gunting":   {"ITEM_DAMAGED", yes, yes, "dispute", "medium"},
+		"rusak tidak terlihat": {"ITEM_DAMAGED", no, no, "dispute", "medium"},
+	} {
+		if got := decide(tc.reason, tc.damage, tc.tool); got.Option != tc.option || got.Confidence != tc.confidence {
+			t.Errorf("%s: %s/%s, mau %s/%s", name, got.Option, got.Confidence, tc.option, tc.confidence)
+		}
 	}
 }
 

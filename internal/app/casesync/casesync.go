@@ -134,6 +134,7 @@ var reasonLabels = map[string]string{
 	"MISSING_ITEM":    "Barang tidak lengkap",
 	"DIFFERENT_COLOR": "Warna tidak sesuai",
 	"WRONG_SIZE":      "Salah ukuran",
+	"WRONG_ITEM":      "Barang beda dari pesanan",
 }
 
 // Sync mengambil semua retur dan menyimpannya (selalu, tanpa batas frekuensi). Retur baru mendapat nomor
