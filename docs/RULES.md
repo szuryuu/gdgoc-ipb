@@ -23,7 +23,7 @@ Before the table: empty findings → the check **fails** (`check_failed`), there
 | # | Condition | Suggestion | Suggestion confidence |
 | - | ------- | ----- | --------------- |
 | R1 | `reason = ITEM_DAMAGED` and `buyer ≥ high` | **Accept** — damage likely occurred in transit / is a manufacturing defect | `high` when `seller ≥ high`, otherwise `low` |
-| R2 | `reason = MISSING_ITEM` and `seller ≥ high` (packing video shows the complete item) | **Dispute** with an evidence package; checked before R14, so a buyer video never weakens it | `high` |
+| R2 | `reason = MISSING_ITEM` and `seller ≥ high` (packing video shows the complete item) | **Dispute** with an evidence package; checked before R14, so an undamaged item in the buyer video never weakens it | `high`; `medium` when the buyer evidence is also strong |
 | R3 | `reason = WRONG_SIZE` and `seller ≥ high` (size matches the order) | **Accept** | `high` |
 | R4 | `reason = WRONG_SIZE` | **Accept** — wrong size is the buyer's choice, not a defect | `low` |
 | R5 | `reason = NONRECEIPT` and `seller ≥ high` (courier handover evidence) | **Dispute** with tracking evidence | `high` |

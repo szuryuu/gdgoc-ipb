@@ -60,3 +60,12 @@ test('langkah keputusan menyebut nominal untuk tawaran dan tawaran balik', () =>
   assert.equal(merged.find(s => s.stage === 4).label, 'Menunggu persetujuanmu: Terima tawaran balik Rp25.600');
 });
 
+
+test('sisa antrean percobaan yang tertunda hilang setelah pilihan dihitung', () => {
+  const steps = [step({}), step({ stage: 2, step: 1 }), step({ stage: 2, step: 2, status: 'queued', kind: 'wait' })];
+  const second = list => groupTrace(list)[0].stages.find(s => s.no === 2);
+  assert.equal(second(steps).status, 'running');
+  const done = second([...steps, step({ stage: 3, step: 1, kind: 'analyze' })]);
+  assert.equal(done.status, 'done');
+  assert.equal(done.steps.length, 1);
+});

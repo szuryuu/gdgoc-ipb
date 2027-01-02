@@ -85,10 +85,13 @@ export function groupTrace(steps) {
   return rounds.map(round => {
     const nos = round === 1 ? [1, 2, 3, 4, 5, 6] : [4, 5, 6];
     const lowAnalysis = steps.some(s => (s.round || 1) === round && (s.stage === 2 || s.stage === 3) && s.confidence === 'low');
+    // Langkah antre dari percobaan yang tertunda tidak berlaku lagi begitu pilihan sudah dihitung.
+    const counted = [...latest.values()].some(s => (s.round || 1) === round && s.stage === 3 && s.status === 'done');
+    const leftover = s => counted && s.stage < 3 && s.status === 'queued';
     const stages = nos.map(no => {
-      const all = steps.filter(s => (s.round || 1) === round && s.stage === no && !(s.status === 'queued' && latest.get(key(s)) !== s))
+      const all = steps.filter(s => (s.round || 1) === round && s.stage === no && !(s.status === 'queued' && latest.get(key(s)) !== s) && !leftover(s))
         .sort((a, b) => a.step - b.step || (a.attempt || 1) - (b.attempt || 1));
-      const cur = [...latest.values()].filter(s => (s.round || 1) === round && s.stage === no).sort((a, b) => a.step - b.step);
+      const cur = [...latest.values()].filter(s => (s.round || 1) === round && s.stage === no && !leftover(s)).sort((a, b) => a.step - b.step);
       const status = stageStatus(cur);
       const gate = (cur.find(s => s.gate) || {}).gate;
       const fail = cur.find(s => s.status_text && ['failed', 'expired', 'changed', 'cancelled'].includes(s.status));

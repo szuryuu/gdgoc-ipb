@@ -9,7 +9,7 @@ import (
 )
 
 // Versi aturan ikut dalam hash cache: perubahan tabel berarti analisis lama tidak dipakai lagi.
-const Version = "rules-v4"
+const Version = "rules-v5"
 
 const (
 	PartialRate = 0.30
@@ -271,6 +271,11 @@ func Evaluate(o Observation, c Case) Decision {
 		return Decision{Failed: true}
 	}
 	buyer, seller := strength(o.Findings, "buyer"), strength(o.Findings, "seller")
+	// Whether an item is missing or different is not part of the video checklist, so the model's verdict on
+	// the buyer's own claim counts as buyer evidence here.
+	if (c.ReasonCode == "MISSING_ITEM" || c.ReasonCode == "WRONG_ITEM") && c.BuyerVideoAvailable && o.ClaimStatus == "supported" {
+		buyer = "high"
+	}
 	strongBuyer, strongSeller := buyer == "high", seller == "high"
 
 	partial := func() int64 {
@@ -297,6 +302,9 @@ func Evaluate(o Observation, c Case) Decision {
 	switch {
 	case c.ReasonCode == "MISSING_ITEM" && strongSeller && c.VideoAvailable: // R2: video packing wajib; sebelum R14 supaya video pembeli tidak melemahkannya
 		option, confidence = optDispute, "high"
+		if strongBuyer { // both sides have strong evidence: still worth a dispute, but not a sure one
+			confidence = "medium"
+		}
 	case c.ReasonCode == "MISSING_ITEM" && c.BuyerVideoAvailable && videoShows("baik"): // R14
 		option, confidence = optDispute, "low"
 	case c.ReasonCode == "ITEM_DAMAGED" && c.BuyerVideoAvailable && !c.VideoAvailable && videoShows("rusak"): // R15

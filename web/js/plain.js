@@ -20,7 +20,7 @@ function proofText(files) {
 const BY_METHOD = {
   'returns.confirm': (a, ap) => `Terima retur. Dana ${rp(ap.amount)} dikembalikan ke pembeli.`,
   'returns.offer': (a, ap) => `Tawarkan refund sebagian ${rp(a.amount ?? ap.amount)} ke pembeli.`,
-  'returns.dispute': a => (a.reason ? `Ajukan banding: ${a.reason}.` : 'Ajukan banding.'),
+  'returns.dispute': a => (a.reason ? `Ajukan banding: ${String(a.reason).replace(/[.\s]+$/, '')}.` : 'Ajukan banding.'),
   'returns.upload_proof': a => `Lampirkan bukti: ${proofText(a.files)}.`,
   'returns.accept_offer': (a, ap) => `Terima tawaran balik pembeli ${rp(ap.amount)}.`
 };

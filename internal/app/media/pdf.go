@@ -58,146 +58,181 @@ func BuildDisputePack(in DisputePack) ([]byte, error) {
 		return nil, fmt.Errorf("font PDF: %w", err)
 	}
 
-	const marginX = 48.0
-	width := gopdf.PageSizeA4.W - 2*marginX
-	maxY := gopdf.PageSizeA4.H - 56
 	const (
-		leadText = 16.0
-		leadLine = 13.0
+		marginX = 48.0
+		marginY = 48.0
+		thumbW  = 168.0
+		thumbH  = 126.0
+		gap     = 16.0
 	)
+	pageW, pageH := gopdf.PageSizeA4.W, gopdf.PageSizeA4.H
+	width := pageW - 2*marginX
+	y := marginY
+	newPage := func() {
+		pdf.AddPageWithOption(gopdf.PageOption{PageSize: gopdf.PageSizeA4})
+		y = marginY
+	}
 	ensure := func(need float64) {
-		if pdf.GetY()+need > maxY {
-			pdf.AddPageWithOption(gopdf.PageOption{PageSize: gopdf.PageSizeA4})
-			pdf.SetX(marginX)
-			pdf.SetY(48)
+		if y+need > pageH-marginY {
+			newPage()
 		}
 	}
-	setFont := func(size float64) {
-		_ = pdf.SetFont("jakarta", "", size)
-		pdf.SetTextColor(0x1c, 0x1b, 0x18)
+	// Every element gets an explicit position: gopdf resets x after a line break and draws
+	// images at the page origin unless told otherwise.
+	split := func(text string, size, w float64) ([]string, error) {
+		if err := pdf.SetFont("jakarta", "", size); err != nil {
+			return nil, err
+		}
+		text = strings.Join(strings.Fields(sanitizeASCII(text)), " ")
+		if text == "" {
+			return nil, nil
+		}
+		return pdf.SplitTextWithWordWrap(text, w)
 	}
-	// paragraph: teks yang membungkus baris; kembali ke kolom kiri setelahnya.
-	paragraph := func(text string, size, lead, after float64) error {
-		setFont(size)
-		lines, err := pdf.SplitTextWithWordWrap(sanitizeASCII(text), width)
+	lineAt := func(text string, x, top, size, lead, w float64, muted bool) error {
+		if err := pdf.SetFont("jakarta", "", size); err != nil {
+			return err
+		}
+		if muted {
+			pdf.SetTextColor(0x6b, 0x67, 0x5e)
+		} else {
+			pdf.SetTextColor(0x1c, 0x1b, 0x18)
+		}
+		pdf.SetXY(x, top)
+		return pdf.CellWithOption(&gopdf.Rect{W: w, H: lead}, text, gopdf.CellOption{Align: gopdf.Left | gopdf.Middle})
+	}
+	paragraph := func(text string, size, lead float64, muted bool) error {
+		lines, err := split(text, size, width)
 		if err != nil {
 			return err
 		}
 		for _, line := range lines {
 			ensure(lead)
-			if err := pdf.CellWithOption(&gopdf.Rect{W: width, H: lead}, line, gopdf.CellOption{Align: gopdf.Left | gopdf.Middle}); err != nil {
+			if err := lineAt(line, marginX, y, size, lead, width, muted); err != nil {
 				return err
 			}
-			pdf.Br(lead)
+			y += lead
 		}
-		pdf.Br(after)
 		return nil
 	}
-	section := func(title string) error {
-		setFont(12)
-		pdf.SetTextColor(0x6b, 0x67, 0x5e)
-		ensure(leadLine + 8)
-		if err := pdf.CellWithOption(&gopdf.Rect{W: width, H: leadLine}, title, gopdf.CellOption{Align: gopdf.Left | gopdf.Middle}); err != nil {
+	rule := func() {
+		pdf.SetStrokeColor(0xe3, 0xdf, 0xd6)
+		pdf.SetLineWidth(0.75)
+		pdf.Line(marginX, y, marginX+width, y)
+	}
+	section := func(title string, need float64) error {
+		y += 18
+		ensure(24 + need)
+		if err := lineAt(title, marginX, y, 13, 18, width, false); err != nil {
 			return err
 		}
-		pdf.Br(leadLine + 4)
-		setFont(11)
+		y += 24
 		return nil
 	}
 
-	pdf.AddPageWithOption(gopdf.PageOption{PageSize: gopdf.PageSizeA4})
-	pdf.SetX(marginX)
-	pdf.SetY(48)
-
-	// Kepala dokumen.
-	setFont(20)
-	if err := pdf.CellWithOption(&gopdf.Rect{W: width, H: 24}, "Paket Bukti Banding", gopdf.CellOption{Align: gopdf.Left | gopdf.Middle}); err != nil {
+	newPage()
+	if err := lineAt("Paket Bukti Banding", marginX, y, 22, 28, width, false); err != nil {
 		return nil, err
 	}
-	pdf.Br(28)
-	setFont(10)
-	pdf.SetTextColor(0x6b, 0x67, 0x5e)
-	for _, line := range []string{
-		"Kasus " + sanitizeASCII(in.CaseID) + " - " + sanitizeASCII(in.ItemName),
-		"Nomor pesanan " + sanitizeASCII(in.OrderSN),
-		"Klaim pembeli: " + sanitizeASCII(in.Claim),
-		"Disusun pada " + formatID(in.CreatedAt),
+	y += 38
+	const labelW = 104.0
+	for _, row := range [][2]string{
+		{"Kasus", in.CaseID},
+		{"Barang", in.ItemName},
+		{"Nomor pesanan", in.OrderSN},
+		{"Klaim pembeli", strings.TrimPrefix(in.Claim, "Pembeli bilang ")},
+		{"Disusun", formatID(in.CreatedAt)},
 	} {
-		ensure(leadLine)
-		if err := pdf.CellWithOption(&gopdf.Rect{W: width, H: leadLine}, line, gopdf.CellOption{Align: gopdf.Left | gopdf.Middle}); err != nil {
+		lines, err := split(row[1], 10, width-labelW)
+		if err != nil {
 			return nil, err
 		}
-		pdf.Br(leadLine + 2)
+		for i, line := range lines {
+			ensure(15)
+			if i == 0 {
+				if err := lineAt(row[0], marginX, y, 10, 15, labelW, true); err != nil {
+					return nil, err
+				}
+			}
+			if err := lineAt(line, marginX+labelW, y, 10, 15, width-labelW, false); err != nil {
+				return nil, err
+			}
+			y += 15
+		}
+		y += 3
 	}
-	pdf.Br(6)
 
-	// Daftar temuan yang dikonfirmasi.
-	if err := section("Temuan yang dikonfirmasi seller"); err != nil {
+	// One row per confirmed moment: frame on the left, sentence on the right.
+	if err := section("Temuan yang diperiksa penjual", thumbH); err != nil {
 		return nil, err
 	}
 	for i, f := range findings {
-		head := fmt.Sprintf("%d. %s", i+1, f.Text)
-		src := f.Src
-		if f.At != "" {
-			src += " - detik " + f.At
-		}
-		if f.Source == "seller" {
-			src += " (video packing kamu)"
-		} else {
-			src += " (video unboxing pembeli)"
-		}
-		if err := paragraph(head, 11, leadText, 0); err != nil {
-			return nil, err
-		}
-		setFont(9)
-		pdf.SetTextColor(0x6b, 0x67, 0x5e)
-		ensure(leadLine)
-		if err := pdf.CellWithOption(&gopdf.Rect{W: width, H: leadLine}, "Sumber: "+sanitizeASCII(src), gopdf.CellOption{Align: gopdf.Left | gopdf.Middle}); err != nil {
-			return nil, err
-		}
-		pdf.Br(leadLine + 2)
-		pdf.SetTextColor(0x1c, 0x1b, 0x18)
+		var holder gopdf.ImageHolder
+		var imgW, imgH float64
 		if len(f.Image) > 0 {
-			jpg, err := reencodeJPEG(f.Image, 480)
-			if err == nil {
-				w, h := imageSize(jpg)
-				maxW, maxH := 300.0, 200.0
-				scale := 1.0
-				if w > maxW || h > maxH {
-					scale = min(maxW/w, maxH/h)
-				}
-				ensure(h*scale + 10)
-				holder, err := gopdf.ImageHolderByBytes(jpg)
-				if err == nil {
-					if err := pdf.ImageByHolderWithOptions(holder, gopdf.ImageOptions{Rect: &gopdf.Rect{W: w * scale, H: h * scale}}); err != nil {
+			if jpg, err := reencodeJPEG(f.Image, 640); err == nil {
+				if w, h := imageSize(jpg); w > 0 && h > 0 {
+					if holder, err = gopdf.ImageHolderByBytes(jpg); err != nil {
 						return nil, err
 					}
-					pdf.Br(h*scale + 6)
+					scale := min(thumbW/w, thumbH/h)
+					imgW, imgH = w*scale, h*scale
 				}
 			}
 		}
-		pdf.Br(4)
+		textX, textW := marginX, width
+		if holder != nil {
+			textX, textW = marginX+thumbW+gap, width-thumbW-gap
+		}
+		lines, err := split(f.Text, 11, textW)
+		if err != nil {
+			return nil, err
+		}
+		height := max(imgH, 18+16*float64(len(lines)))
+		ensure(height + 20)
+		rule()
+		y += 10
+		if holder != nil {
+			if err := pdf.ImageByHolder(holder, marginX+(thumbW-imgW)/2, y, &gopdf.Rect{W: imgW, H: imgH}); err != nil {
+				return nil, err
+			}
+		}
+		source := "Video unboxing pembeli"
+		if f.Source == "seller" {
+			source = "Video packing penjual"
+		}
+		if f.At != "" {
+			source += ", detik " + sanitizeASCII(f.At)
+		}
+		if err := lineAt(fmt.Sprintf("%d. %s", i+1, source), textX, y, 9, 14, textW, true); err != nil {
+			return nil, err
+		}
+		for k, line := range lines {
+			if err := lineAt(line, textX, y+18+16*float64(k), 11, 16, textW, false); err != nil {
+				return nil, err
+			}
+		}
+		y += height + 10
+	}
+	rule()
+
+	if err := section("Alasan banding", 32); err != nil {
+		return nil, err
+	}
+	if err := paragraph(in.Reason, 11, 16, false); err != nil {
+		return nil, err
 	}
 
-	// Alasan banding.
-	if err := section("Alasan banding"); err != nil {
+	if err := section("Kode persetujuan", 60); err != nil {
 		return nil, err
 	}
-	if err := paragraph(in.Reason, 11, leadText, 4); err != nil {
+	if err := lineAt(sanitizeASCII(in.Code), marginX, y, 16, 20, width, false); err != nil {
 		return nil, err
 	}
-
-	// Kode persetujuan dan penutup.
-	if err := section("Kode persetujuan"); err != nil {
+	y += 30
+	if err := paragraph("Dokumen ini disusun dari temuan yang sudah diperiksa dan disetujui penjual. Kode di atas mengikat isi dokumen ini dengan persetujuannya.", 9, 13, true); err != nil {
 		return nil, err
 	}
-	setFont(16)
-	ensure(20)
-	if err := pdf.CellWithOption(&gopdf.Rect{W: width, H: 20}, sanitizeASCII(in.Code), gopdf.CellOption{Align: gopdf.Left | gopdf.Middle}); err != nil {
-		return nil, err
-	}
-	pdf.Br(26)
-	_ = paragraph("Dokumen ini disusun dari temuan yang sudah kamu periksa dan setujui. Yang dikirim ke marketplace sama persis dengan isi dokumen ini.", 9, 12, 0)
 
 	out, err := pdf.GetBytesPdfReturnErr()
 	if err != nil {
@@ -270,9 +305,9 @@ func sanitizeASCII(s string) string {
 	return b.String()
 }
 
-// formatID memformat waktu dalam bahasa Indonesia tanpa nama hari; deterministik dari input.
+// formatID memformat waktu dalam bahasa Indonesia (WIB); deterministik dari input.
 func formatID(t time.Time) string {
 	months := []string{"Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"}
-	u := t.UTC()
-	return fmt.Sprintf("%d %s %d, %02d.%02d UTC", u.Day(), months[u.Month()-1], u.Year(), u.Hour(), u.Minute())
+	u := t.In(time.FixedZone("WIB", 7*3600))
+	return fmt.Sprintf("%d %s %d, %02d.%02d WIB", u.Day(), months[u.Month()-1], u.Year(), u.Hour(), u.Minute())
 }

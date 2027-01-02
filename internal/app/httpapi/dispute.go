@@ -76,19 +76,20 @@ func (s *server) createDisputeApproval(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 
+	reason := disputeReason(c.Analysis, confirmed)
 	now := s.nowUTC()
 	aprID := randID("apr_")
 
 	// Pass pertama: PDF dengan kode persetujuan placeholder, supaya hash isi PDF bisa masuk
 	// payload_hash dan kode persetujuan (awalan payload_hash) bisa dicetak di dalam PDF.
 	pdfName := fmt.Sprintf("paket-bukti-%s.pdf", c.ReturnSn)
-	code, calls, err := s.buildDisputeCalls(c, confirmed, verdictText, pdfName, "________", now)
+	code, calls, err := s.buildDisputeCalls(c, confirmed, reason, pdfName, "________", now)
 	if err != nil {
 		s.serverError(w, "susun paket bukti", err)
 		return
 	}
 	// Pass kedua: PDF final dengan kode persetujuan asli.
-	finalPDF, err := s.buildDisputePDF(c, confirmed, verdictText, code, now)
+	finalPDF, err := s.buildDisputePDF(c, confirmed, reason, code, now)
 	if err != nil {
 		s.serverError(w, "buat paket bukti", err)
 		return
@@ -191,6 +192,29 @@ func disputeFramesFromAnalysis(analysis json.RawMessage, confirmed []disputeFram
 		out = append(out, cf)
 	}
 	return out, verdictText, nil
+}
+
+// disputeReason is the sentence sent to the marketplace. The verdict text speaks to the seller ("posisimu"),
+// so the reason is built from the packing findings the seller confirmed instead.
+func disputeReason(analysis json.RawMessage, confirmed []disputeFrameReq) string {
+	var parsed struct {
+		Findings []findingEntry `json:"findings"`
+	}
+	_ = json.Unmarshal(analysis, &parsed)
+	chosen := map[string]bool{}
+	for _, f := range confirmed {
+		chosen[f.At+"|"+f.Source] = true
+	}
+	var facts []string
+	for _, f := range parsed.Findings {
+		if f.Video == "seller" && f.Text != "" && chosen[f.At+"|"+f.Video] {
+			facts = append(facts, strings.TrimRight(f.Text, ". ")+".")
+		}
+	}
+	if len(facts) == 0 {
+		return "Penjual mengajukan banding berdasarkan temuan yang terlampir."
+	}
+	return "Penjual mengajukan banding berdasarkan video packing. " + strings.Join(facts, " ")
 }
 
 // buildDisputeCalls menyusun panggilan yang disetujui dan kode persetujuan. Pass pertama memakai

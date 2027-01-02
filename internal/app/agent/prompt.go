@@ -380,7 +380,7 @@ func templateExplanation(option string, price int64) string {
 	case "accept":
 		return "Bukti pembeli terlihat jelas dan tidak ada bukti tandingan dari sisimu. Menerima retur ini paling cepat selesai."
 	case "dispute":
-		return "Bukti yang ada menguatkan posisimu, jadi banding layak diajukan. Siapkan juga video packing sebagai penguat."
+		return "Bukti dari sisimu cukup kuat, jadi banding layak diajukan. Bandingkan dulu dengan bukti pembeli sebelum mengirim."
 	default:
 		return "Bukti dari kedua pihak belum cukup kuat untuk keputusan yang pasti. Menawarkan refund sebagian paling cepat selesai dan kerugiannya terkendali."
 	}
