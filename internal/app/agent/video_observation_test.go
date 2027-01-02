@@ -378,3 +378,25 @@ func mustJSON(o rules.Observation) string {
 	}
 	return strings.TrimSpace(string(b))
 }
+
+func TestObservationSchemaRequiresChecklistForVideoCases(t *testing.T) {
+	d := &caseData{
+		packingVideo:   "packing.mp4",
+		buyerEvidence:  []returns.EvidenceFile{{Name: "foto.jpg", Type: "image"}, {Name: "unboxing.mp4", Type: "video"}},
+		evidenceLabels: map[string]string{"foto.jpg": "foto pembeli 1", "unboxing.mp4": "video unboxing pembeli"},
+	}
+	schema := observationSchemaFor(d)
+	list := schema.Properties["video"].Properties["checklist"]
+	if schema.Required[len(schema.Required)-1] != "video" || *list.MinItems != 10 || len(list.Items.Properties["id"].Enum) != 10 {
+		t.Fatalf("checklist tidak wajib: required=%v min=%v", schema.Required, list.MinItems)
+	}
+	prompt := observeUserPrompt(d)
+	for _, id := range list.Items.Properties["id"].Enum {
+		if !strings.Contains(prompt, "id "+id+":") {
+			t.Errorf("id %s ada di skema tetapi tidak ditanyakan", id)
+		}
+	}
+	if got := observationSchemaFor(&caseData{}); len(got.Required) != 3 {
+		t.Errorf("kasus tanpa video mewajibkan %v", got.Required)
+	}
+}

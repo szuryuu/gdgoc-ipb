@@ -668,7 +668,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 		SystemInstruction: &genai.Content{Parts: []*genai.Part{{Text: systemObserve}}},
 		Tools:             []*genai.Tool{{FunctionDeclarations: decls}},
 		ResponseMIMEType:  "application/json",
-		ResponseSchema:    observationSchema(),
+		ResponseSchema:    observationSchemaFor(d),
 	}
 	if d.hasVideo() {
 		cfg.MediaResolution = genai.MediaResolutionMedium

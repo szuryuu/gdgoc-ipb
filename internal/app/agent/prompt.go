@@ -15,7 +15,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v15"
+const PromptVersion = "prompt-v16"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ` + brand.ProductName + ` yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -95,6 +95,21 @@ func observationSchema() *genai.Schema {
 		},
 		Required: []string{"findings", "confidence", "claim_status"},
 	}
+}
+
+// observationSchemaFor requires the checklist when the case has videos. While it was optional the model
+// sometimes left it out, and a case with clear videos ended without a suggestion.
+func observationSchemaFor(d *caseData) *genai.Schema {
+	schema := observationSchema()
+	ids := expectedChecklistIDs(d)
+	if len(ids) == 0 {
+		return schema
+	}
+	schema.Required = append(schema.Required, "video")
+	checklist := schema.Properties["video"].Properties["checklist"]
+	checklist.MinItems = genai.Ptr(int64(len(ids)))
+	checklist.Items.Properties["id"].Enum = ids
+	return schema
 }
 
 var forbidden = regexp.MustCompile(`\b(agen|ai)\b`)

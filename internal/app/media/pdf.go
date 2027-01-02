@@ -61,8 +61,8 @@ func BuildDisputePack(in DisputePack) ([]byte, error) {
 	const (
 		marginX = 48.0
 		marginY = 48.0
-		thumbW  = 168.0
-		thumbH  = 126.0
+		thumbW  = 152.0
+		thumbH  = 106.0
 		gap     = 16.0
 	)
 	pageW, pageH := gopdf.PageSizeA4.W, gopdf.PageSizeA4.H

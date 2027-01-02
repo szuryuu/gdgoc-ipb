@@ -124,3 +124,9 @@ test('persiapan video tidak kosong saat video sudah sedang dilihat', () => {
     ['data:done', 'prepare:done', 'packing:running', 'buyer-1:running', 'compare:pending']);
   assert.equal(of([{ ...data, status: 'running' }])[1], 'prepare:pending');
 });
+
+test('periksa ulang: langkah data tidak kosong saat video sudah sedang dilihat', () => {
+  const c = { status: 'checking', check_step: 'received', evidence: { buyer: { label: 'Video unboxing pembeli' }, seller: { label: 'Video packing kamu' } } };
+  const steps = [{ round: 1, stage: 1, step: 1, tool: 'returns.get_detail', status: 'queued', label: 'x' }, { round: 1, stage: 2, step: 1, tool: 'evidence.open_packing_video', status: 'running', label: 'y' }];
+  assert.deepEqual(progressSegments(c, steps).segments.slice(0, 3).map(s => s.status), ['done', 'done', 'running']);
+});
