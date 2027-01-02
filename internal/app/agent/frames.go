@@ -134,13 +134,18 @@ func extractVideoFrames(ctx context.Context, video []byte, dir, prefix string) (
 	if len(video) == 0 {
 		return nil, fmt.Errorf("video kosong")
 	}
+	// Read from a real file: ffmpeg cannot seek in a pipe, so "-ss" on stdin fails for anything but small videos.
+	input := filepath.Join(dir, prefix+"-input")
+	if err := os.WriteFile(input, video, 0600); err != nil {
+		return nil, fmt.Errorf("simpan video sementara: %w", err)
+	}
+	defer func() { _ = os.Remove(input) }()
 	frames := make([]videoFrame, 0, len(framePoints))
 	var firstErr error
 	for i, point := range framePoints {
 		name := fmt.Sprintf("%s-%d.jpg", prefix, i)
 		out := filepath.Join(dir, name)
-		cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", point.seek, "-i", "pipe:0", "-frames:v", "1", "-q:v", "2", "-y", out)
-		cmd.Stdin = bytes.NewReader(video)
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", point.seek, "-i", input, "-frames:v", "1", "-q:v", "2", "-y", out)
 		if err := cmd.Run(); err != nil {
 			if firstErr == nil {
 				firstErr = err

@@ -181,7 +181,7 @@ func safeEvidenceName(name string) bool {
 }
 
 func validDemoReason(reason string) bool {
-	for _, valid := range []string{"ITEM_DAMAGED", "MISSING_ITEM", "NONRECEIPT", "DIFFERENT_COLOR", "WRONG_SIZE"} {
+	for _, valid := range []string{"ITEM_DAMAGED", "MISSING_ITEM", "NONRECEIPT", "DIFFERENT_COLOR", "WRONG_SIZE", "OTHER"} {
 		if reason == valid {
 			return true
 		}

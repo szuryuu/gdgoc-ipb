@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 	"unicode"
@@ -356,6 +357,9 @@ func mapReturn(r returns.Return) mapped {
 	}
 	if l, ok := reasonLabels[r.Reason]; ok {
 		m.reason = l
+	} else if label, rest, ok := strings.Cut(r.TextReason, "\n"); ok && r.Reason == "OTHER" && label != "" && rest != "" {
+		// The test-case form sends a typed reason as the first line, followed by the complaint.
+		m.reason, m.title = label, "Pembeli bilang "+lowerFirst(rest)
 	}
 	if len(r.Item) > 0 {
 		m.itemName, m.itemPrice = r.Item[0].Name, r.Item[0].ItemPrice
