@@ -15,7 +15,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v13"
+const PromptVersion = "prompt-v14"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ` + brand.ProductName + ` yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -566,6 +566,9 @@ func observeUserPrompt(d *caseData) string {
 		sb.WriteString(fmt.Sprintf("- id %s: apakah alat menyentuh isi?\n", ids[2]))
 		sb.WriteString(fmt.Sprintf("- id %s: di detik berapa kerusakan barang pertama kali terlihat?\n", ids[3]))
 		sb.WriteString(fmt.Sprintf("- id %s: apakah letak kerusakan cocok dengan jalur alat pembuka?\n", ids[4]))
+	}
+	if d.packingVideo != "" || videoIndex > 0 {
+		sb.WriteString("\nUntuk SETIAP video, wajib ada satu temuan bebas yang menyebut barang apa yang terlihat (jenis, warna, merek bila terbaca) beserta detiknya di source, misalnya \"video unboxing pembeli, detik 00:12\". Bandingkan dengan nama barang pesanan: bila warna, tipe, atau isinya berbeda, sebutkan bedanya. Tonton sampai akhir karena isi paket sering baru terlihat di detik terakhir. Bila barangnya tidak terlihat, katakan begitu dan jangan menebak.\n")
 	}
 	sb.WriteString("Temuan bebas tetap wajib di findings, dengan side, text, source, dan clarity seperti format sebelumnya.\n")
 	return sb.String()

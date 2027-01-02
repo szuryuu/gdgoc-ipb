@@ -110,6 +110,22 @@ func TestWeakPackingNamesWhatIsMissing(t *testing.T) {
 	}
 }
 
+// What the model saw must survive a complete checklist, without deciding the case.
+func TestCompleteChecklistKeepsFreeFindingAsNeutral(t *testing.T) {
+	d := &caseData{
+		buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
+		observedEvidence: map[string]bool{"unboxing.mp4": true},
+		evidenceLabels:   map[string]string{"unboxing.mp4": "video unboxing pembeli"},
+	}
+	seen := rules.Finding{Side: "buyer", Text: "Ponsel yang keluar berwarna pink, pesanan berwarna Midnight.", Source: "video unboxing pembeli, detik 00:34", Clarity: "high"}
+	o := rules.Observation{Findings: []rules.Finding{seen}, Video: &rules.VideoObservation{Checklist: unboxingChecklist(rules.VideoAnswerNotVisible)}}
+	mapVideoChecklistFindings(d, &o)
+	mapVideoChecklistFindings(d, &o)
+	if len(o.Findings) != 2 || o.Findings[0].Text != seen.Text || o.Findings[0].Side != "neutral" {
+		t.Fatalf("temuan = %#v", o.Findings)
+	}
+}
+
 func TestUnboxingToolPathMapsToSellerFinding(t *testing.T) {
 	d := &caseData{
 		buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
@@ -299,7 +315,7 @@ func TestObservePromptListsEveryBuyerVideo(t *testing.T) {
 		evidenceLabels: map[string]string{"buyer-1.mp4": "video unboxing pembeli 1", "buyer-2.mp4": "video unboxing pembeli 2"},
 	}
 	prompt := observeUserPrompt(d)
-	for _, want := range []string{"Video unboxing 1", "Video unboxing 2", "unboxing_2_tersegel_awal", "video unboxing pembeli 2"} {
+	for _, want := range []string{"Video unboxing 1", "Video unboxing 2", "unboxing_2_tersegel_awal", "video unboxing pembeli 2", "Untuk SETIAP video"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt tidak lengkap, kurang %q: %s", want, prompt)
 		}
