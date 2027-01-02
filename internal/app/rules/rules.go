@@ -9,7 +9,7 @@ import (
 )
 
 // Versi aturan ikut dalam hash cache: perubahan tabel berarti analisis lama tidak dipakai lagi.
-const Version = "rules-v5"
+const Version = "rules-v6"
 
 const (
 	PartialRate = 0.30
@@ -161,6 +161,9 @@ type Observation struct {
 	MissingEvidence   string            `json:"missing_evidence,omitempty"`
 	SuggestedQuestion string            `json:"suggested_question,omitempty"`
 	Video             *VideoObservation `json:"video,omitempty"`
+	// VotesSplit is set by the server, never by the model: repeated answers about the packing video contradicted
+	// each other, or only one answer was left.
+	VotesSplit bool `json:"votes_split,omitempty"`
 }
 
 // Case adalah fakta kasus yang dipakai tabel (dari detail retur, bukan dari model).
@@ -335,6 +338,15 @@ func Evaluate(o Observation, c Case) Decision {
 		option, confidence = optAccept, "low"
 	default: // R13
 		option, confidence = optPartial, "low"
+	}
+
+	// R18: repeated answers about the packing video contradicted each other, or only one answer was left. The majority still decides the option. A dispute is the costliest wrong suggestion and the seller sees
+	// no difference between medium and high, so a split dispute is not suggested at all (low); any other high
+	// suggestion is only capped at medium.
+	if o.VotesSplit && option == optDispute {
+		confidence = "low"
+	} else if o.VotesSplit && confidence == "high" {
+		confidence = "medium"
 	}
 
 	amount := partial()

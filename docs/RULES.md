@@ -35,15 +35,17 @@ Before the table: empty findings → the check **fails** (`check_failed`), there
 | R11 | `reason = MISSING_ITEM` | **Partial refund 30%** | `low` |
 | R12 | `buyer ≥ high` (strong buyer evidence, no counter-evidence) | **Accept** | `low` |
 | R13 | all other cases (no strong evidence from either side) | **Partial refund 30%** | `low` |
-| R14 | `reason = MISSING_ITEM`, buyer unboxing video shows the item claimed to be missing | **Dispute** candidate; remains yellow until the seller checks the frame and decides | `low` |
+| R14 | `reason = MISSING_ITEM`, buyer unboxing video shows the item claimed to be missing (stored analyses only: the checklist answer "no damage" does not count as seeing the item) | **Dispute** candidate; remains yellow until the seller checks the frame and decides | `low` |
 | R15 | `reason = ITEM_DAMAGED`, buyer unboxing video shows the item is damaged, and there is no packing video | **Accept** (or partial refund when another reason/rule is more specific) | `low` |
 | R16 | `reason = ITEM_DAMAGED`, `seller ≥ high`, and no strong buyer evidence (checked after R1) | **Dispute** — the item was intact when shipped, or the opening tool caused the damage | `medium` |
 | R17 | `reason = WRONG_ITEM` and `seller ≥ high` with a packing video (checked before R9) | **Dispute** with the packing video | `medium` |
+| R18 | After any row: repeated answers about the packing video contradicted each other (one proves the seller right, one proves them wrong), or only one answer was left. An unsure answer is simply outvoted (`votes_split`, set by the server, never by the model) | Option unchanged (the majority decides it) | `dispute` becomes `low` (no suggestion); any other `high` becomes `medium` |
 
 ### Video observation rules
 
 - The unboxing video is always buyer evidence and the packing video is always seller evidence; the server determines ownership from the upload type, not the model.
 - `observe_video` answers a fixed checklist for each opened video as `video.checklist` items with only `{id, jawaban, detik}`. Every answer is `ya`, `tidak`, or `tidak terlihat`; `detik` is a number or `null`, and code validates it against the measured video duration.
+- For cases with videos the model answers the checklist three times (`GEMINI_VIDEO_VOTES`) and the majority decides what each video proves. Answers about one video are taken from one ballot, never mixed, so weak ballots cannot add up to strong evidence; without a majority every answer becomes `tidak terlihat`. This reduces, but does not remove, variation between checks.
 - Free-form evidence sentences stay in the separate `findings` field, as in prompt-v10. Code validates each checklist item independently, so a partial checklist never discards valid free-form findings; rules count those findings normally.
 - Code maps checklist answers to sides: packing that shows the item intact through an uncut recording and sealed at the end supports **seller**; packing that shows damage or shortage before shipment supports **buyer**; an unseen condition stays **neutral**.
 - In unboxing, a cutting tool touching the contents with damage aligned to its path supports **seller**; a package still sealed at the start with damage visible and no tool touching the contents supports **buyer**; a package already open at the start is **neutral**, because the moment of damage is not recorded. All `tidak terlihat` answers remain neutral and do not create a claim.

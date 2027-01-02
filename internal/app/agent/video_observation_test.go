@@ -156,8 +156,8 @@ func TestUnboxingChecklistFeedsBuyerVideoRules(t *testing.T) {
 	o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
 	mapVideoChecklistFindings(d, &o)
 	decision := rules.Evaluate(o, rules.Case{ReasonCode: "MISSING_ITEM", BuyerVideoAvailable: true})
-	if decision.Option != "dispute" {
-		t.Fatalf("video pembeli utuh tidak menjadi kandidat banding: %+v", decision)
+	if decision.Option == "dispute" || len(decision.Options) != 2 {
+		t.Fatalf("tidak ada kerusakan dianggap barang yang hilang terlihat: %+v", decision)
 	}
 
 	checks[3].Jawaban = rules.VideoAnswerYes

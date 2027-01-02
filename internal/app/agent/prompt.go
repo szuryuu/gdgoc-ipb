@@ -15,7 +15,7 @@ import (
 )
 
 // PromptVersion ikut dalam hash cache: perubahan prompt di bawah berarti hasil lama tidak dipakai lagi.
-const PromptVersion = "prompt-v16"
+const PromptVersion = "prompt-v17"
 
 const systemObserve = `Kamu adalah pemeriksa retur untuk aplikasi ` + brand.ProductName + ` yang membantu penjual marketplace menilai pengajuan retur secara adil.
 
@@ -346,6 +346,7 @@ func parseObservation(text string, packingObserved bool) (rules.Observation, err
 	if err := json.Unmarshal([]byte(text), &o); err != nil {
 		return rules.Observation{}, fmt.Errorf("bukan JSON: %w", err)
 	}
+	o.VotesSplit = false // set only by applyVotes
 	if evidenceFilePattern.MatchString(text) {
 		return rules.Observation{}, fmt.Errorf("jawaban menyebut nama berkas atau pola nama berkas")
 	}

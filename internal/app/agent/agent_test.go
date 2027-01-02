@@ -1440,8 +1440,8 @@ func TestMonthlyQuotaFirstRunAndRecheckKeepsOneCount(t *testing.T) {
 	if err != nil || usage.Used != 1 {
 		t.Fatalf("pemakaian setelah cache = %d, err=%v; tetap mau 1", usage.Used, err)
 	}
-	if fm.calls() <= calls {
-		t.Fatalf("cek ulang tidak memanggil pemeriksa lagi: sebelum=%d sesudah=%d", calls, fm.calls())
+	if fm.calls() != calls { // identical evidence: the stored result is shown again, no new inference
+		t.Fatalf("cek ulang bukti identik memanggil pemeriksa lagi: sebelum=%d sesudah=%d", calls, fm.calls())
 	}
 }
 

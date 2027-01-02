@@ -84,6 +84,7 @@ func main() {
 		ModelName:     cfg.GeminiModel,
 		VideoModel:    cfg.GeminiVideoModel,
 		VideoThinking: cfg.GeminiVideoThinking,
+		VideoVotes:    cfg.GeminiVideoVotes,
 		Video:         gemini,
 		MediaDir:      cfg.MediaDir,
 		ReturnsFor:    returnsFor,

@@ -37,6 +37,7 @@ type Analyzer struct {
 	ModelName      string
 	VideoModel     string // GEMINI_VIDEO_MODEL; video inference is intentionally separate from text/image model.
 	VideoThinking  string // GEMINI_VIDEO_THINKING; default LOW for observe_video.
+	VideoVotes     int    // GEMINI_VIDEO_VOTES; answers per checklist question, majority wins. Below 2 = one answer.
 	Video          VideoClient
 	MediaDir       string // local demo evidence and generated frames
 	FrameExtractor FrameExtractor
@@ -164,7 +165,8 @@ type runner struct {
 	shopID  string
 	caseID  string
 	attempt int
-	recheck bool        // asked by the seller: a stored result must not be reused, also after a delay
+	recheck bool        // asked by the seller; a stored result for identical evidence is still reused
+	noCache bool        // the result is degraded (lost votes, neutral fallback): never store it for reuse
 	steps   map[int]int // stage -> pencacah step lokal (ulang tiap run)
 }
 
@@ -299,6 +301,17 @@ func (d *caseData) packingObserved() bool {
 	return d.videoReady() && d.observedEvidence[d.packingVideo] && !d.packingObservationFailed
 }
 func (d *caseData) hasVideo() bool { return d.buyerVideoReady || d.videoReady() }
+
+// evidenceUnread reports an evidence file that could not be fetched. Its hash is empty, so a result built
+// without it must not be stored or reused: Periksa ulang has to try the file again.
+func (d *caseData) evidenceUnread() bool {
+	for _, h := range d.hashes {
+		if h == "" {
+			return true
+		}
+	}
+	return false
+}
 
 // fetchData mengambil detail retur, pesanan, dan isi berkas bukti dari marketplace sambil menulis
 // langkah trace tahap 1. Gagal = langkah failed dan pemeriksaan berhenti.
@@ -672,6 +685,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	}
 	if d.hasVideo() {
 		cfg.MediaResolution = genai.MediaResolutionMedium
+		cfg.Seed = voteSeed(0)
 		cfg.ThinkingConfig = &genai.ThinkingConfig{ThinkingLevel: videoThinkingLevel(a.VideoThinking)}
 	}
 	contents := []*genai.Content{{Role: "user", Parts: []*genai.Part{{Text: observeUserPrompt(d)}}}}
@@ -685,6 +699,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 	seenCalls := map[string]tools.Result{} // panggilan identik tidak diulang dalam satu pemeriksaan
 	requiredPromptSent := false
 	findingPromptSent := false
+	var votes []rules.Observation
+	votesLost := 0
+	voted := false
 	// buyerFiles melacak berkas yang dibuka via open_buyer_evidence; pemiliknya ditentukan tool, bukan model.
 	buyerFiles := map[string]bool{}
 	// knownFiles: semua nama berkas yang bisa dikembalikan tool untuk kasus ini.
@@ -781,6 +798,16 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 			}
 			if perr == nil {
 				sanitizeObservationTimestamps(&obs, d)
+				if !voted && len(missingRequiredEvidence(d)) == 0 {
+					voted = true
+					votes, votesLost = a.extraVotes(r, d, cfg, contents, &analyzeStep)
+				}
+				applyVotes(&obs, votes)
+				if votesLost > 0 {
+					// One answer left standing is no majority; two that agree still are. Neither is stored for reuse.
+					obs.VotesSplit = obs.VotesSplit || len(votes) == 0
+					r.noCache = true
+				}
 			}
 			if perr == nil {
 				translateObservationEvidence(&obs, d.labelEvidence, d.evidenceLabels, buyerFiles, knownFiles)
@@ -842,6 +869,9 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				if validationRetry {
 					analyzeStep.Result = sp("Jawaban pertama tidak sesuai; jawaban kedua dipakai.")
 				}
+				if (len(votes) > 0 || votesLost > 0) && !validationRetry {
+					analyzeStep.Result = sp(voteSummary(votes, votesLost, obs.VotesSplit))
+				}
 				analyzeStep.Status = "done"
 				r.step(analyzeStep)
 				return obs, nil
@@ -850,6 +880,7 @@ func (a *Analyzer) observe(r *runner, d *caseData, shop marketplaceShop) (rules.
 				analyzeStep.Status = "done"
 				analyzeStep.Result = sp("Checklist atau temuan bebas tetap tidak valid; dipakai temuan netral.")
 				r.step(analyzeStep)
+				r.noCache = true
 				return neutralObservationAfterChecklistFailure(d, obs), nil
 			}
 			validationRetry = true

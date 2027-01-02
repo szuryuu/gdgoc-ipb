@@ -151,7 +151,7 @@ func (a *Analyzer) reevaluateAfterReply(ctx context.Context, shopID string, c st
 		return
 	}
 	text := templateExplanation(dec.Option, c.ItemPrice)
-	if err := a.commitCaseResult(ctx, c, analysis, dec, text, "", shopID, c.ID); err != nil {
+	if err := a.commitCaseResult(ctx, c, analysis, dec, text, "", false, shopID, c.ID); err != nil {
 		fail("Pilihan baru tidak bisa disimpan. Pilihan sebelumnya tetap tersedia.")
 		return
 	}

@@ -290,3 +290,17 @@ func TestR2KeepsConfidenceWithBuyerVideo(t *testing.T) {
 		t.Errorf("bukti pembeli %q, mau Kuat", d.Facts[0].Value)
 	}
 }
+
+// R18: disagreeing video answers keep the option; a split dispute is not suggested (low), other high becomes medium.
+func TestR18SplitVotesCapConfidence(t *testing.T) {
+	o := obs(0.9, finding("seller", "high"))
+	c := Case{ReasonCode: "MISSING_ITEM", ItemPrice: 1000, Qty: 1, VideoAvailable: true}
+	assertDecision(t, "R2 sepakat", Evaluate(o, c), "dispute", "high")
+	o.VotesSplit = true
+	assertDecision(t, "R18 banding", Evaluate(o, c), "dispute", "low")
+	size := Case{ReasonCode: "WRONG_SIZE", ItemPrice: 1000, Qty: 1, VideoAvailable: true}
+	o.VotesSplit = false
+	assertDecision(t, "R3 sepakat", Evaluate(o, size), "accept", "high")
+	o.VotesSplit = true
+	assertDecision(t, "R18 terima", Evaluate(o, size), "accept", "medium")
+}

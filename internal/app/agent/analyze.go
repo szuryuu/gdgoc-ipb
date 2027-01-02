@@ -115,10 +115,12 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		a.log().Warn("ekstrak frame video", "case", caseID, "err", err)
 	}
 
-	hash := contentHash(d, a.ModelName+"|"+a.VideoModel)
+	hash := contentHash(d, fmt.Sprintf("%s|%s|votes=%d|thinking=%s", a.ModelName, a.VideoModel, a.VideoVotes, a.VideoThinking))
 
 	// Cache berdasarkan isi kasus (bukan toko): kasus identik memakai hasil yang sama tanpa panggilan model.
-	if !r.recheck {
+	// Juga untuk Periksa ulang: bukti yang sama harus memberi saran yang sama. Bukti, aturan, prompt atau model
+	// yang berubah mengubah hash, jadi pemeriksaan baru tetap jalan.
+	if !d.evidenceUnread() {
 		if cached, err := q.GetAnalysisCache(ctx, hash); err == nil {
 			a.log().Info("cache dipakai", "case", caseID, "model", a.ModelName)
 			cachedAnalysis, dec, verdictText, cerr := a.applyCache(ctx, r, cached.Analysis, c, d)
@@ -127,7 +129,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 				a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa dipakai.")
 				return
 			}
-			if err := a.commitCaseResult(ctx, c, cachedAnalysis, dec, verdictText, hash, shopID, caseID); err != nil {
+			if err := a.commitCaseResult(ctx, c, cachedAnalysis, dec, verdictText, hash, true, shopID, caseID); err != nil {
 				a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 				a.failCase(ctx, q, shopID, caseID, "Hasil tersimpan tidak bisa disimpan.")
 				return
@@ -212,7 +214,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 
 	a.addCitedFrames(ctx, d, caseID, presentedFindings(c, obs))
 	analysis := a.composeAnalysis(c, d, obs, dec, verdictText, facts)
-	if err := a.commitCaseResult(ctx, c, analysis, dec, verdictText, hash, shopID, caseID); err != nil {
+	if err := a.commitCaseResult(ctx, c, analysis, dec, verdictText, hash, !r.noCache && !d.evidenceUnread(), shopID, caseID); err != nil {
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
 		a.failCase(ctx, q, shopID, caseID, "Hasil pemeriksaan tidak bisa disimpan.")
 		return
@@ -545,10 +547,10 @@ func suggestionFromDecision(dec rules.Decision, verdictText string) json.RawMess
 
 // commitCaseResult menyimpan hasil pemeriksaan dan menandai run selesai dalam satu transaksi.
 // Cache kanonis ditulis dulu di luar transaksi (idempoten; aman diulang jika transaksi gagal).
-func (a *Analyzer) commitCaseResult(ctx context.Context, c store.Case, analysis json.RawMessage, dec rules.Decision, verdictText, hash, shopID, caseID string) error {
+func (a *Analyzer) commitCaseResult(ctx context.Context, c store.Case, analysis json.RawMessage, dec rules.Decision, verdictText, hash string, cacheable bool, shopID, caseID string) error {
 	suggestion := suggestionFromDecision(dec, verdictText)
 	// Cache kanonis untuk toko lain dengan kasus identik (di luar transaksi, ON CONFLICT DO NOTHING).
-	if hash != "" {
+	if hash != "" && cacheable {
 		q := store.New(a.Pool)
 		if canonical, err := canonicalAnalysis(analysis, c.ID); err == nil {
 			a.warnIf("simpan cache analisis", caseID, q.PutAnalysisCache(ctx, store.PutAnalysisCacheParams{

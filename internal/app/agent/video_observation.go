@@ -495,6 +495,15 @@ func mapUnboxingChecklist(obs *rules.Observation, label string, ids []string) ru
 	if len(ids) != len(unboxingChecklistIDs) {
 		ids = unboxingChecklistIDs
 	}
+	damage, _ := answerFor(obs, ids[3])
+	setVideoItemFromDamageAnswer(obs, damage)
+	return unboxingFinding(obs, label, ids)
+}
+
+func unboxingFinding(obs *rules.Observation, label string, ids []string) rules.Finding {
+	if len(ids) != len(unboxingChecklistIDs) {
+		ids = unboxingChecklistIDs
+	}
 	sealed, _ := answerFor(obs, ids[0])
 	tool, _ := answerFor(obs, ids[1])
 	touch, _ := answerFor(obs, ids[2])
@@ -514,18 +523,16 @@ func mapUnboxingChecklist(obs *rules.Observation, label string, ids []string) ru
 	case sealed.Jawaban == rules.VideoAnswerNotVisible && tool.Jawaban == rules.VideoAnswerNotVisible && touch.Jawaban == rules.VideoAnswerNotVisible && damage.Jawaban == rules.VideoAnswerNotVisible && aligned.Jawaban == rules.VideoAnswerNotVisible:
 		text, at = "Kondisi awal, alat pembuka, dan kerusakan tidak terlihat cukup jelas.", sealed
 	}
-	setVideoItemFromDamageAnswer(obs, damage)
 	return rules.Finding{Side: side, Text: text, Source: checklistFindingSource(label, at), Clarity: clarity}
 }
 
+// setVideoItemFromDamageAnswer records visible damage. "No damage" is not recorded as an item in good condition:
+// it does not say that the item the buyer misses is in the picture (R14).
 func setVideoItemFromDamageAnswer(obs *rules.Observation, damage rules.VideoChecklistAnswer) {
-	if obs == nil || obs.Video == nil || (damage.Jawaban != rules.VideoAnswerYes && damage.Jawaban != rules.VideoAnswerNo) {
+	if obs == nil || obs.Video == nil || damage.Jawaban != rules.VideoAnswerYes {
 		return
 	}
-	item := rules.VideoItem{Nama: "Barang", Terlihat: "ya", Kondisi: "baik"}
-	if damage.Jawaban == rules.VideoAnswerYes {
-		item.Kondisi = "rusak"
-	}
+	item := rules.VideoItem{Nama: "Barang", Terlihat: "ya", Kondisi: "rusak"}
 	if damage.Detik != nil {
 		item.Detik = formatChecklistSecond(*damage.Detik)
 	}

@@ -18,6 +18,7 @@ type Config struct {
 	GeminiModel          string
 	GeminiVideoModel     string
 	GeminiVideoThinking  string   // level ThinkingConfig untuk observe_video; default LOW
+	GeminiVideoVotes     int      // jumlah jawaban per pertanyaan checklist video; suara terbanyak dipakai
 	GeminiMaxConcurrency int      // batas panggilan model serentak (hormati RPM model)
 	AnalyzeOnly          []string // daftar ID kasus yang boleh dianalisis; kosong = semua
 	GeminiPriceInPerM    float64  // perkiraan harga per 1 juta token masuk (USD)
@@ -103,6 +104,13 @@ func Load() (Config, error) {
 	if err := ValidateRedirectURL(redirect); err != nil {
 		return Config{}, err
 	}
+	videoVotes, err := envInt("GEMINI_VIDEO_VOTES", 3)
+	if err != nil {
+		return Config{}, err
+	}
+	if videoVotes > 5 {
+		return Config{}, fmt.Errorf("GEMINI_VIDEO_VOTES maksimal 5")
+	}
 	var demo [5]int
 	for i, l := range []struct {
 		key string
@@ -125,6 +133,7 @@ func Load() (Config, error) {
 		GeminiModel:          env("GEMINI_MODEL", ""),
 		GeminiVideoModel:     env("GEMINI_VIDEO_MODEL", ""),
 		GeminiVideoThinking:  videoThinking,
+		GeminiVideoVotes:     videoVotes,
 		GeminiMaxConcurrency: maxConc,
 		AnalyzeOnly:          analyzeOnly,
 		GeminiPriceInPerM:    priceIn,
