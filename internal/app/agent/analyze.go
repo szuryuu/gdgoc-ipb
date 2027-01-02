@@ -210,6 +210,7 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 		return
 	}
 
+	a.addCitedFrames(ctx, d, caseID, presentedFindings(c, obs))
 	analysis := a.composeAnalysis(c, d, obs, dec, verdictText, facts)
 	if err := a.commitCaseResult(ctx, c, analysis, dec, verdictText, hash, shopID, caseID); err != nil {
 		a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, c.DemoUploadReserved && !d.geminiFileSent)
@@ -604,6 +605,27 @@ func canonicalAnalysis(analysis json.RawMessage, caseID string) (json.RawMessage
 	return json.Marshal(out)
 }
 
+// citedFindings rebuilds the video moments cited by a stored analysis.
+func citedFindings(analysis json.RawMessage) []rules.Finding {
+	var parsed struct {
+		Findings []struct {
+			At    string `json:"at"`
+			Video string `json:"video"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(analysis, &parsed); err != nil {
+		return nil
+	}
+	var out []rules.Finding
+	for _, f := range parsed.Findings {
+		label := map[string]string{"seller": "Video packing", "buyer": "Video unboxing pembeli"}[f.Video]
+		if label != "" && f.At != "" {
+			out = append(out, rules.Finding{Source: label + ", detik " + f.At})
+		}
+	}
+	return out
+}
+
 // materializeAnalysis mengembalikan URL media per kasus dari bentuk kanonis cache.
 func materializeAnalysis(analysis json.RawMessage, caseID string, frames []videoFrame) (json.RawMessage, error) {
 	var out map[string]any
@@ -619,7 +641,7 @@ func materializeAnalysis(analysis json.RawMessage, caseID string, frames []video
 			}
 		}
 		if len(frames) > 0 {
-			ev["frames"] = frameEvidence(store.Case{ID: caseID}, &caseData{frames: frames}, nil)
+			ev["frames"] = frameEvidence(store.Case{ID: caseID}, &caseData{frames: frames}, citedFindings(analysis))
 		}
 	}
 	return json.Marshal(out)
@@ -628,6 +650,7 @@ func materializeAnalysis(analysis json.RawMessage, caseID string, frames []video
 // applyCache mempersiapkan data dari hasil tersimpan dan menulis langkah trace; tanpa menulis ke
 // tabel cases atau agent_runs (dilakukan oleh pemanggil via commitCaseResult agar satu transaksi).
 func (a *Analyzer) applyCache(ctx context.Context, r *runner, cached json.RawMessage, c store.Case, d *caseData) (analysis json.RawMessage, dec rules.Decision, verdictText string, err error) {
+	a.addCitedFrames(ctx, d, c.ID, citedFindings(cached))
 	analysis, err = materializeAnalysis(cached, c.ID, d.frames)
 	if err != nil {
 		return

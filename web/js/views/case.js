@@ -1,3 +1,4 @@
+import { spreadMarks } from '../marks.js';
 import { $, $$, esc, rp, I, timeLeft, fmtDate, badge, stateBlock, loadError, skeletonCase, toast } from '../ui.js';
 import { createDock } from '../approval.js';
 import { setCases } from '../store.js';
@@ -69,29 +70,29 @@ function fig(ev, which, c, statusText = '') {
     <p class="capsub${statusText ? ' capsub--status' : ''}" data-evidence-status="${esc(which)}">${esc(statusText || ev.sub)}</p></figure>`;
 }
 
-// Lakban garis waktu: satu penanda per frame. Posisi = detik/durasi video; kalau durasi belum
-// diketahui, dibagi rata sesuai urutan (layoutMarks memperbarui posisi begitu metadata video termuat).
+// Lakban garis waktu: satu baris per video, satu penanda per detik yang dikutip temuan.
+// Posisi = detik/durasi video; sebelum durasi diketahui, penanda dibagi rata menurut urutan.
 function tapeline(e) {
-  const frames = (e.frames || []).filter(f => f.t);
-  if (!frames.length) return '';
-  const marks = frames.map((f, i) => {
-    const sec = frameSec(f.t);
-    return `<button type="button" class="mark${f.referenced ? ' mark--ref' : ''}" data-seek="${esc(f.t)}" data-video="${esc(f.source || 'seller')}"${Number.isFinite(sec) ? ` data-t="${sec}"` : ''} style="left:${((i + 1) / (frames.length + 1) * 100).toFixed(2)}%" aria-label="Putar video dari detik ${esc(f.t)}${f.referenced ? ', frame yang dirujuk' : ''}"><span>${esc(f.t)}</span></button>`;
+  const cited = (e.frames || []).filter(f => f.t && f.referenced && Number.isFinite(frameSec(f.t)));
+  return [['seller', 'Video packing'], ['buyer', 'Video unboxing']].map(([source, label]) => {
+    const frames = cited.filter(f => (f.source || 'seller') === source).sort((a, b) => frameSec(a.t) - frameSec(b.t));
+    if (!frames.length) return '';
+    const marks = frames.map((f, i) => `<button type="button" class="mark mark--ref" data-seek="${esc(f.t)}" data-video="${source}" data-t="${frameSec(f.t)}" style="left:${((i + 1) / (frames.length + 1) * 100).toFixed(2)}%" aria-label="Putar ${label.toLowerCase()} dari detik ${esc(f.t)}"><span>${esc(f.t)}</span></button>`).join('');
+    return `<div class="tapeline" role="group" aria-label="Detik penting di ${label.toLowerCase()}"><span class="tapeline__name">${label}</span>
+    <div class="tapeline__line"><div class="tapeline__track" aria-hidden="true"></div><div class="tapeline__marks">${marks}</div></div></div>`;
   }).join('');
-  return `<div class="tapeline" role="group" aria-label="Detik penting di video packing">
-    <div class="tapeline__track" aria-hidden="true"></div><div class="tapeline__marks">${marks}</div></div>`;
 }
 
-// Posisi penanda dari durasi video sungguhan (data-t = detik). Tanpa durasi, posisi rata dari render awal dipakai.
 function layoutMarks() {
-  $$('.tapeline .mark').forEach(m => {
-    const t = Number(m.dataset.t);
-    if (!Number.isFinite(t)) return;
-    const v = $(`video[data-evidence="${m.dataset.video}"]`);
-    if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
-    m.style.left = Math.min(100, Math.max(0, t / v.duration * 100)) + '%';
+  $$('.tapeline__marks').forEach(box => {
+    const marks = [...box.querySelectorAll('.mark')], width = box.clientWidth;
+    const v = marks[0] && $(`video[data-evidence="${marks[0].dataset.video}"]`);
+    if (!width || !v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+    const at = spreadMarks(marks.map(m => Number(m.dataset.t) / v.duration * width), width, 48);
+    marks.forEach((m, i) => { m.style.left = at[i] / width * 100 + '%'; });
   });
 }
+window.addEventListener('resize', layoutMarks);
 
 function mediaSource(el) {
   if (el.tagName === 'VIDEO') return el.currentSrc || el.querySelector('source')?.src || '';
