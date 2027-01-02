@@ -388,18 +388,44 @@ func mapPackingChecklist(obs *rules.Observation) rules.Finding {
 	intact, _ := answerFor(obs, packingIntactID)
 	chain, _ := answerFor(obs, packingChainID)
 	seal, _ := answerFor(obs, packingSealID)
-	side, clarity, text, at := "neutral", "low", "Video packing tidak cukup memperlihatkan kondisi barang.", intact
+	side, clarity, text, at := "neutral", "low", "", intact
 	switch {
 	case intact.Jawaban == rules.VideoAnswerNo:
 		side, clarity, text, at = "buyer", "high", "Video packing memperlihatkan barang rusak atau kurang sebelum dikirim.", intact
 	case visible.Jawaban == rules.VideoAnswerYes && intact.Jawaban == rules.VideoAnswerYes && chain.Jawaban == rules.VideoAnswerYes && seal.Jawaban == rules.VideoAnswerYes:
 		side, clarity, text, at = "seller", "high", "Video packing memperlihatkan barang utuh dan kardus tersegel di akhir.", intact
-	case chain.Jawaban == rules.VideoAnswerNo:
-		text, at = "Video packing tidak menunjukkan satu rekaman utuh tanpa potongan.", chain
-	case seal.Jawaban == rules.VideoAnswerNo:
-		text, at = "Video packing tidak memperlihatkan kardus tersegel di akhir.", seal
+	default:
+		text, at = weakPackingText(visible, intact, chain, seal)
 	}
 	return rules.Finding{Side: side, Text: text, Source: checklistFindingSource("video packing", at), Clarity: clarity}
+}
+
+// weakPackingText names every requirement the packing video misses, so the seller knows what to record next time.
+func weakPackingText(visible, intact, chain, seal rules.VideoChecklistAnswer) (string, rules.VideoChecklistAnswer) {
+	var missing []string
+	at := intact
+	for _, part := range []struct {
+		answer         rules.VideoChecklistAnswer
+		no, notVisible string
+	}{
+		{visible, "barang tidak terlihat jelas sebelum dimasukkan", "barang tidak terlihat jelas sebelum dimasukkan"},
+		{intact, "kondisi barang tidak terlihat jelas", "kondisi barang tidak terlihat jelas"},
+		{chain, "rekamannya terpotong", "tidak terlihat apakah rekamannya utuh tanpa potongan"},
+		{seal, "kardus tidak tersegel di akhir", "segel kardus di akhir tidak terlihat"},
+	} {
+		if part.answer.Jawaban == rules.VideoAnswerYes {
+			continue
+		}
+		reason := part.notVisible
+		if part.answer.Jawaban == rules.VideoAnswerNo {
+			reason = part.no
+		}
+		if len(missing) == 0 || (at.Detik == nil && part.answer.Detik != nil) {
+			at = part.answer
+		}
+		missing = append(missing, reason)
+	}
+	return "Video packing belum cukup kuat: " + strings.Join(missing, ", ") + ".", at
 }
 
 func mapUnboxingChecklist(obs *rules.Observation, label string, ids []string) rules.Finding {
