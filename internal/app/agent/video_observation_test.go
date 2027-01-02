@@ -97,6 +97,19 @@ func TestPackingDamageMapsToBuyerFinding(t *testing.T) {
 	}
 }
 
+func TestWeakPackingNamesWhatIsMissing(t *testing.T) {
+	checks := packingChecklist(rules.VideoAnswerYes)
+	checks[0].Jawaban, checks[0].Detik = rules.VideoAnswerNotVisible, nil
+	checks[3].Jawaban = rules.VideoAnswerNo
+	d := &caseData{packingVideo: "packing.mp4", observedEvidence: map[string]bool{"packing.mp4": true}}
+	o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
+	mapVideoChecklistFindings(d, &o)
+	want := "Video packing belum cukup kuat: barang tidak terlihat jelas sebelum dimasukkan, kardus tidak tersegel di akhir."
+	if len(o.Findings) != 1 || o.Findings[0].Text != want || o.Findings[0].Side != "neutral" || !strings.HasSuffix(o.Findings[0].Source, "00:04") {
+		t.Fatalf("temuan = %#v", o.Findings)
+	}
+}
+
 func TestUnboxingToolPathMapsToSellerFinding(t *testing.T) {
 	d := &caseData{
 		buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
