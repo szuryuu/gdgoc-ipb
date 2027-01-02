@@ -31,3 +31,14 @@ test('tombol Siapkan banding nonaktif sebelum semua checkbox dicentang', () => {
   assert.equal(disputeReady(3, 3), true, 'semua dicentang');
   assert.equal(disputeReady(0, 0), false, 'tanpa temuan tidak ada banding');
 });
+
+test('dua temuan di detik yang sama menjadi satu kartu supaya banding bisa disiapkan', () => {
+  const at = '00:37', video = 'buyer';
+  const got = citedFrames({
+    findings: [{ at, video, text: 'Ponsel berwarna pink.', source: 'a' }, { at, video, text: 'Segel sudah terbuka.', source: 'b' }, { at, video, text: 'Ponsel berwarna pink.', source: 'c' }],
+    evidence: { frames: [{ t: at, source: video, media: 'f.jpg' }] }
+  });
+  assert.equal(got.length, 1);
+  assert.equal(got[0].text, 'Ponsel berwarna pink. Segel sudah terbuka.');
+  assert.equal(disputeReady(new Set(got.map(f => `${f.at}|${f.video}`)).size, got.length), true);
+});

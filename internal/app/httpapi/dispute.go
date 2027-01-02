@@ -22,6 +22,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -251,8 +252,11 @@ func (s *server) buildDisputePDF(c store.Case, frames []disputeFrameReq, reason,
 				}
 				if fe.At != "" && fe.Video != "" {
 					key := fe.At + "|" + fe.Video
-					if _, seen := textBy[key]; !seen {
+					if first, seen := textBy[key]; !seen {
 						textBy[key] = fe
+					} else if !strings.Contains(first.Text, fe.Text) {
+						first.Text += " " + fe.Text // one frame, every sentence the seller confirmed
+						textBy[key] = first
 					}
 				}
 			}
