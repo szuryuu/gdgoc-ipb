@@ -51,6 +51,23 @@ func unboxingMatchIDFor(index int) string {
 	return fmt.Sprintf("unboxing_%d_%s", index, strings.TrimPrefix(unboxingMatchID, "unboxing_"))
 }
 
+// expectedChecklistIDs lists the questions observeUserPrompt asks for this case, in the same order.
+func expectedChecklistIDs(d *caseData) []string {
+	var ids []string
+	if d.packingVideo != "" {
+		ids = append(ids, packingChecklistIDs...)
+	}
+	index := 0
+	for _, evidence := range d.buyerEvidence {
+		if evidence.Type != "video" || d.evidenceLabels[evidence.Name] == "" {
+			continue
+		}
+		index++
+		ids = append(append(ids, unboxingChecklistIDsFor(index)...), unboxingMatchIDFor(index))
+	}
+	return ids
+}
+
 func canonicalChecklistID(id string) (string, int, bool) {
 	id = strings.TrimSpace(id)
 	if checklistIDs[id] {
