@@ -185,7 +185,7 @@ func writeInvalid(w http.ResponseWriter, field, msg string) {
 }
 
 func validReason(r string) bool {
-	for _, x := range []string{"ITEM_DAMAGED", "MISSING_ITEM", "NONRECEIPT", "DIFFERENT_COLOR", "WRONG_SIZE", "OTHER"} {
+	for _, x := range []string{"ITEM_DAMAGED", "MISSING_ITEM", "NONRECEIPT", "DIFFERENT_COLOR", "WRONG_SIZE", "WRONG_ITEM", "OTHER"} {
 		if r == x {
 			return true
 		}

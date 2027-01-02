@@ -2,7 +2,7 @@ import { $, esc, I, errorText } from '../ui.js';
 import { bindDropBoxes, dropBox, videoType } from '../drop-files.js';
 
 const MAX = 100 * 1024 * 1024;
-const reasons = [['ITEM_DAMAGED','Barang rusak'],['MISSING_ITEM','Barang tidak lengkap'],['NONRECEIPT','Barang tidak diterima'],['DIFFERENT_COLOR','Warna tidak sesuai'],['WRONG_SIZE','Salah ukuran'],['OTHER','Lainnya (tulis sendiri)']];
+const reasons = [['ITEM_DAMAGED','Barang rusak'],['MISSING_ITEM','Barang tidak lengkap'],['WRONG_ITEM','Barang beda dari pesanan'],['NONRECEIPT','Barang tidak diterima'],['DIFFERENT_COLOR','Warna tidak sesuai'],['WRONG_SIZE','Salah ukuran'],['OTHER','Lainnya (tulis sendiri)']];
 
 export async function render(ctx, app) {
   if ((ctx.store.caps || {}).test_cases !== true) { location.hash = '#/antrean'; return; }
@@ -10,7 +10,7 @@ export async function render(ctx, app) {
     <label class="fld"><span>Nama barang</span><input id="item" type="text" required></label>
     <label class="fld"><span>Nomor pesanan</span><input id="order" type="text" required></label>
     <label class="fld"><span>Alasan retur</span><select id="reason">${reasons.map(r=>`<option value="${r[0]}">${r[1]}</option>`).join('')}</select></label>
-    <label class="fld" id="otherBox" hidden><span>Tulis alasannya</span><input id="other" class="plain" type="text" maxlength="40" placeholder="Contoh: Barang beda dari pesanan"></label>
+    <label class="fld" id="otherBox" hidden><span>Tulis alasannya</span><input id="other" class="plain" type="text" maxlength="40" placeholder="Contoh: Kemasan penyok"></label>
     <label class="fld"><span>Teks komplain pembeli</span><textarea id="complaint" required></textarea></label>
     <label class="fld"><span>Nilai pesanan (Rp)</span><input id="price" type="number" min="1" max="999999999" required></label>
     <div class="fld"><span id="buyerLbl">Video unboxing pembeli</span>${dropBox({ id:'buyer', accept:'video/mp4,video/quicktime', icon:I('video'), empty:'Pilih atau seret video ke sini', meta:'MP4 atau MOV, maksimal 100 MB', required:true })}</div>

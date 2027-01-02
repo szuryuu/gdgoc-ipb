@@ -8,7 +8,7 @@ Each table row has a test in `internal/app/rules/rules_test.go`.
 
 | Name | Source | Value |
 | ---- | ------ | ----- |
-| `reason` | return detail from the marketplace | `ITEM_DAMAGED`, `MISSING_ITEM`, `NONRECEIPT`, `DIFFERENT_COLOR`, `WRONG_SIZE`, or another code |
+| `reason` | return detail from the marketplace | `ITEM_DAMAGED`, `MISSING_ITEM`, `NONRECEIPT`, `DIFFERENT_COLOR`, `WRONG_SIZE`, `WRONG_ITEM`, or another code |
 | `buyer` | model finding, `buyer` side | strongest strength: `none`, `low`, `medium`, `high` (from finding `clarity`) |
 | `seller` | model finding, `seller` side | strongest strength: `none`, `low`, `medium`, `high` |
 | `qty` | return detail | item quantity (1 when absent) |
@@ -23,7 +23,7 @@ Before the table: empty findings → the check **fails** (`check_failed`), there
 | # | Condition | Suggestion | Suggestion confidence |
 | - | ------- | ----- | --------------- |
 | R1 | `reason = ITEM_DAMAGED` and `buyer ≥ high` | **Accept** — damage likely occurred in transit / is a manufacturing defect | `high` when `seller ≥ high`, otherwise `low` |
-| R2 | `reason = MISSING_ITEM` and `seller ≥ high` (packing video shows the complete item) | **Dispute** with an evidence package | `high` |
+| R2 | `reason = MISSING_ITEM` and `seller ≥ high` (packing video shows the complete item) | **Dispute** with an evidence package; checked before R14, so a buyer video never weakens it | `high` |
 | R3 | `reason = WRONG_SIZE` and `seller ≥ high` (size matches the order) | **Accept** | `high` |
 | R4 | `reason = WRONG_SIZE` | **Accept** — wrong size is the buyer's choice, not a defect | `low` |
 | R5 | `reason = NONRECEIPT` and `seller ≥ high` (courier handover evidence) | **Dispute** with tracking evidence | `high` |
@@ -37,6 +37,8 @@ Before the table: empty findings → the check **fails** (`check_failed`), there
 | R13 | all other cases (no strong evidence from either side) | **Partial refund 30%** | `low` |
 | R14 | `reason = MISSING_ITEM`, buyer unboxing video shows the item claimed to be missing | **Dispute** candidate; remains yellow until the seller checks the frame and decides | `low` |
 | R15 | `reason = ITEM_DAMAGED`, buyer unboxing video shows the item is damaged, and there is no packing video | **Accept** (or partial refund when another reason/rule is more specific) | `low` |
+| R16 | `reason = ITEM_DAMAGED`, `seller ≥ high`, and no strong buyer evidence (checked after R1) | **Dispute** — the item was intact when shipped, or the opening tool caused the damage | `medium` |
+| R17 | `reason = WRONG_ITEM` and `seller ≥ high` with a packing video (checked before R9) | **Dispute** with the packing video | `medium` |
 
 ### Video observation rules
 
@@ -44,7 +46,7 @@ Before the table: empty findings → the check **fails** (`check_failed`), there
 - `observe_video` answers a fixed checklist for each opened video as `video.checklist` items with only `{id, jawaban, detik}`. Every answer is `ya`, `tidak`, or `tidak terlihat`; `detik` is a number or `null`, and code validates it against the measured video duration.
 - Free-form evidence sentences stay in the separate `findings` field, as in prompt-v10. Code validates each checklist item independently, so a partial checklist never discards valid free-form findings; rules count those findings normally.
 - Code maps checklist answers to sides: packing that shows the item intact through an uncut recording and sealed at the end supports **seller**; packing that shows damage or shortage before shipment supports **buyer**; an unseen condition stays **neutral**.
-- In unboxing, a cutting tool touching the contents with damage aligned to its path supports **seller**; a package that was already damaged/unsealed at the start supports **buyer**. All `tidak terlihat` answers remain neutral and do not create a claim.
+- In unboxing, a cutting tool touching the contents with damage aligned to its path supports **seller**; a package still sealed at the start with damage visible and no tool touching the contents supports **buyer**; a package already open at the start is **neutral**, because the moment of damage is not recorded. All `tidak terlihat` answers remain neutral and do not create a claim.
 - Every buyer video that was opened must have its own source-labelled finding; the prompt gives separate checklist ids when there is more than one buyer video. If both the checklist and free-form findings are empty or invalid, the model gets one follow-up and the second failure produces neutral findings only.
 - R14 uses only the buyer video observation: a complete visible item makes it a **dispute** candidate with `low` confidence (yellow), not an automatic decision.
 - R15 uses a buyer video that shows damage **and** the absence of a packing video; the result is `accept` with `low` confidence.

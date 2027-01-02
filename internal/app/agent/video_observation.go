@@ -414,9 +414,12 @@ func mapUnboxingChecklist(obs *rules.Observation, label string, ids []string) ru
 	side, clarity, text, at := "neutral", "low", "Hubungan alat pembuka dengan kerusakan belum terlihat cukup jelas.", aligned
 	switch {
 	case sealed.Jawaban == rules.VideoAnswerNo:
-		side, clarity, text, at = "buyer", "high", "Kardus sudah tidak tersegel utuh di awal video.", sealed
+		// An open package proves nothing about when the damage happened, so it favors neither side.
+		text, at = "Kardus sudah terbuka di awal video, jadi kondisi sebelum dibuka tidak terlihat.", sealed
 	case tool.Jawaban == rules.VideoAnswerYes && touch.Jawaban == rules.VideoAnswerYes && damage.Jawaban == rules.VideoAnswerYes && aligned.Jawaban == rules.VideoAnswerYes:
 		side, clarity, text, at = "seller", "high", "Alat pembuka menyentuh isi dan kerusakan terlihat sejalur dengan alat.", aligned
+	case sealed.Jawaban == rules.VideoAnswerYes && damage.Jawaban == rules.VideoAnswerYes && (tool.Jawaban == rules.VideoAnswerNo || touch.Jawaban == rules.VideoAnswerNo):
+		side, clarity, text, at = "buyer", "high", "Kardus masih tersegel saat mulai dibuka dan kerusakan terlihat tanpa sentuhan alat.", damage
 	case tool.Jawaban == rules.VideoAnswerYes && touch.Jawaban != rules.VideoAnswerYes:
 		text, at = "Alat pembuka terlihat, tetapi sentuhan ke isi tidak terlihat cukup jelas.", tool
 	case sealed.Jawaban == rules.VideoAnswerNotVisible && tool.Jawaban == rules.VideoAnswerNotVisible && touch.Jawaban == rules.VideoAnswerNotVisible && damage.Jawaban == rules.VideoAnswerNotVisible && aligned.Jawaban == rules.VideoAnswerNotVisible:

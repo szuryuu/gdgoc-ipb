@@ -9,7 +9,7 @@ import (
 )
 
 // Versi aturan ikut dalam hash cache: perubahan tabel berarti analisis lama tidak dipakai lagi.
-const Version = "rules-v3"
+const Version = "rules-v4"
 
 const (
 	PartialRate = 0.30
@@ -295,14 +295,18 @@ func Evaluate(o Observation, c Case) Decision {
 	}
 	var option, confidence string
 	switch {
+	case c.ReasonCode == "MISSING_ITEM" && strongSeller && c.VideoAvailable: // R2: video packing wajib; sebelum R14 supaya video pembeli tidak melemahkannya
+		option, confidence = optDispute, "high"
 	case c.ReasonCode == "MISSING_ITEM" && c.BuyerVideoAvailable && videoShows("baik"): // R14
 		option, confidence = optDispute, "low"
 	case c.ReasonCode == "ITEM_DAMAGED" && c.BuyerVideoAvailable && !c.VideoAvailable && videoShows("rusak"): // R15
 		option, confidence = optAccept, "low"
 	case c.ReasonCode == "ITEM_DAMAGED" && strongBuyer: // R1
 		option, confidence = optAccept, confFor(strongSeller)
-	case c.ReasonCode == "MISSING_ITEM" && strongSeller && c.VideoAvailable: // R2: video packing wajib
-		option, confidence = optDispute, "high"
+	case c.ReasonCode == "ITEM_DAMAGED" && strongSeller: // R16
+		option, confidence = optDispute, "medium"
+	case c.ReasonCode == "WRONG_ITEM" && strongSeller && c.VideoAvailable: // R17
+		option, confidence = optDispute, "medium"
 	case c.ReasonCode == "WRONG_SIZE" && strongSeller: // R3
 		option, confidence = optAccept, "high"
 	case c.ReasonCode == "WRONG_SIZE": // R4
