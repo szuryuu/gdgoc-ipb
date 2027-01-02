@@ -11,6 +11,7 @@ const plan = (a, fallback) => `<ul class="plan">${planLines(a, fallback).map(t =
 // Bentuk murni (tanpa DOM) supaya bisa diuji dengan node --test.
 export function citedFrames(c) {
   const frames = (c.evidence && c.evidence.frames) || [];
+  const byMoment = new Map();
   return (c.findings || [])
     .filter(f => f.at && (f.video === 'seller' || f.video === 'buyer'))
     .map(f => ({ at: f.at, video: f.video, text: f.text, source: f.source, media: null }))
@@ -18,6 +19,13 @@ export function citedFrames(c) {
       const m = frames.find(x => x.t === f.at && x.source === f.video);
       if (m) f.media = m.media;
       return !!m; // hanya temuan yang framenya benar-benar ada di bukti kasus
+    })
+    // Dua temuan di detik yang sama memakai satu frame, jadi cukup satu kartu dan satu centang.
+    .filter(f => {
+      const first = byMoment.get(`${f.at}|${f.video}`);
+      if (!first) { byMoment.set(`${f.at}|${f.video}`, f); return true; }
+      if (!first.text.includes(f.text)) first.text += ` ${f.text}`;
+      return false;
     });
 }
 
@@ -140,19 +148,20 @@ export function createDock(ctx, hooks) {
       side = `<div class="k">Setelah ini</div><div class="sk sk-line"></div>${amountField()}`;
       acts = `<button class="btn go" disabled>Menyiapkan…</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'checklist') {
+      tone = 'gate gate--frames';
       // G2: seller memeriksa frame yang dikutip sebelum banding bisa disiapkan. Konfirmasi ini
       // juga diperiksa server saat approval dibuat (422 kalau frame kosong atau bukan dari kasus).
       const rows = st.frames.map(f => {
         const checked = st.checked.has(`${f.at}|${f.video}`);
         const thumb = f.media ? `<img class="g2thumb" src="${esc(f.media)}" alt="">` : `<span class="g2thumb ph">${I('video')}</span>`;
-        return `<li class="g2row"><label class="g2chk"><input type="checkbox" data-k="${esc(f.at)}|${esc(f.video)}" ${checked ? 'checked' : ''}> <span>Sudah saya periksa</span></label>
+        return `<li class="g2row"><label class="g2chk"><input type="checkbox" data-k="${esc(f.at)}|${esc(f.video)}" ${checked ? 'checked' : ''}><span class="sr">Sudah saya periksa: ${esc(f.source)} detik ${esc(f.at)}</span></label>
           ${thumb}<div class="g2txt"><div>${esc(f.text)}</div><div class="g2src">Dari ${esc(f.source)}
           <button type="button" class="g2seek" data-seek="${esc(f.at)}" data-video="${esc(f.video)}">detik ${esc(f.at)}</button></div></div></li>`;
       }).join('');
       const ok = disputeReady(st.checked.size, st.frames.length);
       h = `${I('alert')}<span id="gTitle">Periksa frame yang dikutip</span>`;
-      body = `<div class="k">Banding memakai temuan di bawah sebagai bukti</div><ul class="g2list">${rows}</ul>`;
-      side = `<div class="k">Setelah ini</div><div class="eff">${esc(st.checked.size)} dari ${esc(st.frames.length)} frame sudah kamu periksa. Setelah semua ditandai, paket bukti PDF disiapkan untuk kamu periksa sebelum dikirim.</div>`;
+      body = `<div class="k">Centang setiap frame setelah kamu lihat. Semuanya masuk ke paket bukti.</div><ul class="g2list">${rows}</ul>`;
+      side = `<div class="eff">${esc(st.checked.size)} dari ${esc(st.frames.length)} frame sudah kamu periksa</div>`;
       acts = `<button class="btn go" id="gPrep" ${ok ? '' : 'disabled'}>Siapkan banding</button><button class="btn no" id="gNo">Batal</button>`;
     } else if (p === 'ready' || p === 'sending' || p === 'invalid') {
       const sending = p === 'sending';
@@ -243,7 +252,11 @@ export function createDock(ctx, hooks) {
     on('gDetail', () => hooks.onDetail && hooks.onDetail());
     $$('.g2row input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
       if (cb.checked) st.checked.add(cb.dataset.k); else st.checked.delete(cb.dataset.k);
+      const top = $('.g2list').scrollTop;
       draw();
+      $('.g2list').scrollTop = top;
+      const same = $$('.g2row input').find(x => x.dataset.k === cb.dataset.k);
+      if (same) same.focus({ preventScroll: true });
     }));
     $$('.g2seek').forEach(b => b.addEventListener('click', () => {
       const video = document.querySelector(`video[data-evidence="${b.dataset.video}"]`);

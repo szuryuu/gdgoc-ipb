@@ -1856,6 +1856,15 @@ func TestComposeAnalysisAddsSeekableVideoFindingsAndFrames(t *testing.T) {
 	}
 }
 
+func TestDamageLineOnlyForDamagedItemCases(t *testing.T) {
+	obs := rules.Observation{Video: &rules.VideoObservation{Barang: []rules.VideoItem{{Nama: "Barang", Terlihat: "ya", Detik: "00:37", Kondisi: "rusak"}}}}
+	for reason, want := range map[string]int{"ITEM_DAMAGED": 1, "WRONG_ITEM": 0, "MISSING_ITEM": 0} {
+		if got := presentedFindings(store.Case{ReasonCode: reason}, obs); len(got) != want {
+			t.Errorf("%s: %#v", reason, got)
+		}
+	}
+}
+
 func TestSealAndPartialLabelStayNeutral(t *testing.T) {
 	at, partial := "00:02", "PESAN"
 	obs := rules.Observation{Video: &rules.VideoObservation{}}

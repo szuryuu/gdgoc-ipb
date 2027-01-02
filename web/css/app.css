@@ -508,6 +508,15 @@ h2.qgroup--priority ~ .row .dot{width:10px;height:10px}
 .gate .g2txt{font-size:var(--text-sm);color:var(--ink);line-height:1.45}
 .gate .g2src{font-size:var(--text-xs);color:var(--muted);margin-top:2px}
 .gate .g2seek{margin-left:6px;padding:0;border:0;background:none;color:var(--blueT);font-weight:600;font-size:var(--text-xs);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* Pemeriksaan frame: daftar ringkas yang menggulir sendiri, tombol selalu terlihat. */
+.gate--frames{grid-template-columns:minmax(0,1fr) auto auto;gap:8px 20px}
+.gate--frames>:first-child{grid-column:1/-1}
+.gate--frames .g2list{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));max-height:min(30vh,260px);overflow:auto}
+.gate--frames .g2row{grid-template-columns:auto 64px minmax(0,1fr);align-items:start;gap:8px;padding:8px 10px 8px 2px}
+.gate--frames .g2chk{grid-column:auto;justify-content:center;width:36px;height:40px;cursor:pointer}
+.gate--frames .g2thumb{width:64px;height:40px}
+.gate--frames .g2txt{font-size:var(--text-xs)}
+@media(max-width:640px){.gate.gate--frames{grid-template-columns:minmax(0,1fr)}.gate.gate--frames:not(.open) .eff{display:block}}
 .gate .sk{height:14px}
 .gmore{display:none}
 @media(max-width:640px){

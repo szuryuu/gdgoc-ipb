@@ -478,7 +478,8 @@ func presentedFindings(c store.Case, obs rules.Observation) []rules.Finding {
 		return raw
 	}
 	for _, item := range obs.Video.Barang {
-		if item.Terlihat != "ya" || item.Detik == "" {
+		// The damage answer describes damage only; for a missing or different item it reads as a false claim.
+		if item.Terlihat != "ya" || item.Detik == "" || c.ReasonCode != "ITEM_DAMAGED" {
 			continue
 		}
 		at := normalizeAt(item.Detik)
