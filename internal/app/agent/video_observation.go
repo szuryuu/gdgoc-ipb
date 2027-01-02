@@ -355,7 +355,7 @@ func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
 	if d.packingObserved() && checklistPresent(obs, packingChecklistIDs) {
 		f := mapPackingChecklist(obs)
 		if checklistComplete(obs, packingChecklistIDs) {
-			removeVideoFindings(obs, "video packing")
+			keepVideoFindings(obs, "video packing", f)
 		}
 		obs.Findings = append(obs.Findings, f)
 	}
@@ -366,17 +366,22 @@ func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
 		}
 		f := mapUnboxingChecklist(obs, video.label, ids)
 		if checklistComplete(obs, ids) {
-			removeVideoFindings(obs, video.label)
+			keepVideoFindings(obs, video.label, f)
 		}
 		obs.Findings = append(obs.Findings, f)
 	}
 }
 
-func removeVideoFindings(obs *rules.Observation, label string) {
+// keepVideoFindings keeps what the model saw in a video as neutral context. The checklist alone decides
+// which side a video supports, but details such as a different item color must still reach the seller.
+func keepVideoFindings(obs *rules.Observation, label string, mapped rules.Finding) {
 	kept := obs.Findings[:0]
 	for _, finding := range obs.Findings {
 		if strings.Contains(strings.ToLower(finding.Source), strings.ToLower(label)) {
-			continue
+			if finding.Text == mapped.Text {
+				continue // the mapping can run twice
+			}
+			finding.Side = "neutral"
 		}
 		kept = append(kept, finding)
 	}
