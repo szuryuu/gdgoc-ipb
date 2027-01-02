@@ -10,18 +10,23 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"saksiretur/internal/app/rules"
 )
 
 // FrameExtractor is injectable so tests never need FFmpeg. Its output names are relative to dir.
 type FrameExtractor func(ctx context.Context, video []byte, dir, prefix string) ([]videoFrame, error)
 
-var framePoints = []struct {
-	seek  string
-	label string
-}{
-	{"0", "0:00"},
-	{"1", "0:01"},
-	{"2", "0:02"},
+type framePoint struct {
+	seconds float64
+	name    string // file name suffix
+	label   string
+}
+
+var framePoints = []framePoint{
+	{0, "0", "0:00"},
+	{1, "1", "0:01"},
+	{2, "2", "0:02"},
 }
 
 // extractEvidenceFrames creates a small, deterministic local preview strip. Frames are derivatives
@@ -66,6 +71,57 @@ func (a *Analyzer) extractEvidenceFrames(ctx context.Context, d *caseData, caseI
 		d.frames = append(d.frames, frames...)
 	}
 	return firstErr
+}
+
+const maxCitedFrames = 12
+
+// addCitedFrames extracts one frame for every moment the findings cite. The dispute gate only accepts
+// moments that have a frame, so without this step a finding outside the opening preview could not be used.
+func (a *Analyzer) addCitedFrames(ctx context.Context, d *caseData, caseID string, findings []rules.Finding) {
+	if a.MediaDir == "" {
+		return
+	}
+	dir := filepath.Join(a.MediaDir, "frames", caseID)
+	have := map[string]bool{}
+	for _, frame := range d.frames {
+		have[frame.Source+"|"+timestampFromText(frame.At)] = true
+	}
+	added := 0
+	for _, finding := range findings {
+		at := timestampFromText(finding.Source)
+		seconds, ok := timestampSeconds(at)
+		source := videoSourceFromText(finding.Source)
+		name := citedVideo(d, source)
+		if !ok || name == "" || have[source+"|"+at] || added == maxCitedFrames {
+			continue
+		}
+		have[source+"|"+at] = true
+		added++
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			a.log().Warn("siapkan folder frame", "case", caseID, "err", err)
+			return
+		}
+		prefix := framePrefix(d, name) + "-" + source + "-at"
+		frames, err := extractFramesAt(ctx, d.evidence[name], dir, prefix, []framePoint{{seconds: seconds, name: strconv.Itoa(int(seconds)), label: at}})
+		if err != nil || len(frames) == 0 {
+			a.log().Warn("ambil frame temuan", "case", caseID, "at", at, "source", source, "err", err)
+			continue
+		}
+		frames[0].Source = source
+		d.frames = append(d.frames, frames[0])
+	}
+}
+
+func citedVideo(d *caseData, source string) string {
+	if source == "seller" {
+		return d.packingVideo
+	}
+	for _, evidence := range d.buyerEvidence {
+		if evidence.Type == "video" {
+			return evidence.Name
+		}
+	}
+	return ""
 }
 
 func framePrefix(d *caseData, name string) string {
@@ -131,6 +187,10 @@ func videoSourceFromText(text string) string {
 }
 
 func extractVideoFrames(ctx context.Context, video []byte, dir, prefix string) ([]videoFrame, error) {
+	return extractFramesAt(ctx, video, dir, prefix, framePoints)
+}
+
+func extractFramesAt(ctx context.Context, video []byte, dir, prefix string, points []framePoint) ([]videoFrame, error) {
 	if len(video) == 0 {
 		return nil, fmt.Errorf("video kosong")
 	}
@@ -140,23 +200,21 @@ func extractVideoFrames(ctx context.Context, video []byte, dir, prefix string) (
 		return nil, fmt.Errorf("simpan video sementara: %w", err)
 	}
 	defer func() { _ = os.Remove(input) }()
-	frames := make([]videoFrame, 0, len(framePoints))
+	frames := make([]videoFrame, 0, len(points))
 	var firstErr error
-	for i, point := range framePoints {
-		name := fmt.Sprintf("%s-%d.jpg", prefix, i)
+	for _, point := range points {
+		name := fmt.Sprintf("%s-%s.jpg", prefix, point.name)
 		out := filepath.Join(dir, name)
-		cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", point.seek, "-i", input, "-frames:v", "1", "-q:v", "2", "-y", out)
-		if err := cmd.Run(); err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
+		err := grabFrame(ctx, input, out, point.seconds)
+		if err != nil && point.seconds >= 1 {
+			// The last second of a clip may hold no frame at the exact mark.
+			err = grabFrame(ctx, input, out, point.seconds-0.5)
 		}
-		if _, err := os.Stat(out); err != nil {
+		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
-			continue // video may end before this deterministic preview timestamp
+			continue // video may end before this preview timestamp
 		}
 		if err := os.Chmod(out, 0600); err != nil {
 			return frames, err
@@ -167,4 +225,14 @@ func extractVideoFrames(ctx context.Context, video []byte, dir, prefix string) (
 		return nil, firstErr
 	}
 	return frames, nil
+}
+
+func grabFrame(ctx context.Context, input, out string, seconds float64) error {
+	_ = os.Remove(out) // a file left by an earlier check must not pass for a new frame
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", strconv.FormatFloat(seconds, 'f', -1, 64), "-i", input, "-frames:v", "1", "-q:v", "2", "-y", out)
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	_, err := os.Stat(out)
+	return err
 }
