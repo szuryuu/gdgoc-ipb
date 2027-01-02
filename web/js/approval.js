@@ -167,7 +167,7 @@ export function createDock(ctx, hooks) {
       const sending = p === 'sending';
       h = `${I('alert')}<span id="gTitle">${esc(a ? a.title : 'Periksa nominal tawaran')}</span>`;
       const proofLink = a && a.proof_url
-        ? `<div class="lockln"><a class="linkbtn" href="${esc(a.proof_url)}" target="_blank" rel="noopener">Lihat paket bukti (PDF)</a></div>` : '';
+        ? `<div class="lockln"><a class="linkbtn" href="${esc(a.proof_url)}" target="_blank" rel="noopener">Lihat paket bukti (PDF)</a><a class="linkbtn" href="${esc(a.proof_url + (a.proof_url.startsWith('data:') ? '' : '?download=1'))}" download>Unduh</a></div>` : '';
       body = `<div class="k">Yang akan dikirim</div>${a ? plan(a, fallbackAmount()) : ''}
         ${a ? `<div class="lockln"><span>${I('lock')}<span>Berlaku</span><span id="gTtl" class="ttl"></span></span><button type="button" class="linkbtn" id="gDetail">Lihat detail</button></div>` : ''}${proofLink}`;
       side = `<div class="k">Setelah ini</div><div class="eff">${esc(a ? a.effect : '')}</div>${amountField()}
