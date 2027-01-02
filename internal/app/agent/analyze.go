@@ -105,7 +105,9 @@ func (a *Analyzer) RunCase(ctx context.Context, shopID, caseID string) {
 	// Frame bersifat turunan lokal dari video; kegagalannya tidak boleh menghentikan keputusan.
 	a.setRunState(ctx, q, shopID, caseID, "running", "uploading", nil, "")
 	if err := a.extractEvidenceFrames(ctx, d, caseID); err != nil {
-		if c.DemoUploadReserved && !d.geminiFileSent {
+		// One unreadable preview is not fatal; stop only when no video could be opened at all.
+		if len(d.frames) == 0 && c.DemoUploadReserved && !d.geminiFileSent {
+			a.log().Warn("video kasus uji tidak bisa dibuka", "case", caseID, "err", err)
 			a.refundDemoUploadBeforeGemini(ctx, shopID, caseID, true)
 			a.failCase(ctx, q, shopID, caseID, "Video bukti tidak bisa diproses. Coba unggah lagi nanti.")
 			return

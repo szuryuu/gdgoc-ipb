@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"saksiretur/internal/app/auth"
 	"saksiretur/internal/app/returns"
@@ -18,6 +19,11 @@ import (
 )
 
 const maxUploadBytes = 100 << 20
+
+const (
+	maxTestCasePrice   = 999_999_999
+	maxOtherReasonRune = 40
+)
 
 // writeDemoUploadLimit menolak unggahan demo yang melewati batas harian dan menyebut kapan dibuka lagi.
 func (s *server) writeDemoUploadLimit(w http.ResponseWriter, denied store.DemoUploadDenied) {
@@ -53,9 +59,17 @@ func (s *server) createTestCase(w http.ResponseWriter, r *http.Request, sess aut
 		writeInvalid(w, "form", "Lengkapi data kasus dengan alasan retur yang tersedia.")
 		return
 	}
+	if reason == "OTHER" {
+		other := strings.Join(strings.Fields(r.FormValue("reason_other")), " ")
+		if other == "" || utf8.RuneCountInString(other) > maxOtherReasonRune {
+			writeInvalid(w, "reason_other", fmt.Sprintf("Tulis alasan retur, maksimal %d karakter.", maxOtherReasonRune))
+			return
+		}
+		complaint = other + "\n" + complaint
+	}
 	var price int64
-	if _, err := fmt.Sscan(r.FormValue("price"), &price); err != nil || price < 1 {
-		writeInvalid(w, "price", "Nilai pesanan harus lebih dari Rp0.")
+	if _, err := fmt.Sscan(r.FormValue("price"), &price); err != nil || price < 1 || price > maxTestCasePrice {
+		writeInvalid(w, "price", "Nilai pesanan harus antara Rp1 dan Rp999.999.999.")
 		return
 	}
 	buyer, err := readUpload(r, "buyer_video", "buyer", true)
@@ -171,7 +185,7 @@ func writeInvalid(w http.ResponseWriter, field, msg string) {
 }
 
 func validReason(r string) bool {
-	for _, x := range []string{"ITEM_DAMAGED", "MISSING_ITEM", "NONRECEIPT", "DIFFERENT_COLOR", "WRONG_SIZE"} {
+	for _, x := range []string{"ITEM_DAMAGED", "MISSING_ITEM", "NONRECEIPT", "DIFFERENT_COLOR", "WRONG_SIZE", "OTHER"} {
 		if r == x {
 			return true
 		}
