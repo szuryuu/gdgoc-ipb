@@ -21,11 +21,13 @@ const (
 	unboxingTouchID   = "unboxing_alat_menyentuh_isi"
 	unboxingDamageID  = "unboxing_kerusakan_pertama"
 	unboxingAlignedID = "unboxing_kerusakan_sejalur"
+	// Asked for every unboxing video, but not part of the damage checklist below.
+	unboxingMatchID = "unboxing_barang_sesuai"
 )
 
 var checklistIDs = map[string]bool{
 	packingVisibleID: true, packingIntactID: true, packingChainID: true, packingSealID: true,
-	unboxingSealID: true, unboxingToolID: true, unboxingTouchID: true, unboxingDamageID: true, unboxingAlignedID: true,
+	unboxingSealID: true, unboxingToolID: true, unboxingTouchID: true, unboxingDamageID: true, unboxingAlignedID: true, unboxingMatchID: true,
 }
 
 var packingChecklistIDs = []string{packingVisibleID, packingIntactID, packingChainID, packingSealID}
@@ -40,6 +42,13 @@ func unboxingChecklistIDsFor(index int) []string {
 		ids = append(ids, fmt.Sprintf("unboxing_%d_%s", index, strings.TrimPrefix(id, "unboxing_")))
 	}
 	return ids
+}
+
+func unboxingMatchIDFor(index int) string {
+	if index <= 1 {
+		return unboxingMatchID
+	}
+	return fmt.Sprintf("unboxing_%d_%s", index, strings.TrimPrefix(unboxingMatchID, "unboxing_"))
 }
 
 func canonicalChecklistID(id string) (string, int, bool) {
@@ -272,7 +281,7 @@ func videoChecklistFollowUpPrompt(d *caseData) string {
 		b.WriteString(" ID packing: packing_barang_terlihat, packing_kondisi_utuh, packing_satu_rekaman, packing_tersegel_akhir.")
 	}
 	for index, video := range observedBuyerVideos(d) {
-		b.WriteString(fmt.Sprintf(" ID unboxing %s: %s.", video.label, strings.Join(unboxingChecklistIDsFor(index+1), ", ")))
+		b.WriteString(fmt.Sprintf(" ID unboxing %s: %s.", video.label, strings.Join(append(unboxingChecklistIDsFor(index+1), unboxingMatchIDFor(index+1)), ", ")))
 	}
 	return b.String()
 }
@@ -361,7 +370,11 @@ func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
 	}
 	for index, video := range observedBuyerVideos(d) {
 		ids := unboxingChecklistIDsFor(index + 1)
-		if video.label == "" || !checklistPresent(obs, ids) {
+		if video.label == "" {
+			continue
+		}
+		mapItemMismatch(d, obs, video.label, unboxingMatchIDFor(index+1))
+		if !checklistPresent(obs, ids) {
 			continue
 		}
 		f := mapUnboxingChecklist(obs, video.label, ids)
@@ -370,6 +383,29 @@ func mapVideoChecklistFindings(d *caseData, obs *rules.Observation) {
 		}
 		obs.Findings = append(obs.Findings, f)
 	}
+}
+
+const itemMismatchText = "Barang yang keluar dari paket terlihat berbeda dari pesanan."
+
+// mapItemMismatch reports that the buyer video shows another item than the one ordered. It counts for the
+// buyer only when the claim is about the item itself, not about damage.
+func mapItemMismatch(d *caseData, obs *rules.Observation, label, id string) {
+	kept := obs.Findings[:0]
+	for _, finding := range obs.Findings {
+		if finding.Text != itemMismatchText || !strings.HasPrefix(finding.Source, label) {
+			kept = append(kept, finding) // the mapping can run twice
+		}
+	}
+	obs.Findings = kept
+	answer, ok := answerFor(obs, id)
+	if !ok || answer.Jawaban != rules.VideoAnswerNo {
+		return
+	}
+	side := "neutral"
+	if reason := d.detail.Reason; reason == "MISSING_ITEM" || reason == "WRONG_ITEM" {
+		side = "buyer"
+	}
+	obs.Findings = append(obs.Findings, rules.Finding{Side: side, Text: itemMismatchText, Source: checklistFindingSource(label, answer), Clarity: "high"})
 }
 
 // keepVideoFindings keeps what the model saw in a video, normally as neutral context. The checklist decides

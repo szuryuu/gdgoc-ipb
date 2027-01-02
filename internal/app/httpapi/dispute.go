@@ -442,10 +442,14 @@ func (s *server) caseProof(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/pdf")
-	h.Set("Content-Disposition", "inline; filename=\""+name+"\"")
+	disposition := "inline"
+	if r.URL.Query().Has("download") {
+		disposition = "attachment"
+	}
+	h.Set("Content-Disposition", disposition+"; filename=\""+name+"\"")
 	h.Set("Cache-Control", "private")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'") // no sandbox: it blocks saving, and this PDF is built by the server
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }

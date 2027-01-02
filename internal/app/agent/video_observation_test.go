@@ -202,6 +202,25 @@ func TestSealedUnboxingWithDamageAndNoToolSupportsBuyer(t *testing.T) {
 	}
 }
 
+func TestDifferentItemInBuyerVideoIsBuyerEvidence(t *testing.T) {
+	at := 37.0
+	for reason, want := range map[string]string{"WRONG_ITEM": "buyer", "MISSING_ITEM": "buyer", "ITEM_DAMAGED": "neutral"} {
+		d := &caseData{
+			buyerEvidence:    []returns.EvidenceFile{{Name: "unboxing.mp4", Type: "video"}},
+			observedEvidence: map[string]bool{"unboxing.mp4": true},
+			evidenceLabels:   map[string]string{"unboxing.mp4": "video unboxing pembeli"},
+		}
+		d.detail.Reason = reason
+		checks := append(unboxingChecklist(rules.VideoAnswerNotVisible), checklist(unboxingMatchID, rules.VideoAnswerNo, &at))
+		o := rules.Observation{Video: &rules.VideoObservation{Checklist: checks}}
+		mapVideoChecklistFindings(d, &o)
+		mapVideoChecklistFindings(d, &o)
+		if len(o.Findings) != 2 || o.Findings[0].Side != want || o.Findings[0].Source != "video unboxing pembeli, detik 00:37" {
+			t.Errorf("%s: %#v", reason, o.Findings)
+		}
+	}
+}
+
 // Packing and unboxing videos together must still lead to a suggestion.
 func TestBothVideosLeadToSuggestion(t *testing.T) {
 	d := &caseData{
@@ -321,7 +340,7 @@ func TestObservePromptListsEveryBuyerVideo(t *testing.T) {
 		evidenceLabels: map[string]string{"buyer-1.mp4": "video unboxing pembeli 1", "buyer-2.mp4": "video unboxing pembeli 2"},
 	}
 	prompt := observeUserPrompt(d)
-	for _, want := range []string{"Video unboxing 1", "Video unboxing 2", "unboxing_2_tersegel_awal", "video unboxing pembeli 2", "Untuk SETIAP video"} {
+	for _, want := range []string{"Video unboxing 1", "Video unboxing 2", "unboxing_2_tersegel_awal", "id unboxing_barang_sesuai", "id unboxing_2_barang_sesuai", "video unboxing pembeli 2", "Untuk SETIAP video"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt tidak lengkap, kurang %q: %s", want, prompt)
 		}
